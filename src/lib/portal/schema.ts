@@ -1,0 +1,167 @@
+import { z } from "zod";
+import { checkForwardingNumber } from "../phone";
+import { daysBetween, isValidDate, isValidTime, zonedToUtc } from "../time";
+
+/** Shared by the client portal (browser) and the server. The server always re-validates. */
+
+export const OPERATIONS = ["normal", "closed", "reduced", "custom"] as const;
+export const CALL_OPTIONS = [
+  "greeting_voicemail",
+  "greeting_only",
+  "forward",
+  "message_disconnect",
+  "existing",
+  "custom",
+  "recommend",
+] as const;
+export type CallOption = (typeof CALL_OPTIONS)[number];
+
+export const CALL_OPTION_LABELS: Record<CallOption | "normal", string> = {
+  normal: "Phones work as normal",
+  greeting_voicemail: "Play a holiday greeting, then take a voicemail",
+  greeting_only: "Play a holiday greeting only",
+  forward: "Forward calls to another number",
+  message_disconnect: "Play a message, then end the call",
+  existing: "Use our existing holiday arrangement",
+  custom: "Something else — I'll describe it",
+  recommend: "Ask TranTech to recommend an arrangement",
+};
+
+/** Call options that need greeting wording from the client. */
+export function needsGreeting(option: CallOption | undefined): boolean {
+  return option === "greeting_voicemail" || option === "greeting_only" || option === "message_disconnect" || option === "forward";
+}
+
+const id = z.string().min(1).max(64);
+const shortText = (max: number) => z.string().max(max).transform((s) => s.replace(/\r\n/g, "\n"));
+
+export const periodSchema = z.object({
+  id,
+  kind: z.enum(["closed", "reduced_hours"]),
+  label: shortText(80).optional().default(""),
+  holidayId: z.string().uuid().nullable().optional().default(null),
+  startDate: z.string().default(""),
+  startTime: z.string().default(""),
+  endDate: z.string().default(""),
+  endTime: z.string().default(""),
+  dailyOpen: z.string().optional().default(""),
+  dailyClose: z.string().optional().default(""),
+});
+export type Period = z.infer<typeof periodSchema>;
+
+export const draftSchema = z.object({
+  operation: z.enum(OPERATIONS).nullable().default(null),
+  periods: z.array(periodSchema).max(12).default([]),
+  customHours: shortText(1500).default(""),
+  scope: z
+    .object({ mode: z.enum(["all", "selected"]).default("all"), locationIds: z.array(z.string().uuid()).max(50).default([]), phoneSystemIds: z.array(z.string().uuid()).max(50).default([]) })
+    .default({ mode: "all", locationIds: [], phoneSystemIds: [] }),
+  callOption: z.enum(CALL_OPTIONS).nullable().default(null),
+  forwardNumber: shortText(40).default(""),
+  callInstructions: shortText(1500).default(""),
+  greetingMode: z.enum(["template", "custom", "previous", "assist"]).default("template"),
+  templateId: z.string().uuid().nullable().default(null),
+  greetingText: shortText(1200).default(""),
+  greetingEdited: z.boolean().default(false),
+  emergencyContact: shortText(120).default(""),
+  contactName: shortText(120).default(""),
+  contactEmail: shortText(200).default(""),
+  contactPhone: shortText(40).default(""),
+  notes: shortText(1500).default(""),
+  step: z.number().int().min(1).max(4).default(1),
+});
+export type Draft = z.infer<typeof draftSchema>;
+
+export const emptyDraft = (): Draft => draftSchema.parse({});
+
+export type ValidationIssue = { path: string; message: string; step: 1 | 2 | 3 | 4 };
+
+export type ResolvedPeriod = Period & { startsAt: Date; endsAt: Date };
+
+/** Full validation for submission. Returns issues keyed to the step that should be fixed. */
+export function validateForSubmit(
+  draft: Draft,
+  ctx: { timezone: string; campaignStart: string; campaignEnd: string; today: string; allowedLocationIds: string[]; allowedPhoneSystemIds: string[] },
+): { issues: ValidationIssue[]; periods: ResolvedPeriod[] } {
+  const issues: ValidationIssue[] = [];
+  const periods: ResolvedPeriod[] = [];
+  const add = (step: ValidationIssue["step"], path: string, message: string) => issues.push({ step, path, message });
+
+  if (!draft.operation) add(1, "operation", "Choose how the business will be operating.");
+
+  if (draft.operation === "closed" || draft.operation === "reduced") {
+    if (draft.periods.length === 0) add(1, "periods", "Add at least one date range.");
+  }
+  if (draft.operation === "custom" && draft.periods.length === 0 && draft.customHours.trim().length < 5) {
+    add(1, "customHours", "Describe your hours, or add date ranges.");
+  }
+
+  if (draft.operation && draft.operation !== "normal") {
+    draft.periods.forEach((p, i) => {
+      const at = `periods.${i}`;
+      if (!isValidDate(p.startDate)) return add(1, `${at}.startDate`, "Enter the first date.");
+      if (!isValidDate(p.endDate)) return add(1, `${at}.endDate`, "Enter the last date.");
+      if (p.endDate < p.startDate) return add(1, `${at}.endDate`, "The end date is before the start date.");
+      if (p.endDate < ctx.today) return add(1, `${at}.endDate`, "These dates are in the past.");
+      if (daysBetween(p.startDate, p.endDate) > 62) return add(1, `${at}.endDate`, "Date ranges can be up to 62 days. Split longer closures.");
+      if (p.kind === "closed") {
+        if (!isValidTime(p.startTime)) return add(1, `${at}.startTime`, "Enter the closing time.");
+        if (!isValidTime(p.endTime)) return add(1, `${at}.endTime`, "Enter the reopening time.");
+        const startsAt = zonedToUtc(p.startDate, p.startTime, ctx.timezone);
+        const endsAt = zonedToUtc(p.endDate, p.endTime, ctx.timezone);
+        if (endsAt <= startsAt) return add(1, `${at}.endTime`, "Reopening must be after closing.");
+        periods.push({ ...p, startsAt, endsAt });
+      } else {
+        if (!isValidTime(p.dailyOpen ?? "")) return add(1, `${at}.dailyOpen`, "Enter the opening time.");
+        if (!isValidTime(p.dailyClose ?? "")) return add(1, `${at}.dailyClose`, "Enter the closing time.");
+        if ((p.dailyClose ?? "") <= (p.dailyOpen ?? "")) return add(1, `${at}.dailyClose`, "Closing time must be after opening time.");
+        const startsAt = zonedToUtc(p.startDate, "00:00", ctx.timezone);
+        const endsAt = zonedToUtc(p.endDate, "24:00", ctx.timezone);
+        periods.push({ ...p, startsAt, endsAt });
+      }
+    });
+    const sorted = [...periods].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i].startsAt < sorted[i - 1].endsAt) {
+        add(1, "periods", "Two of your date ranges overlap. Adjust them so each day is covered once.");
+        break;
+      }
+    }
+  }
+
+  if (draft.scope.mode === "selected") {
+    const loc = draft.scope.locationIds.filter((l) => ctx.allowedLocationIds.includes(l));
+    const sys = draft.scope.phoneSystemIds.filter((s) => ctx.allowedPhoneSystemIds.includes(s));
+    if (loc.length + sys.length === 0) add(1, "scope", "Choose at least one location or phone system.");
+    if (loc.length !== draft.scope.locationIds.length || sys.length !== draft.scope.phoneSystemIds.length) {
+      add(1, "scope", "One of the selected locations is not part of this request.");
+    }
+  }
+
+  if (draft.operation && draft.operation !== "normal") {
+    if (!draft.callOption) add(2, "callOption", "Choose what should happen to incoming calls.");
+    if (draft.callOption === "forward") {
+      const check = checkForwardingNumber(draft.forwardNumber);
+      if (!check.ok) add(2, "forwardNumber", check.error);
+    }
+    if (draft.callOption === "custom" && draft.callInstructions.trim().length < 5) {
+      add(2, "callInstructions", "Tell us what should happen to calls.");
+    }
+    if (needsGreeting(draft.callOption ?? undefined) && draft.greetingMode !== "assist") {
+      if (draft.greetingText.trim().length < 10) add(3, "greetingText", "Add the greeting callers will hear, or ask us to write it.");
+    }
+  }
+
+  if (draft.contactName.trim().length < 2) add(4, "contactName", "Enter your name.");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(draft.contactEmail.trim())) add(4, "contactEmail", "Enter an email address we can confirm to.");
+
+  return { issues, periods };
+}
+
+/** Whether a change between two submitted drafts should send the request back for review. */
+export function isMaterialChange(prev: Draft | null, next: Draft): boolean {
+  if (!prev) return true;
+  const pick = (d: Draft) =>
+    JSON.stringify([d.operation, d.periods.map((p) => ({ ...p, id: "" })), d.customHours, d.scope, d.callOption, d.forwardNumber, d.callInstructions, d.greetingMode, d.greetingText.trim(), d.emergencyContact]);
+  return pick(prev) !== pick(next);
+}

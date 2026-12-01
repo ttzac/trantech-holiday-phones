@@ -1,0 +1,445 @@
+import "server-only";
+import { generateReference, generateToken, hashToken, isWellFormedToken } from "../crypto";
+import { sql, withSystemTx, isPgError, type Tx } from "../db";
+import { enqueueEmail } from "../email/outbox";
+import { checkForwardingNumber } from "../phone";
+import { checklistFor } from "../requests/checklist";
+import { todayIn, localDate, addDays } from "../time";
+import { draftSchema, emptyDraft, isMaterialChange, validateForSubmit, type Draft, type ValidationIssue } from "./schema";
+
+const SESSION_DAYS = 30;
+
+type Meta = { fingerprint: string };
+
+export type InvitationState = "ok" | "invalid" | "expired" | "revoked" | "closed";
+
+type InvitationRow = {
+  id: string;
+  participantId: string;
+  campaignId: string;
+  clientId: string;
+  status: string;
+  expiresAt: Date;
+  replacedBy: string | null;
+  campaignStatus: string;
+  campaignName: string;
+  responseDeadline: string | null;
+  businessName: string;
+  clientArchived: boolean;
+};
+
+function invitationState(row: InvitationRow | undefined): InvitationState {
+  if (!row) return "invalid";
+  if (row.status === "revoked") return "revoked";
+  if (row.clientArchived) return "closed";
+  if (row.campaignStatus === "archived" || row.campaignStatus === "closed" || row.campaignStatus === "draft") return "closed";
+  if (row.status === "expired" || row.expiresAt.getTime() < Date.now()) return "expired";
+  return "ok";
+}
+
+async function findInvitation(tx: Tx | ReturnType<typeof sql>, token: string): Promise<InvitationRow | undefined> {
+  const [row] = await tx<InvitationRow[]>`
+    select i.id, i.participant_id, i.campaign_id, i.client_id, i.status, i.expires_at, i.replaced_by,
+           c.status as campaign_status, c.name as campaign_name, c.response_deadline,
+           cl.business_name, cl.is_archived as client_archived
+      from app.invitations i
+      join app.campaigns c on c.id = i.campaign_id
+      join app.clients cl on cl.id = i.client_id
+     where i.token_hash = ${hashToken(token, "invitation")}`;
+  return row;
+}
+
+async function supportContact() {
+  const [s] = await sql()<{ companyName: string; supportEmail: string; supportPhone: string }[]>`
+    select company_name, support_email, support_phone from app.settings where id = 1`;
+  return s;
+}
+
+/**
+ * Passive lookup used to show the landing page. Records "passive access" only — link scanners and
+ * previews end here. Nothing about the request's status changes.
+ */
+export async function previewInvitation(token: string, meta: Meta) {
+  const support = await supportContact();
+  if (!isWellFormedToken(token)) return { state: "invalid" as const, support };
+  const row = await findInvitation(sql(), token);
+  const state = invitationState(row);
+  if (row) {
+    await sql()`
+      with u as (
+        update app.invitations
+           set passive_access_count = passive_access_count + 1,
+               first_passive_access_at = coalesce(first_passive_access_at, now()),
+               last_passive_access_at = now()
+         where id = ${row.id}
+      )
+      insert into app.invitation_events (invitation_id, kind, detail, client_fingerprint)
+      values (${row.id}, 'passive_access', ${sql().json({ state })}, ${meta.fingerprint})`;
+  }
+  if (state !== "ok" || !row) return { state, support, replaced: Boolean(row?.replacedBy) };
+  return {
+    state,
+    support,
+    businessName: row.businessName,
+    campaignName: row.campaignName,
+    responseDeadline: row.responseDeadline,
+  };
+}
+
+/** An explicit click on "Continue". Creates a narrowly scoped session bound to one invitation. */
+export async function startSession(token: string, meta: Meta): Promise<{ ok: true; sessionToken: string; maxAge: number } | { ok: false; state: InvitationState }> {
+  if (!isWellFormedToken(token)) return { ok: false, state: "invalid" };
+  return withSystemTx({ type: "client" }, async (tx) => {
+    const row = await findInvitation(tx, token);
+    const state = invitationState(row);
+    if (state !== "ok" || !row) return { ok: false as const, state };
+
+    const sessionToken = generateToken();
+    const expires = new Date(Math.min(row.expiresAt.getTime(), Date.now() + SESSION_DAYS * 86_400_000));
+    await tx`
+      insert into app.client_sessions (invitation_id, session_hash, expires_at)
+      values (${row.id}, ${hashToken(sessionToken, "session")}, ${expires})`;
+    await tx`
+      update app.invitations
+         set first_interaction_at = coalesce(first_interaction_at, now()), last_interaction_at = now()
+       where id = ${row.id}`;
+    await tx`
+      insert into app.invitation_events (invitation_id, kind, client_fingerprint)
+      values (${row.id}, 'interaction', ${meta.fingerprint}), (${row.id}, 'session_started', ${meta.fingerprint})`;
+    await ensureRequest(tx, row);
+    return { ok: true as const, sessionToken, maxAge: Math.floor((expires.getTime() - Date.now()) / 1000) };
+  });
+}
+
+async function ensureRequest(tx: Tx, inv: { participantId: string; campaignId: string; clientId: string }) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await tx.savepoint(
+        (sp) => sp`
+          insert into app.requests (reference, participant_id, campaign_id, client_id)
+          values (${generateReference()}, ${inv.participantId}, ${inv.campaignId}, ${inv.clientId})
+          on conflict (participant_id) do nothing`,
+      );
+      return;
+    } catch (e) {
+      if (!isPgError(e, "23505")) throw e; // retry only on a (vanishingly rare) reference collision
+    }
+  }
+  throw new Error("Could not allocate a request reference");
+}
+
+type SessionRow = {
+  sessionId: string;
+  invitationId: string;
+  participantId: string;
+  campaignId: string;
+  clientId: string;
+};
+
+/** Resolves a client session cookie. Revoking or expiring the invitation ends every session at once. */
+export async function resolveSession(sessionToken: string | undefined): Promise<SessionRow | null> {
+  if (!sessionToken || !isWellFormedToken(sessionToken)) return null;
+  const [row] = await sql()<SessionRow[]>`
+    update app.client_sessions s
+       set last_seen_at = now()
+      from app.invitations i, app.campaigns c, app.clients cl
+     where s.session_hash = ${hashToken(sessionToken, "session")}
+       and i.id = s.invitation_id and c.id = i.campaign_id and cl.id = i.client_id
+       and s.revoked_at is null and s.expires_at > now()
+       and i.status <> 'revoked' and i.status <> 'expired' and i.expires_at > now()
+       and c.status in ('scheduled', 'active', 'paused') and not cl.is_archived
+    returning s.id as session_id, i.id as invitation_id, i.participant_id, i.campaign_id, i.client_id`;
+  return row ?? null;
+}
+
+export async function endSession(sessionToken: string | undefined) {
+  if (!sessionToken || !isWellFormedToken(sessionToken)) return;
+  await sql()`update app.client_sessions set revoked_at = now() where session_hash = ${hashToken(sessionToken, "session")} and revoked_at is null`;
+}
+
+export type PortalContext = Awaited<ReturnType<typeof loadPortal>>;
+
+/** Everything the client portal needs, strictly scoped to the session's invitation. */
+export async function loadPortal(s: SessionRow) {
+  const db = sql();
+  const [[client], [campaign], [request], [participant], support] = await Promise.all([
+    db<{ businessName: string; timezone: string; jurisdiction: string; holidayRegion: string | null; preferredTemplateId: string | null }[]>`
+      select business_name, timezone, jurisdiction, holiday_region, preferred_template_id from app.clients where id = ${s.clientId}`,
+    db<{ id: string; name: string; kind: string; periodStart: string; periodEnd: string; responseDeadline: string | null; introMessage: string; holidayPhrase: string; defaultTemplateId: string | null }[]>`
+      select id, name, kind, period_start, period_end, response_deadline, intro_message, holiday_phrase, default_template_id
+        from app.campaigns where id = ${s.campaignId}`,
+    db<{ id: string; reference: string; responseStatus: string; implementationStatus: string; draft: unknown; draftVersion: number; currentRevisionId: string | null; lastSubmittedAt: Date | null; clarificationMessage: string | null }[]>`
+      select id, reference, response_status, implementation_status, draft, draft_version, current_revision_id, last_submitted_at, clarification_message
+        from app.requests where participant_id = ${s.participantId}`,
+    db<{ locationIds: string[]; phoneSystemIds: string[] }[]>`
+      select location_ids, phone_system_ids from app.campaign_participants where id = ${s.participantId}`,
+    supportContact(),
+  ]);
+  if (!client || !campaign || !request || !participant) throw new Error("Portal context incomplete");
+
+  const scopeLoc = participant.locationIds;
+  const scopeSys = participant.phoneSystemIds;
+  const [locations, phoneSystems, holidays, templates, revision, previousGreeting, tradingHours] = await Promise.all([
+    db<{ id: string; name: string; timezone: string }[]>`
+      select id, name, timezone from app.client_locations
+       where client_id = ${s.clientId} and not is_archived
+         and (cardinality(${scopeLoc}::uuid[]) = 0 or id = any(${scopeLoc}::uuid[]))
+       order by name`,
+    db<{ id: string; name: string; phoneNumbers: string[]; locationId: string | null }[]>`
+      select id, name, phone_numbers, location_id from app.phone_systems
+       where client_id = ${s.clientId} and not is_archived
+         and (cardinality(${scopeSys}::uuid[]) = 0 or id = any(${scopeSys}::uuid[]))
+       order by name`,
+    db<{ id: string; name: string; holidayDate: string; regionalNote: string | null; partDayStart: string | null; isSubstitute: boolean }[]>`
+      select distinct h.id, h.name, h.holiday_date, h.regional_note, h.part_day_start::text, h.is_substitute
+        from app.holidays h
+       where not h.is_hidden
+         and (h.id in (select holiday_id from app.campaign_holidays where campaign_id = ${s.campaignId})
+              or (h.jurisdiction = ${client.jurisdiction}::app.jurisdiction
+                  and h.holiday_date between ${addDays(campaign.periodStart, -7)}::date and ${addDays(campaign.periodEnd, 7)}::date))
+       order by h.holiday_date`,
+    db<{ id: string; name: string; callOption: string; body: string; isDefault: boolean }[]>`
+      select id, name, call_option, body, is_default from app.greeting_templates where is_active order by sort_order, name`,
+    request.currentRevisionId
+      ? db<{ payload: unknown; revisionNumber: number; submittedAt: Date }[]>`
+          select payload, revision_number, submitted_at from app.request_revisions where id = ${request.currentRevisionId}`
+      : Promise.resolve([]),
+    db<{ greetingText: string; campaignName: string }[]>`
+      select r.greeting_text, c.name as campaign_name
+        from app.request_revisions r
+        join app.requests q on q.id = r.request_id
+        join app.campaigns c on c.id = q.campaign_id
+       where q.client_id = ${s.clientId} and q.id <> ${request.id} and length(r.greeting_text) > 0
+       order by r.submitted_at desc limit 1`,
+    db<{ weekday: number; isClosed: boolean; opens: string | null; closes: string | null }[]>`
+      select weekday, is_closed, opens::text, closes::text from app.trading_hours
+       where client_id = ${s.clientId} and location_id is null order by weekday`,
+  ]);
+
+  const draft = request.draft ? draftSchema.safeParse(request.draft) : null;
+  const submitted = revision[0] ? draftSchema.safeParse(revision[0].payload) : null;
+  return {
+    client,
+    campaign,
+    request: { ...request, draft: undefined },
+    draft: draft?.success ? draft.data : submitted?.success ? submitted.data : emptyDraft(),
+    submitted: submitted?.success ? { draft: submitted.data, revisionNumber: revision[0]!.revisionNumber, submittedAt: revision[0]!.submittedAt } : null,
+    locations,
+    phoneSystems,
+    holidays,
+    templates,
+    previousGreeting: previousGreeting[0] ?? null,
+    tradingHours,
+    support,
+    today: todayIn(client.timezone),
+  };
+}
+
+const DRAFT_EDITABLE = ["awaiting_response", "in_progress", "submitted", "amendment_requested", "amended", "withdrawn"];
+
+export type SaveResult =
+  | { ok: true; version: number; savedAt: string }
+  | { ok: false; reason: "conflict"; version: number; draft: Draft }
+  | { ok: false; reason: "invalid" | "locked" };
+
+/** Autosave. Never submits. Optimistic concurrency stops a stale tab overwriting newer changes. */
+export async function saveDraft(s: SessionRow, input: unknown, baseVersion: number, meta: Meta): Promise<SaveResult> {
+  const parsed = draftSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  return withSystemTx({ type: "client", id: s.invitationId }, async (tx) => {
+    const [req] = await tx<{ id: string; responseStatus: string; draftVersion: number; draft: unknown }[]>`
+      select id, response_status, draft_version, draft from app.requests where participant_id = ${s.participantId} for update`;
+    if (!req || !DRAFT_EDITABLE.includes(req.responseStatus)) return { ok: false as const, reason: "locked" as const };
+    if (req.draftVersion !== baseVersion) {
+      const current = draftSchema.safeParse(req.draft);
+      return { ok: false as const, reason: "conflict" as const, version: req.draftVersion, draft: current.success ? current.data : emptyDraft() };
+    }
+    const nextStatus = req.responseStatus === "awaiting_response" ? "in_progress" : req.responseStatus;
+    const [row] = await tx<{ draftVersion: number; draftUpdatedAt: Date }[]>`
+      update app.requests
+         set draft = ${tx.json(parsed.data as never)}, draft_version = draft_version + 1, draft_updated_at = now(),
+             response_status = ${nextStatus}::app.response_status
+       where id = ${req.id}
+      returning draft_version, draft_updated_at`;
+    if (req.draftVersion === 0) {
+      await tx`insert into app.invitation_events (invitation_id, kind, client_fingerprint) values (${s.invitationId}, 'draft_saved', ${meta.fingerprint})`;
+    }
+    return { ok: true as const, version: row.draftVersion, savedAt: row.draftUpdatedAt.toISOString() };
+  });
+}
+
+export type SubmitResult =
+  | { ok: true; reference: string; revisionNumber: number; submittedAt: string; duplicate: boolean; draftVersion?: number }
+  | { ok: false; reason: "invalid"; issues: ValidationIssue[] }
+  | { ok: false; reason: "conflict" | "locked" | "unchanged" };
+
+/**
+ * Explicit submission. Idempotent on `idempotencyKey`: a double click, refresh-and-retry or a
+ * network retry returns the original result instead of creating a second revision.
+ */
+export async function submitRequest(s: SessionRow, input: unknown, idempotencyKey: string, meta: Meta): Promise<SubmitResult> {
+  const parsed = draftSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "invalid", issues: [{ step: 1, path: "", message: "Some answers could not be read. Please check each step." }] };
+  const draft = parsed.data;
+
+  return withSystemTx({ type: "client", id: s.invitationId }, async (tx) => {
+    const [req] = await tx<{ id: string; reference: string; responseStatus: string; implementationStatus: string; currentRevisionId: string | null; revisionCount: number }[]>`
+      select id, reference, response_status, implementation_status, current_revision_id, revision_count
+        from app.requests where participant_id = ${s.participantId} for update`;
+    if (!req) return { ok: false as const, reason: "locked" as const };
+
+    const [existing] = await tx<{ revisionNumber: number; submittedAt: Date; requestId: string }[]>`
+      select revision_number, submitted_at, request_id from app.request_revisions where idempotency_key = ${idempotencyKey}`;
+    if (existing) {
+      if (existing.requestId !== req.id) return { ok: false as const, reason: "conflict" as const };
+      return { ok: true as const, reference: req.reference, revisionNumber: existing.revisionNumber, submittedAt: existing.submittedAt.toISOString(), duplicate: true };
+    }
+
+    const [ctx] = await tx<{ timezone: string; businessName: string; periodStart: string; periodEnd: string; locationIds: string[]; phoneSystemIds: string[]; campaignName: string }[]>`
+      select cl.timezone, cl.business_name, c.period_start, c.period_end, p.location_ids, p.phone_system_ids, c.name as campaign_name
+        from app.campaign_participants p
+        join app.clients cl on cl.id = p.client_id
+        join app.campaigns c on c.id = p.campaign_id
+       where p.id = ${s.participantId}`;
+    const allowedLocations = (await tx<{ id: string }[]>`
+      select id from app.client_locations where client_id = ${s.clientId}
+        and (cardinality(${ctx.locationIds}::uuid[]) = 0 or id = any(${ctx.locationIds}::uuid[]))`).map((r) => r.id);
+    const allowedSystems = (await tx<{ id: string }[]>`
+      select id from app.phone_systems where client_id = ${s.clientId}
+        and (cardinality(${ctx.phoneSystemIds}::uuid[]) = 0 or id = any(${ctx.phoneSystemIds}::uuid[]))`).map((r) => r.id);
+
+    const { issues, periods } = validateForSubmit(draft, {
+      timezone: ctx.timezone,
+      campaignStart: ctx.periodStart,
+      campaignEnd: ctx.periodEnd,
+      today: todayIn(ctx.timezone),
+      allowedLocationIds: allowedLocations,
+      allowedPhoneSystemIds: allowedSystems,
+    });
+    if (issues.length) return { ok: false as const, reason: "invalid" as const, issues };
+
+    let previous: Draft | null = null;
+    if (req.currentRevisionId) {
+      const [prev] = await tx<{ payload: unknown }[]>`select payload from app.request_revisions where id = ${req.currentRevisionId}`;
+      const p = draftSchema.safeParse(prev?.payload);
+      previous = p.success ? p.data : null;
+    }
+    const material = isMaterialChange(previous, draft);
+    if (previous && !material && JSON.stringify({ ...previous, step: 0 }) === JSON.stringify({ ...draft, step: 0 })) {
+      return { ok: false as const, reason: "unchanged" as const };
+    }
+
+    const isNormal = draft.operation === "normal";
+    const forward = draft.callOption === "forward" && !isNormal ? checkForwardingNumber(draft.forwardNumber) : null;
+    const riskFlags: string[] = [];
+    if (forward?.ok) {
+      riskFlags.push("forwarding_requires_verification");
+      if (forward.risk === "review") riskFlags.push(`forwarding_${forward.kind.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`);
+    }
+
+    const revisionNumber = req.revisionCount + 1;
+    const [rev] = await tx<{ id: string; submittedAt: Date }[]>`
+      insert into app.request_revisions
+        (request_id, revision_number, payload, greeting_text, greeting_template_id, call_option, forward_number, is_material_change, idempotency_key, submitted_by)
+      values
+        (${req.id}, ${revisionNumber}, ${tx.json({ ...draft, step: 4 } as never)},
+         ${isNormal || draft.greetingMode === "assist" ? "" : draft.greetingText.trim()},
+         ${draft.greetingMode === "template" ? draft.templateId : null},
+         ${isNormal ? "normal" : draft.callOption ?? "recommend"},
+         ${forward?.ok ? forward.e164 : null}, ${material}, ${idempotencyKey}, 'client')
+      returning id, submitted_at`;
+
+    for (const p of periods) {
+      await tx`
+        insert into app.closure_periods
+          (revision_id, request_id, kind, starts_at, ends_at, timezone, local_start_date, local_end_date, daily_open, daily_close, label)
+        values
+          (${rev.id}, ${req.id}, ${p.kind}, ${p.startsAt}, ${p.endsAt}, ${ctx.timezone}, ${p.startDate}, ${p.endDate},
+           ${p.kind === "reduced_hours" ? p.dailyOpen : null}, ${p.kind === "reduced_hours" ? p.dailyClose : null}, ${p.label || null})`;
+    }
+
+    if (material || !req.currentRevisionId) {
+      // A material change gets a fresh checklist: earlier configuration work no longer counts as verified.
+      let order = 0;
+      for (const item of checklistFor(draft)) {
+        order += 10;
+        await tx`
+          insert into app.checklist_items (request_id, revision_id, key, label, sort_order, state, completed_at)
+          values (${req.id}, ${rev.id}, ${item.key}, ${item.label}, ${order},
+                  ${item.applicable ? "pending" : "not_applicable"}::app.checklist_state, ${item.applicable ? null : new Date()})`;
+      }
+    } else {
+      // Contact details or notes only: carry the technician's progress forward unchanged.
+      await tx`
+        insert into app.checklist_items (request_id, revision_id, key, label, sort_order, state, completed_by, completed_at, note)
+        select request_id, ${rev.id}, key, label, sort_order, state, completed_by, completed_at, note
+          from app.checklist_items where revision_id = ${req.currentRevisionId}`;
+    }
+
+    const firstSubmission = req.currentRevisionId === null;
+    const nextResponse = firstSubmission || req.responseStatus === "withdrawn" ? "submitted" : "amended";
+    const wasConfigured = material && ["configured", "verified", "completed"].includes(req.implementationStatus);
+    const nextImplementation = material || firstSubmission ? "awaiting_review" : req.implementationStatus;
+    const starts = periods.length ? new Date(Math.min(...periods.map((p) => p.startsAt.getTime()))) : null;
+    const ends = periods.length ? new Date(Math.max(...periods.map((p) => p.endsAt.getTime()))) : null;
+
+    await tx`select set_config('app.status_reason', ${firstSubmission ? "Submitted by client" : `Client amendment (revision ${revisionNumber})`}, true)`;
+    const [updated] = await tx<{ draftVersion: number }[]>`
+      update app.requests set
+        response_status = ${nextResponse}::app.response_status,
+        implementation_status = ${nextImplementation}::app.implementation_status,
+        current_revision_id = ${rev.id},
+        revision_count = ${revisionNumber},
+        first_submitted_at = coalesce(first_submitted_at, now()),
+        last_submitted_at = now(),
+        draft = ${tx.json({ ...draft, step: 4 } as never)},
+        draft_version = draft_version + 1,
+        draft_updated_at = now(),
+        risk_flags = ${riskFlags},
+        needs_reverification = ${wasConfigured} or (needs_reverification and not ${material}),
+        clarification_message = null,
+        closure_starts_at = ${starts},
+        closure_ends_at = ${ends}
+      where id = ${req.id}
+      returning draft_version`;
+
+    await tx`insert into app.invitation_events (invitation_id, kind, detail, client_fingerprint)
+             values (${s.invitationId}, 'submitted', ${tx.json({ revision: revisionNumber })}, ${meta.fingerprint})`;
+    await tx`
+      insert into app.audit_events (actor_type, actor_id, actor_label, action, entity_type, entity_id, client_id, summary, metadata)
+      values ('client', null, ${draft.contactName.trim()}, ${firstSubmission ? "request.submitted" : "request.amended"}, 'request', ${req.id}, ${s.clientId},
+              ${`${ctx.businessName} ${firstSubmission ? "submitted" : "amended"} ${req.reference} (revision ${revisionNumber})`},
+              ${tx.json({ revision: revisionNumber, material, needsReverification: wasConfigured })})`;
+
+    // Confirmation to the client contact and a heads-up to the phones team.
+    await enqueueEmail(tx, {
+      kind: firstSubmission ? "submission_confirmation" : "amendment_confirmation",
+      dedupeKey: `confirm:${rev.id}`,
+      to: draft.contactEmail.trim(),
+      toName: draft.contactName.trim(),
+      subject: firstSubmission ? `We've received your request ${req.reference}` : `We've received your changes to ${req.reference}`,
+      params: { reference: req.reference, businessName: ctx.businessName, campaignName: ctx.campaignName, revisionNumber },
+      campaignId: s.campaignId,
+      invitationId: s.invitationId,
+      requestId: req.id,
+      clientId: s.clientId,
+    });
+    const [settings] = await tx<{ staffNotificationEmail: string }[]>`select staff_notification_email from app.settings where id = 1`;
+    if (settings?.staffNotificationEmail) {
+      await enqueueEmail(tx, {
+        kind: "staff_new_request",
+        dedupeKey: `staff-new:${rev.id}`,
+        to: settings.staffNotificationEmail,
+        subject: `${firstSubmission ? "New" : "Amended"} phone request: ${ctx.businessName} (${req.reference})`,
+        params: { reference: req.reference, businessName: ctx.businessName, campaignName: ctx.campaignName, revisionNumber, requestId: req.id, riskFlags, needsReverification: wasConfigured },
+        requestId: req.id,
+        clientId: s.clientId,
+        campaignId: s.campaignId,
+      });
+    }
+
+    return { ok: true as const, reference: req.reference, revisionNumber, submittedAt: rev.submittedAt.toISOString(), duplicate: false, draftVersion: updated.draftVersion };
+  });
+}
+
+export { localDate };

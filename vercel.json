@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["syd1"],
+  "schedules": {
+    "phone-planner-tick": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/jobs/tick",
+      "requestMethod": "GET"
+    }
+  }
+}

@@ -1,0 +1,1025 @@
+[
+  {
+    "date": "2026-01-01",
+    "jurisdiction": "ACT",
+    "name": "New Year's Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-26",
+    "jurisdiction": "ACT",
+    "name": "Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-03-09",
+    "jurisdiction": "ACT",
+    "name": "Canberra Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-03",
+    "jurisdiction": "ACT",
+    "name": "Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-04",
+    "jurisdiction": "ACT",
+    "name": "Easter Saturday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-05",
+    "jurisdiction": "ACT",
+    "name": "Easter Sunday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-06",
+    "jurisdiction": "ACT",
+    "name": "Easter Monday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-25",
+    "jurisdiction": "ACT",
+    "name": "Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-27",
+    "jurisdiction": "ACT",
+    "name": "Additional public holiday for Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-06-01",
+    "jurisdiction": "ACT",
+    "name": "Reconciliation Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-06-08",
+    "jurisdiction": "ACT",
+    "name": "King's Birthday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-10-05",
+    "jurisdiction": "ACT",
+    "name": "Labour Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-25",
+    "jurisdiction": "ACT",
+    "name": "Christmas Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-26",
+    "jurisdiction": "ACT",
+    "name": "Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-28",
+    "jurisdiction": "ACT",
+    "name": "Additional public holiday for Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-01",
+    "jurisdiction": "NSW",
+    "name": "New Year's Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-26",
+    "jurisdiction": "NSW",
+    "name": "Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-03",
+    "jurisdiction": "NSW",
+    "name": "Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-04",
+    "jurisdiction": "NSW",
+    "name": "Easter Saturday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-05",
+    "jurisdiction": "NSW",
+    "name": "Easter Sunday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-06",
+    "jurisdiction": "NSW",
+    "name": "Easter Monday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-25",
+    "jurisdiction": "NSW",
+    "name": "Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-27",
+    "jurisdiction": "NSW",
+    "name": "Additional public holiday for Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-06-08",
+    "jurisdiction": "NSW",
+    "name": "King's Birthday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-10-05",
+    "jurisdiction": "NSW",
+    "name": "Labour Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-25",
+    "jurisdiction": "NSW",
+    "name": "Christmas Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-26",
+    "jurisdiction": "NSW",
+    "name": "Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-28",
+    "jurisdiction": "NSW",
+    "name": "Additional public holiday for Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-01",
+    "jurisdiction": "NT",
+    "name": "New Year's Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-26",
+    "jurisdiction": "NT",
+    "name": "Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-03",
+    "jurisdiction": "NT",
+    "name": "Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-04",
+    "jurisdiction": "NT",
+    "name": "Easter Saturday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-05",
+    "jurisdiction": "NT",
+    "name": "Easter Sunday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-06",
+    "jurisdiction": "NT",
+    "name": "Easter Monday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-25",
+    "jurisdiction": "NT",
+    "name": "Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-05-04",
+    "jurisdiction": "NT",
+    "name": "May Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-06-08",
+    "jurisdiction": "NT",
+    "name": "King's Birthday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-08-03",
+    "jurisdiction": "NT",
+    "name": "Picnic Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-24",
+    "jurisdiction": "NT",
+    "name": "Christmas Eve",
+    "part_day": {
+      "from": "19:00",
+      "to": "24:00"
+    },
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-25",
+    "jurisdiction": "NT",
+    "name": "Christmas Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-26",
+    "jurisdiction": "NT",
+    "name": "Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-28",
+    "jurisdiction": "NT",
+    "name": "Additional public holiday for Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-31",
+    "jurisdiction": "NT",
+    "name": "New Year's Eve",
+    "part_day": {
+      "from": "19:00",
+      "to": "24:00"
+    },
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-01",
+    "jurisdiction": "QLD",
+    "name": "New Year's Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-26",
+    "jurisdiction": "QLD",
+    "name": "Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-03",
+    "jurisdiction": "QLD",
+    "name": "Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-04",
+    "jurisdiction": "QLD",
+    "name": "The day after Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-05",
+    "jurisdiction": "QLD",
+    "name": "Easter Sunday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-06",
+    "jurisdiction": "QLD",
+    "name": "Easter Monday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-25",
+    "jurisdiction": "QLD",
+    "name": "Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-05-04",
+    "jurisdiction": "QLD",
+    "name": "Labour Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-08-12",
+    "jurisdiction": "QLD",
+    "name": "Royal Queensland Show",
+    "part_day": null,
+    "regional_note": "Brisbane area only",
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-10-05",
+    "jurisdiction": "QLD",
+    "name": "King's Birthday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-24",
+    "jurisdiction": "QLD",
+    "name": "Christmas Eve",
+    "part_day": {
+      "from": "18:00",
+      "to": "24:00"
+    },
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-25",
+    "jurisdiction": "QLD",
+    "name": "Christmas Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-26",
+    "jurisdiction": "QLD",
+    "name": "Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-28",
+    "jurisdiction": "QLD",
+    "name": "Additional public holiday for Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-01",
+    "jurisdiction": "SA",
+    "name": "New Year's Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-26",
+    "jurisdiction": "SA",
+    "name": "Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-03-09",
+    "jurisdiction": "SA",
+    "name": "Adelaide Cup Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-03",
+    "jurisdiction": "SA",
+    "name": "Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-04",
+    "jurisdiction": "SA",
+    "name": "Easter Saturday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-05",
+    "jurisdiction": "SA",
+    "name": "Easter Sunday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-06",
+    "jurisdiction": "SA",
+    "name": "Easter Monday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-25",
+    "jurisdiction": "SA",
+    "name": "Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-06-08",
+    "jurisdiction": "SA",
+    "name": "King's Birthday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-10-05",
+    "jurisdiction": "SA",
+    "name": "Labour Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-24",
+    "jurisdiction": "SA",
+    "name": "Christmas Eve",
+    "part_day": {
+      "from": "19:00",
+      "to": "24:00"
+    },
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-25",
+    "jurisdiction": "SA",
+    "name": "Christmas Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-26",
+    "jurisdiction": "SA",
+    "name": "Proclamation Day holiday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-28",
+    "jurisdiction": "SA",
+    "name": "Additional public holiday for Proclamation Day holiday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-31",
+    "jurisdiction": "SA",
+    "name": "New Year's Eve",
+    "part_day": {
+      "from": "19:00",
+      "to": "24:00"
+    },
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-01",
+    "jurisdiction": "TAS",
+    "name": "New Year's Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-26",
+    "jurisdiction": "TAS",
+    "name": "Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-02-09",
+    "jurisdiction": "TAS",
+    "name": "Royal Hobart Regatta",
+    "part_day": null,
+    "regional_note": "only observed in certain areas of the state, including Hobart",
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-03-09",
+    "jurisdiction": "TAS",
+    "name": "Eight Hours Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-03",
+    "jurisdiction": "TAS",
+    "name": "Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-06",
+    "jurisdiction": "TAS",
+    "name": "Easter Monday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-07",
+    "jurisdiction": "TAS",
+    "name": "Easter Tuesday",
+    "part_day": null,
+    "regional_note": "generally Tasmanian Public Service only",
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-25",
+    "jurisdiction": "TAS",
+    "name": "Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-06-08",
+    "jurisdiction": "TAS",
+    "name": "King's Birthday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-10-22",
+    "jurisdiction": "TAS",
+    "name": "Royal Hobart Show",
+    "part_day": null,
+    "regional_note": "only observed in certain areas of the state, including Hobart",
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-11-02",
+    "jurisdiction": "TAS",
+    "name": "Recreation Day",
+    "part_day": null,
+    "regional_note": "areas of the state that don't observe Royal Hobart Regatta",
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-25",
+    "jurisdiction": "TAS",
+    "name": "Christmas Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-28",
+    "jurisdiction": "TAS",
+    "name": "Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-01",
+    "jurisdiction": "VIC",
+    "name": "New Year's Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-26",
+    "jurisdiction": "VIC",
+    "name": "Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-03-09",
+    "jurisdiction": "VIC",
+    "name": "Labour Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-03",
+    "jurisdiction": "VIC",
+    "name": "Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-04",
+    "jurisdiction": "VIC",
+    "name": "Saturday before Easter Sunday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-05",
+    "jurisdiction": "VIC",
+    "name": "Easter Sunday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-06",
+    "jurisdiction": "VIC",
+    "name": "Easter Monday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-25",
+    "jurisdiction": "VIC",
+    "name": "Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-06-08",
+    "jurisdiction": "VIC",
+    "name": "King's Birthday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-09-25",
+    "jurisdiction": "VIC",
+    "name": "Friday before the AFL Grand Final",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-11-03",
+    "jurisdiction": "VIC",
+    "name": "Melbourne Cup",
+    "part_day": null,
+    "regional_note": "some regional areas in Victoria hold the Melbourne Cup public holiday on a different date",
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-25",
+    "jurisdiction": "VIC",
+    "name": "Christmas Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-26",
+    "jurisdiction": "VIC",
+    "name": "Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-28",
+    "jurisdiction": "VIC",
+    "name": "Additional public holiday for Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-01",
+    "jurisdiction": "WA",
+    "name": "New Year's Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-01-26",
+    "jurisdiction": "WA",
+    "name": "Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-03-02",
+    "jurisdiction": "WA",
+    "name": "Labour Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-03",
+    "jurisdiction": "WA",
+    "name": "Good Friday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-05",
+    "jurisdiction": "WA",
+    "name": "Easter Sunday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-06",
+    "jurisdiction": "WA",
+    "name": "Easter Monday",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-25",
+    "jurisdiction": "WA",
+    "name": "Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-04-27",
+    "jurisdiction": "WA",
+    "name": "Additional public holiday for Anzac Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-06-01",
+    "jurisdiction": "WA",
+    "name": "Western Australia Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-09-28",
+    "jurisdiction": "WA",
+    "name": "King's Birthday",
+    "part_day": null,
+    "regional_note": "some regional areas in WA hold the King's Birthday public holiday on a different date",
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-25",
+    "jurisdiction": "WA",
+    "name": "Christmas Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-26",
+    "jurisdiction": "WA",
+    "name": "Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": false,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  },
+  {
+    "date": "2026-12-28",
+    "jurisdiction": "WA",
+    "name": "Additional public holiday for Boxing Day",
+    "part_day": null,
+    "regional_note": null,
+    "is_substitute": true,
+    "source_url": "https://www.fairwork.gov.au/employment-conditions/public-holidays/2026-public-holidays"
+  }
+]

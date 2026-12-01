@@ -1,0 +1,64 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { PortalShell } from "@/components/portal/shell";
+import { PORTAL_SESSION_COOKIE } from "@/lib/http";
+import { loadPortal, resolveSession } from "@/lib/portal/service";
+import { sql } from "@/lib/db";
+import { emailConfigured } from "@/lib/env";
+import { PortalFlow } from "./flow";
+
+export const metadata: Metadata = { title: "Your holiday phone arrangements" };
+
+export default async function PortalPage() {
+  const session = await resolveSession((await cookies()).get(PORTAL_SESSION_COOKIE)?.value);
+  if (!session) {
+    const [support] = await sql()<{ companyName: string; supportEmail: string; supportPhone: string }[]>`
+      select company_name, support_email, support_phone from app.settings where id = 1`;
+    return (
+      <PortalShell support={support}>
+        <h1 className="text-[24px] leading-tight text-ink">Open your link again to continue</h1>
+        <p className="mt-3 max-w-[52ch] text-[16px] leading-relaxed text-ink-2">
+          Your session has ended, or this request is no longer open. Select the button in the email from TranTech to carry on — anything you&apos;ve already entered is saved.
+        </p>
+      </PortalShell>
+    );
+  }
+  const ctx = await loadPortal(session);
+  return (
+    <PortalShell businessName={ctx.client.businessName} support={ctx.support}>
+      <PortalFlow
+        initial={{
+          draft: ctx.draft,
+          version: ctx.request.draftVersion,
+          reference: ctx.request.reference,
+          responseStatus: ctx.request.responseStatus,
+          implementationStatus: ctx.request.implementationStatus,
+          clarification: ctx.request.clarificationMessage,
+          submitted: ctx.submitted ? { revisionNumber: ctx.submitted.revisionNumber, submittedAt: ctx.submitted.submittedAt.toISOString(), draft: ctx.submitted.draft } : null,
+        }}
+        ctx={{
+          businessName: ctx.client.businessName,
+          timezone: ctx.client.timezone,
+          today: ctx.today,
+          campaign: {
+            name: ctx.campaign.name,
+            kind: ctx.campaign.kind,
+            periodStart: ctx.campaign.periodStart,
+            periodEnd: ctx.campaign.periodEnd,
+            responseDeadline: ctx.campaign.responseDeadline,
+            introMessage: ctx.campaign.introMessage,
+            holidayPhrase: ctx.campaign.holidayPhrase,
+            defaultTemplateId: ctx.campaign.defaultTemplateId ?? ctx.client.preferredTemplateId,
+          },
+          locations: ctx.locations,
+          phoneSystems: ctx.phoneSystems,
+          holidays: ctx.holidays,
+          templates: ctx.templates,
+          previousGreeting: ctx.previousGreeting,
+          tradingHours: ctx.tradingHours,
+          emailEnabled: emailConfigured(),
+        }}
+      />
+    </PortalShell>
+  );
+}

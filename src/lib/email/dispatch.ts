@@ -1,0 +1,153 @@
+import "server-only";
+import { after } from "next/server";
+import { decryptToken } from "../crypto";
+import { sql } from "../db";
+import { emailConfigured, env } from "../env";
+import { logError } from "../http";
+import { renderEmail } from "./templates";
+
+type OutboxRow = {
+  id: string;
+  kind: string;
+  toEmail: string;
+  toName: string | null;
+  subject: string;
+  params: Record<string, unknown>;
+  attempts: number;
+  invitationId: string | null;
+};
+
+const MAX_ATTEMPTS = 5;
+
+export function invitationLink(token: string) {
+  return `${env().APP_BASE_URL}/r#k=${token}`;
+}
+
+/** Sends one email through Resend's HTTP API. The outbox id doubles as the idempotency key. */
+async function sendViaResend(row: OutboxRow, content: { subject: string; html: string; text: string }, from: string, replyTo: string) {
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env().RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": `outbox-${row.id}`,
+    },
+    body: JSON.stringify({
+      from,
+      to: [row.toName ? `${row.toName.replace(/[<>"]/g, "")} <${row.toEmail}>` : row.toEmail],
+      reply_to: replyTo,
+      subject: content.subject,
+      html: content.html,
+      text: content.text,
+      headers: { "X-Entity-Ref-ID": row.id },
+      tags: [{ name: "kind", value: row.kind }],
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string; name?: string };
+  if (!res.ok) throw Object.assign(new Error(body.message ?? `Resend returned ${res.status}`), { retryable: res.status >= 500 || res.status === 429 });
+  return body.id ?? null;
+}
+
+/**
+ * Processes due outbox rows. Rows are claimed with SKIP LOCKED so overlapping runs never send the
+ * same email twice. Without an email provider configured, rows are marked "not_configured" — the
+ * app never pretends an email was sent.
+ */
+export async function processOutbox(limit = 25): Promise<{ sent: number; failed: number; notConfigured: number; skipped: number }> {
+  const db = sql();
+  const stats = { sent: 0, failed: 0, notConfigured: 0, skipped: 0 };
+  // Recover rows stuck in "sending" by a crashed run.
+  await db`update app.email_outbox set status = 'queued' where status = 'sending' and updated_at < now() - interval '10 minutes'`;
+
+  const rows = await db<OutboxRow[]>`
+    update app.email_outbox o set status = 'sending', attempts = attempts + 1
+     where o.id in (
+       select id from app.email_outbox
+        where status = 'queued' and next_attempt_at <= now()
+        order by next_attempt_at
+        limit ${limit}
+        for update skip locked)
+    returning o.id, o.kind, o.to_email, o.to_name, o.subject, o.params, o.attempts, o.invitation_id`;
+  if (!rows.length) return stats;
+
+  const [settings] = await db<{ companyName: string; supportEmail: string; supportPhone: string; emailFromName: string; emailFromAddress: string; emailReplyTo: string }[]>`
+    select company_name, support_email, support_phone, email_from_name, email_from_address, email_reply_to from app.settings where id = 1`;
+  const configured = emailConfigured();
+
+  for (const row of rows) {
+    try {
+      let link: string | null = null;
+      if (row.invitationId && ["invitation", "reminder", "clarification_request"].includes(row.kind)) {
+        const [inv] = await db<{ tokenCiphertext: string; status: string; expiresAt: Date }[]>`
+          select token_ciphertext, status, expires_at from app.invitations where id = ${row.invitationId}`;
+        if (!inv || inv.status === "revoked" || inv.status === "expired" || inv.expiresAt < new Date()) {
+          await db`update app.email_outbox set status = 'cancelled', last_error = 'Invitation no longer valid' where id = ${row.id}`;
+          stats.skipped++;
+          continue;
+        }
+        link = invitationLink(decryptToken(inv.tokenCiphertext));
+      }
+      const content = renderEmail({ kind: row.kind, subject: row.subject, params: row.params, baseUrl: env().APP_BASE_URL, company: { name: settings.companyName, email: settings.supportEmail, phone: settings.supportPhone }, link });
+      if (!content) {
+        await db`update app.email_outbox set status = 'failed', failed_at = now(), last_error = 'Template could not be rendered' where id = ${row.id}`;
+        stats.failed++;
+        continue;
+      }
+      if (!configured) {
+        await db`update app.email_outbox set status = 'not_configured', last_error = 'Email provider not configured — not sent' where id = ${row.id}`;
+        if (row.invitationId && (row.kind === "invitation" || row.kind === "reminder")) {
+          await db`update app.invitations set status = 'not_sent' where id = ${row.invitationId} and status = 'queued'`;
+        }
+        stats.notConfigured++;
+        continue;
+      }
+      const providerId = await sendViaResend(row, content, `${settings.emailFromName} <${settings.emailFromAddress}>`, settings.emailReplyTo);
+      await db`update app.email_outbox set status = 'sent', sent_at = now(), provider_message_id = ${providerId}, last_error = null where id = ${row.id}`;
+      if (row.invitationId && (row.kind === "invitation" || row.kind === "reminder")) {
+        await db`
+          with u as (
+            update app.invitations
+               set status = case when status in ('not_sent', 'queued', 'delivery_failed') then 'sent'::app.invitation_status else status end,
+                   sent_at = coalesce(sent_at, now()),
+                   reminders_sent = reminders_sent + ${row.kind === "reminder" ? 1 : 0},
+                   last_reminder_at = case when ${row.kind === "reminder"} then now() else last_reminder_at end
+             where id = ${row.invitationId})
+          insert into app.invitation_events (invitation_id, kind, detail) values (${row.invitationId}, 'sent', ${db.json({ email: row.kind })})`;
+      }
+      stats.sent++;
+    } catch (e) {
+      const retryable = (e as { retryable?: boolean }).retryable !== false;
+      const giveUp = !retryable || row.attempts >= MAX_ATTEMPTS;
+      const message = e instanceof Error ? e.message.slice(0, 300) : "Unknown error";
+      await db`
+        update app.email_outbox
+           set status = ${giveUp ? "failed" : "queued"}::app.email_status,
+               failed_at = case when ${giveUp} then now() else failed_at end,
+               next_attempt_at = now() + make_interval(mins => ${Math.min(60, 2 ** row.attempts)}),
+               last_error = ${message}
+         where id = ${row.id}`;
+      if (giveUp && row.invitationId && (row.kind === "invitation" || row.kind === "reminder")) {
+        await db`update app.invitations set status = 'delivery_failed' where id = ${row.invitationId} and status in ('queued', 'not_sent')`;
+      }
+      logError("email.send", e);
+      stats.failed++;
+    }
+  }
+  return stats;
+}
+
+/** Sends queued emails right after the current response finishes, so staff don't wait for the schedule. */
+export function dispatchOutboxSoon() {
+  try {
+    after(async () => {
+      try {
+        await processOutbox(25);
+      } catch (e) {
+        logError("email.dispatch", e);
+      }
+    });
+  } catch {
+    // Outside a request scope (tests/scripts): the scheduled job will pick the emails up.
+  }
+}

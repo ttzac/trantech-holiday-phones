@@ -1,0 +1,162 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * The definition-of-done workflow, end to end in a real browser:
+ * admin signs in → creates a campaign → adds a client → launches → copies the client's link →
+ * client opens it on a phone, refreshes mid-way, resumes, double-clicks submit → staff review,
+ * configure, verify and complete. Also checks bad links and that refreshes never submit.
+ */
+
+const year = new Date().getUTCFullYear() + 1;
+let inviteLink = "";
+let campaignUrl = "";
+
+async function signInAs(page: Page, name: string) {
+  await page.goto("/staff/sign-in");
+  await page.getByLabel(new RegExp(name)).check();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+}
+
+test.describe.configure({ mode: "serial" });
+
+test("unauthenticated visitors can't reach staff pages or exports", async ({ page, request }) => {
+  await page.goto("/app/requests");
+  await expect(page).toHaveURL(/\/staff\/sign-in/);
+  const res = await request.get("/api/export/requests");
+  expect(res.status()).toBe(401);
+  const tick = await request.get("/api/jobs/tick");
+  expect(tick.status()).toBe(401);
+});
+
+test("an invalid link shows a clear, branded error", async ({ page }) => {
+  await page.goto(`/r#k=${"A".repeat(43)}`);
+  await expect(page.getByRole("heading", { name: "This link isn't valid" })).toBeVisible();
+  await expect(page).toHaveURL(/\/r$/); // token removed from the address bar
+});
+
+test("admin creates and launches a campaign", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signInAs(page, "Alex Admin");
+  await page.getByRole("link", { name: "Campaigns" }).first().click();
+  await page.getByRole("link", { name: "New campaign" }).click();
+  await page.getByLabel("Campaign name").fill(`Christmas and New Year ${year} (e2e)`);
+  await page.getByLabel("First closed day (typical)").fill(`${year}-12-24`);
+  await page.getByLabel("Last closed day (typical)").fill(`${year + 1}-01-02`);
+  await page.getByLabel("Reply by").fill(`${year}-12-10`);
+  await page.getByLabel("Links expire after").fill(`${year + 1}-01-20`);
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page.getByRole("heading", { name: `Christmas and New Year ${year} (e2e)` })).toBeVisible();
+  campaignUrl = page.url();
+
+  await page.getByLabel("Search clients").fill("Harbourside");
+  await page.getByRole("checkbox", { name: /Harbourside Dental/ }).check();
+  await page.getByRole("button", { name: /Add 1 selected/ }).click();
+  await expect(page.getByText("Added 1 client")).toBeVisible();
+
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Launch" }).click();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await expect(page.getByText("Email isn't set up")).toBeVisible(); // honest: nothing was emailed
+
+  await page.getByRole("button", { name: /Copy link/ }).click();
+  await expect(page.getByRole("button", { name: /Copied/ })).toBeVisible();
+  inviteLink = await page.evaluate(() => navigator.clipboard.readText());
+  expect(inviteLink).toMatch(/\/r#k=[A-Za-z0-9_-]{43}$/);
+});
+
+test("client completes the request on a phone, with a refresh in the middle", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+
+  await page.goto(inviteLink);
+  await expect(page.getByRole("heading", { name: `Christmas and New Year ${year} (e2e)` })).toBeVisible();
+  await expect(page.getByText("Harbourside Dental (example)", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/r$/);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/portal$/);
+
+  // Step 1
+  await expect(page.getByRole("heading", { name: "Opening hours" })).toBeVisible();
+  await page.getByText("Closed", { exact: true }).click();
+  await expect(page.getByText(/Closed from Thu 23 Dec at 5 pm until/)).toBeVisible();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  // Refresh: the draft is still there and nothing has been submitted.
+  await page.reload();
+  await expect(page.getByRole("radio", { name: /^Closed/ })).toBeChecked();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // Step 2
+  await expect(page.getByRole("heading", { name: "Incoming calls" })).toBeVisible();
+  await page.getByText("Play a holiday greeting, then take a voicemail").click();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // Step 3 — recommended wording is filled in from their dates.
+  await expect(page.getByRole("heading", { name: "Greeting" })).toBeVisible();
+  await expect(page.getByLabel("Greeting", { exact: true })).toHaveValue(/Harbourside Dental \(example\)[\s\S]*reopen on Monday 3 January at 8:30 am/);
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // Step 4
+  await expect(page.getByRole("heading", { name: "Review and send" })).toBeVisible();
+  await page.getByRole("button", { name: "Send to TranTech" }).click(); // missing details
+  await expect(page.getByText("Enter your name.")).toBeVisible();
+  await page.getByLabel("Your name").fill("Jordan Lee");
+  await page.getByLabel("Email for confirmation").fill("jordan@harbourside.example");
+
+  const send = page.getByRole("button", { name: "Send to TranTech" });
+  await send.dblclick();
+  await expect(page.getByRole("heading", { name: "Thanks — we've got it" })).toBeVisible();
+  const reference = await page.locator("dd.font-mono").innerText();
+  expect(reference).toMatch(/^TT-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+  await expect(page.getByText("Received — TranTech will review it")).toBeVisible();
+
+  // Refreshing the confirmation shows the status, never a second submission.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Your request" })).toBeVisible();
+  await ctx.close();
+});
+
+test("staff review, configure, verify and complete the request", async ({ page }) => {
+  await signInAs(page, "Taylor Tech");
+  await page.goto(campaignUrl);
+  await expect(page.getByText("Submitted").first()).toBeVisible();
+  await page.goto("/app/requests?view=review");
+  await page.getByRole("link", { name: "Harbourside Dental (example)" }).first().click();
+  await expect(page.getByText("Revision 1", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(/Maxo setup brief/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Accept — ready to configure" }).click();
+  await page.getByRole("button", { name: "Start configuring" }).click();
+  await expect(page.getByText("Configuring").first()).toBeVisible();
+
+  // Can't mark configured until the checklist is done.
+  await page.getByRole("button", { name: "Mark configured in Maxo" }).click();
+  await expect(page.getByText(/Tick off \(or mark not applicable\)/)).toBeVisible();
+
+  for (;;) {
+    const done = page.getByRole("button", { name: "Done", exact: true });
+    const count = await done.count();
+    if (count <= 1) break; // leave "Configuration verified" for later
+    await done.first().click();
+    await expect(done).toHaveCount(count - 1);
+  }
+  await page.getByRole("button", { name: "Mark configured in Maxo" }).click();
+  await expect(page.getByText("Configured in Maxo").first()).toBeVisible();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Mark verified" }).click();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Complete and notify client" }).click();
+  await expect(page.getByText("Completed").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reopen request" })).toBeVisible();
+});
+
+test("read-only staff see requests but can't act on them", async ({ page }) => {
+  await signInAs(page, "Riley Viewer");
+  await page.goto("/app/requests?view=completed");
+  await page.getByRole("link", { name: "Harbourside Dental (example)" }).first().click();
+  await expect(page.getByText("Completed").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reopen request" })).toHaveCount(0);
+  await page.goto("/app/settings/staff");
+  await expect(page).toHaveURL(/\/app\?denied=1/);
+});

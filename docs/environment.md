@@ -1,0 +1,20 @@
+# Environment variables
+
+Validated at first use by `src/lib/env.ts`; a missing or malformed value fails loudly with the variable name.
+
+| Name | Required | Scope | Notes |
+|---|:-:|---|---|
+| `DATABASE_URL` | yes | server | Postgres URL. Supabase transaction pooler in production (`prepare: false` is set). |
+| `DATABASE_POOL_MAX` | no | server | Connections per server instance (default 5). |
+| `APP_BASE_URL` | yes | server | Public origin, no trailing slash. Used in links, emails, CSRF origin checks. |
+| `INVITATION_TOKEN_PEPPER` | yes | server | ≥ 32 chars. HMAC key for token and session lookups. Changing it invalidates all links and sessions. |
+| `TOKEN_ENCRYPTION_KEY` | yes | server | 32 bytes base64. AES-256-GCM key for re-copyable invitation links. Changing it means links must be reissued. |
+| `CRON_SECRET` | yes | server | ≥ 32 chars. Bearer token for `/api/jobs/tick`. |
+| `NEXT_PUBLIC_SUPABASE_URL` | prod | public | Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | prod | public | Publishable (anon) key. Safe to expose; RLS and the private schema protect data. |
+| `SUPABASE_SECRET_KEY` | prod | server | Secret/service key. Only used to invite, ban and unban staff. |
+| `RESEND_API_KEY` | optional | server | Without it, emails are recorded as "Not sent" and staff share links manually. |
+| `RESEND_WEBHOOK_SECRET` | optional | server | `whsec_…`. Enables delivery/bounce tracking. |
+| `LOCAL_DEV_AUTH` | dev only | server | `enabled` → seeded-staff picker. Ignored on Vercel/production builds/non-local DBs. |
+
+Generate the three secrets with `npm run secrets`. Use different values for every environment.

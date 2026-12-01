@@ -1,0 +1,192 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { assertStaff, PermissionError } from "@/lib/auth/staff";
+import { logError } from "@/lib/http";
+import {
+  archiveChild,
+  clientSchema,
+  commitImport,
+  contactSchema,
+  createClient,
+  createGroup,
+  deleteContact,
+  locationSchema,
+  previewImport,
+  saveContact,
+  saveLocation,
+  saveSystem,
+  saveTradingHours,
+  setArchived,
+  systemSchema,
+  updateClient,
+  type ImportRow,
+} from "@/lib/staff/clients";
+
+export type ActionState = { ok?: boolean; error?: string; message?: string } | undefined;
+
+function fail(e: unknown, scope: string): ActionState {
+  if (e instanceof PermissionError) return { error: e.message };
+  if (e instanceof Error && e.message.startsWith("Each open day")) return { error: e.message };
+  if (typeof e === "object" && e && "code" in e && (e as { code: string }).code === "23505") return { error: "That already exists." };
+  logError(scope, e);
+  return { error: "Something went wrong and nothing was changed. Try again." };
+}
+
+function clientInput(form: FormData) {
+  return clientSchema.safeParse({ ...Object.fromEntries(form), groupIds: form.getAll("groupIds") });
+}
+
+export async function createClientAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const c = clientInput(form);
+  if (!c.success) return { error: c.error.issues[0].message };
+  const contact = form.get("contactName")
+    ? contactSchema.safeParse({ fullName: form.get("contactName"), email: form.get("contactEmail") ?? "", phone: form.get("contactPhone") ?? "", roleTitle: "", isPrimary: true, receivesInvitations: true })
+    : null;
+  if (contact && !contact.success) return { error: contact.error.issues[0].message };
+  let id: string;
+  try {
+    id = await createClient(await assertStaff("admin"), c.data, contact?.data);
+  } catch (e) {
+    return fail(e, "client.create");
+  }
+  redirect(`/app/clients/${id}`);
+}
+
+export async function updateClientAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const id = String(form.get("id"));
+  const c = clientInput(form);
+  if (!c.success) return { error: c.error.issues[0].message };
+  try {
+    await updateClient(await assertStaff("admin"), id, c.data);
+    revalidatePath(`/app/clients/${id}`);
+    return { ok: true, message: "Saved." };
+  } catch (e) {
+    return fail(e, "client.update");
+  }
+}
+
+export async function archiveClientAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const id = String(form.get("id"));
+  try {
+    await setArchived(await assertStaff("admin"), id, form.get("archived") === "1");
+    revalidatePath(`/app/clients/${id}`);
+    return { ok: true };
+  } catch (e) {
+    return fail(e, "client.archive");
+  }
+}
+
+export async function contactAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const clientId = String(form.get("clientId"));
+  const contactId = String(form.get("contactId") ?? "") || null;
+  try {
+    const staff = await assertStaff("admin");
+    if (form.get("op") === "delete" && contactId) {
+      await deleteContact(staff, clientId, contactId);
+    } else {
+      const c = contactSchema.safeParse({
+        fullName: form.get("fullName"),
+        email: form.get("email") ?? "",
+        phone: form.get("phone") ?? "",
+        roleTitle: form.get("roleTitle") ?? "",
+        isPrimary: form.get("isPrimary") === "on",
+        receivesInvitations: form.get("receivesInvitations") === "on",
+      });
+      if (!c.success) return { error: c.error.issues[0].message };
+      await saveContact(staff, clientId, contactId, c.data);
+    }
+    revalidatePath(`/app/clients/${clientId}`);
+    return { ok: true };
+  } catch (e) {
+    return fail(e, "client.contact");
+  }
+}
+
+export async function locationAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const clientId = String(form.get("clientId"));
+  const id = String(form.get("locationId") ?? "") || null;
+  try {
+    const staff = await assertStaff("admin");
+    if (form.get("op") === "archive" && id) await archiveChild(staff, clientId, "location", id, form.get("archived") === "1");
+    else {
+      const l = locationSchema.safeParse(Object.fromEntries(form));
+      if (!l.success) return { error: l.error.issues[0].message };
+      await saveLocation(staff, clientId, id, l.data);
+    }
+    revalidatePath(`/app/clients/${clientId}`);
+    return { ok: true };
+  } catch (e) {
+    return fail(e, "client.location");
+  }
+}
+
+export async function systemAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const clientId = String(form.get("clientId"));
+  const id = String(form.get("systemId") ?? "") || null;
+  try {
+    const staff = await assertStaff("admin");
+    if (form.get("op") === "archive" && id) await archiveChild(staff, clientId, "system", id, form.get("archived") === "1");
+    else {
+      const s = systemSchema.safeParse(Object.fromEntries(form));
+      if (!s.success) return { error: s.error.issues[0].message };
+      await saveSystem(staff, clientId, id, s.data);
+    }
+    revalidatePath(`/app/clients/${clientId}`);
+    return { ok: true };
+  } catch (e) {
+    return fail(e, "client.system");
+  }
+}
+
+export async function hoursAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const clientId = String(form.get("clientId"));
+  const days = Array.from({ length: 7 }, (_, d) => ({
+    weekday: d,
+    isClosed: form.get(`closed_${d}`) === "on",
+    opens: String(form.get(`opens_${d}`) ?? "") || null,
+    closes: String(form.get(`closes_${d}`) ?? "") || null,
+  }));
+  try {
+    await saveTradingHours(await assertStaff("admin"), clientId, days);
+    revalidatePath(`/app/clients/${clientId}`);
+    return { ok: true, message: "Hours saved." };
+  } catch (e) {
+    return fail(e, "client.hours");
+  }
+}
+
+export async function groupAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return { error: "Enter a group name." };
+  try {
+    await createGroup(await assertStaff("admin"), name);
+    revalidatePath("/app/clients");
+    return { ok: true, message: `Group “${name}” created.` };
+  } catch (e) {
+    return fail(e, "client.group");
+  }
+}
+
+export type ImportState = { error?: string; rows?: ImportRow[]; csv?: string; done?: { imported: number; skipped: number } } | undefined;
+
+export async function importAction(_: ImportState, form: FormData): Promise<ImportState> {
+  try {
+    const staff = await assertStaff("admin");
+    const file = form.get("file");
+    const csv = typeof file === "object" && file && "text" in file && (file as File).size > 0 ? await (file as File).text() : String(form.get("csv") ?? "");
+    if (csv.length > 1_000_000) return { error: "That file is too large (1 MB maximum)." };
+    if (form.get("op") === "commit") {
+      const done = await commitImport(staff, csv, form.get("skipDuplicates") === "on");
+      revalidatePath("/app/clients");
+      return { done };
+    }
+    const { rows, headerError } = await previewImport(staff, csv);
+    if (headerError) return { error: headerError };
+    return { rows, csv };
+  } catch (e) {
+    const f = fail(e, "client.import");
+    return { error: f?.error };
+  }
+}
