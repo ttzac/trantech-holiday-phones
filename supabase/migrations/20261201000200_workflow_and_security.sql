@@ -182,10 +182,23 @@ begin
   end loop;
 end $$;
 
--- Table privileges for the authenticated role. RLS decides which rows are reachable.
-grant select, insert, update, delete on all tables in schema app to authenticated;
-revoke all on app.client_sessions, app.rate_limits from authenticated;
-revoke insert, update, delete on app.audit_events, app.status_history, app.job_runs, app.email_events from authenticated;
+-- Table privileges are granted only where RLS should then filter rows. Sensitive tables
+-- (client_sessions, rate_limits, job_locks) are never granted to any API role.
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'staff_profiles','settings','greeting_templates','client_groups','clients','client_group_members','client_contacts',
+    'client_locations','phone_systems','trading_hours','holidays','campaigns','campaign_holidays','campaign_participants',
+    'invitations','invitation_events','requests','request_revisions','closure_periods','checklist_items','request_notes',
+    'follow_up_tasks','email_outbox'
+  ] loop
+    execute format('grant select, insert, update, delete on app.%I to authenticated', t);
+  end loop;
+  foreach t in array array['status_history','email_events','job_runs','audit_events'] loop
+    execute format('grant select on app.%I to authenticated', t);
+  end loop;
+end $$;
 grant usage on all sequences in schema app to authenticated;
 
 -- Readable by any active MFA-verified staff member (including read-only).
@@ -208,7 +221,7 @@ declare t text;
 begin
   foreach t in array array[
     'greeting_templates','holidays','campaigns','campaign_holidays','campaign_participants','invitations','invitation_events',
-    'requests','request_revisions','closure_periods','checklist_items','request_notes','follow_up_tasks','email_outbox'
+    'requests','request_revisions','closure_periods','checklist_items','follow_up_tasks','email_outbox'
   ] loop
     execute format('create policy operator_insert on app.%I for insert to authenticated with check (app.is_operator())', t);
     execute format('create policy operator_update on app.%I for update to authenticated using (app.is_operator()) with check (app.is_operator())', t);
@@ -219,11 +232,9 @@ create policy operator_delete on app.campaign_participants for delete to authent
   using (app.is_operator() and exists (select 1 from app.campaigns c where c.id = campaign_id and c.status = 'draft'));
 create policy operator_delete on app.closure_periods for delete to authenticated using (app.is_operator());
 
--- Notes are attributed to their author.
-drop policy operator_insert on app.request_notes;
+-- Notes are attributed to their author and can't be edited afterwards.
 create policy operator_insert on app.request_notes for insert to authenticated
   with check (app.is_operator() and author_id = auth.uid());
-drop policy operator_update on app.request_notes;
 
 -- Client directory, settings and staff are administrator-only for writes.
 do $$
@@ -234,11 +245,12 @@ begin
   ] loop
     execute format('create policy admin_insert on app.%I for insert to authenticated with check (app.is_admin())', t);
     execute format('create policy admin_update on app.%I for update to authenticated using (app.is_admin()) with check (app.is_admin())', t);
-    execute format('create policy admin_delete on app.%I for delete to authenticated using (app.is_admin())', t);
+    -- Clients themselves are archived, never deleted.
+    if t <> 'clients' then
+      execute format('create policy admin_delete on app.%I for delete to authenticated using (app.is_admin())', t);
+    end if;
   end loop;
 end $$;
--- Clients themselves are archived, never deleted.
-drop policy admin_delete on app.clients;
 
 create policy admin_update on app.settings for update to authenticated using (app.is_admin()) with check (app.is_admin());
 create policy admin_update on app.staff_profiles for update to authenticated using (app.is_admin()) with check (app.is_admin());
