@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "regions": ["syd1"],
+  "regions": ["iad1"],
   "schedules": {
     "phone-planner-tick": {
       "schedule": "*/15 * * * *",
