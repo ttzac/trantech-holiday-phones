@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { DEV_STAFF_COOKIE } from "@/lib/auth/staff";
+import { ssoEnabled } from "@/lib/auth/sso";
 import { supabaseServer } from "@/lib/auth/supabase";
 import { fingerprint, signValue } from "@/lib/crypto";
 import { sql } from "@/lib/db";
@@ -39,6 +40,19 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   }
   await recordSecurityEvent("auth.signed_in", "Signed in (password step)", data.user.id);
   redirect("/staff/mfa");
+}
+
+/** Starts "Sign in with Microsoft" (Supabase Azure provider, PKCE). Access is decided in /auth/callback. */
+export async function signInWithMicrosoft() {
+  if (!ssoEnabled()) redirect("/staff/sign-in?error=sso");
+  if (await limited("staff-sso", 20)) redirect("/staff/sign-in?error=rate");
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "azure",
+    options: { redirectTo: `${env().APP_BASE_URL}/auth/callback`, scopes: "email" },
+  });
+  if (error || !data.url) redirect("/staff/sign-in?error=sso");
+  redirect(data.url);
 }
 
 /** Local development only: pick a seeded staff member. Refuses to run unless local dev auth is enabled. */

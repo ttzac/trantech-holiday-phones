@@ -4,6 +4,7 @@ import { ActionForm } from "@/components/staff/action-form";
 import { Field, Panel, Status } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
 import { asStaff, assertStaff, PermissionError, requireStaff } from "@/lib/auth/staff";
+import { ssoEnabled } from "@/lib/auth/sso";
 import { localDevAuthEnabled } from "@/lib/env";
 import { logError } from "@/lib/http";
 import { ROLE_LABEL } from "@/lib/labels";
@@ -20,7 +21,7 @@ async function inviteAction(_: State, form: FormData): Promise<State> {
   try {
     await inviteStaff(await assertStaff("admin"), p.data);
     revalidatePath("/app/settings/staff");
-    return { ok: true, message: localDevAuthEnabled() ? "Added (local mode — no email sent)." : `Invitation emailed to ${p.data.email}.` };
+    return { ok: true, message: localDevAuthEnabled() ? "Added (local mode — no email sent)." : p.data.method === "microsoft" ? `${p.data.email} can now sign in with Microsoft.` : `Invitation emailed to ${p.data.email}.` };
   } catch (e) {
     if (e instanceof PermissionError || (e instanceof Error && !("code" in e))) return { error: (e as Error).message };
     logError("staff.invite", e);
@@ -47,6 +48,7 @@ async function updateAction(_: State, form: FormData): Promise<State> {
 
 export default async function StaffPage() {
   const me = await requireStaff("admin");
+  const sso = ssoEnabled();
   const team = await asStaff(me, (tx) => tx<{ id: string; email: string; fullName: string; role: string; isActive: boolean; lastSeenAt: Date | null }[]>`
     select id, email, full_name, role, is_active, last_seen_at from app.staff_profiles order by is_active desc, full_name`);
   return (
@@ -97,7 +99,7 @@ export default async function StaffPage() {
           ))}
         </ul>
       </Panel>
-      <Panel title="Invite a staff member" description="They'll get an email to set a password, then must set up an authenticator app.">
+      <Panel title="Add a staff member" description="Everyone must set up an authenticator app after their first sign-in.">
         <ActionForm action={inviteAction} className="space-y-3" resetOnSuccess>
           <Field label="Name" htmlFor="fullName">
             <input id="fullName" name="fullName" required className="control" />
@@ -105,6 +107,14 @@ export default async function StaffPage() {
           <Field label="Work email" htmlFor="email">
             <input id="email" name="email" type="email" required className="control" />
           </Field>
+          {sso && (
+            <Field label="Sign-in method" htmlFor="method" hint="Microsoft needs no email: add them here and they sign in with their work account.">
+              <select id="method" name="method" defaultValue="microsoft" className="control">
+                <option value="microsoft">Microsoft 365 (recommended)</option>
+                <option value="email">Email and password</option>
+              </select>
+            </Field>
+          )}
           <Field label="Role" htmlFor="role" hint="Technicians run campaigns and requests. Read-only can view everything but change nothing.">
             <select id="role" name="role" defaultValue="technician" className="control">
               {Object.entries(ROLE_LABEL).map(([k, v]) => (
@@ -114,7 +124,7 @@ export default async function StaffPage() {
               ))}
             </select>
           </Field>
-          <SubmitButton pendingLabel="Inviting…">Send invitation</SubmitButton>
+          <SubmitButton pendingLabel="Adding…">Add staff member</SubmitButton>
         </ActionForm>
       </Panel>
     </div>

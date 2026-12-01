@@ -15,6 +15,7 @@ Validated at first use by `src/lib/env.ts`; a missing or malformed value fails l
 | `SUPABASE_SECRET_KEY` | prod | server | Secret/service key. Only used to invite, ban and unban staff. |
 | `RESEND_API_KEY` | optional | server | Without it, emails are recorded as "Not sent" and staff share links manually. |
 | `RESEND_WEBHOOK_SECRET` | optional | server | `whsec_…`. Enables delivery/bounce tracking. |
+| `STAFF_SSO_ALLOWED_DOMAINS` | optional | server | Comma-separated email domains allowed to use Microsoft 365 sign-in, e.g. `trantech.com.au`. Unset = hidden and refused. See [sso.md](sso.md). |
 | `LOCAL_DEV_AUTH` | dev only | server | `enabled` → seeded-staff picker. Ignored on Vercel/production builds/non-local DBs. |
 
 Generate the three secrets with `npm run secrets`. Use different values for every environment.

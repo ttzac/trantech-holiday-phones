@@ -16,6 +16,12 @@ const schema = z.object({
   RESEND_API_KEY: z.string().startsWith("re_").optional(),
   RESEND_WEBHOOK_SECRET: z.string().startsWith("whsec_").optional(),
   LOCAL_DEV_AUTH: z.enum(["enabled", "disabled"]).default("disabled"),
+  // Comma-separated email domains allowed to sign in with Microsoft (e.g. "trantech.com.au").
+  // Unset = Microsoft sign-in is hidden and refused.
+  STAFF_SSO_ALLOWED_DOMAINS: z
+    .string()
+    .regex(/^\s*[a-z0-9.-]+\.[a-z]{2,}(\s*,\s*[a-z0-9.-]+\.[a-z]{2,})*\s*$/i, "Use a comma-separated list of domains, e.g. trantech.com.au")
+    .optional(),
 });
 
 export type Env = z.infer<typeof schema>;

@@ -43,7 +43,11 @@ Two Supabase projects (or one production project + local PGlite for development)
 4. Resend → Webhooks → `https://<APP_BASE_URL>/api/webhooks/resend`, events: sent, delivered, bounced, complained, failed. Copy the signing secret to `RESEND_WEBHOOK_SECRET`.
 5. Settings → Email shows status; retry anything that was recorded as "Not sent" while email was off.
 
-## 4. First administrator
+## 4. Microsoft 365 sign-in (optional)
+
+See [sso.md](sso.md) and the two browser-agent prompts in [docs/sso](sso/). Set `STAFF_SSO_ALLOWED_DOMAINS` in Vercel to switch the button on.
+
+## 5. First administrator
 
 ```bash
 vercel env pull .env.production.local --environment=production   # or create the file by hand
@@ -52,7 +56,7 @@ rm .env.production.local
 ```
 They set a password and enrol an authenticator, then invite everyone else from Settings → Staff.
 
-## 5. Go-live checklist
+## 6. Go-live checklist
 
 - [ ] `npm run typecheck && npm run lint && npm test && npm run build` green on the release commit
 - [ ] Migrations applied; `app` schema not exposed; sign-ups disabled; TOTP on

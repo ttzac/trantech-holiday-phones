@@ -32,9 +32,9 @@ Enforced twice: in server actions (`assertStaff("operate" | "admin")`) and in Po
 - Sessions: JWT expiry 3600 s; on Pro, set inactivity timeout (e.g. 12 h) and time-box (e.g. 7 days).
 - SMTP: use Resend SMTP so invites come from TranTech's domain.
 
-### Microsoft Entra ID later
+### Microsoft Entra ID
 
-Enable Supabase's Azure provider, add a "Sign in with Microsoft" button calling `signInWithOAuth({ provider: 'azure' })`, and keep `staff_profiles` as the allow-list (a Microsoft account without a profile sees nothing). Conditional Access can then supply MFA; until it's proven that Supabase reports `aal2` for those sessions, keep TOTP.
+Implemented: see [sso.md](sso.md). Microsoft sign-in replaces the password step only; the authenticator-app step and all roles and database rules stay the same.
 
 ## Local developer sign-in
 
