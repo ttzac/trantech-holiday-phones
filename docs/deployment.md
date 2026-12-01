@@ -4,7 +4,7 @@ Two Supabase projects (or one production project + local PGlite for development)
 
 ## 1. Supabase
 
-1. Create the production project in the **Sydney (ap-southeast-2)** region. (Optionally a second "staging" project for Vercel Preview.)
+1. Create the production project in the **Sydney (ap-southeast-2)** region if you can (the current project is in Tokyo, ap-northeast-1). (Optionally a second "staging" project for Vercel Preview.)
 2. Apply migrations:
    ```bash
    npx supabase login
@@ -17,7 +17,7 @@ Two Supabase projects (or one production project + local PGlite for development)
 
 ## 2. Vercel
 
-1. Import the Git repository (Framework: Next.js, root `/`). Region is pinned to `syd1` in `vercel.json`.
+1. Import the Git repository (Framework: Next.js, root `/`). Functions are pinned in `vercel.json` to the region nearest the Supabase database (currently `hnd1`, Tokyo, to match ap-northeast-1).
 2. Environment variables (Production; repeat with staging values for Preview):
 
    | Variable | Production value |
