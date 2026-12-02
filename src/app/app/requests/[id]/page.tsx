@@ -6,6 +6,7 @@ import { RequestSummary } from "@/components/portal/summary";
 import { ActionForm } from "@/components/staff/action-form";
 import { buttonClass, cx, DescriptionList, Empty, Notice, PageHeader, Panel, Status } from "@/components/ui";
 import { CopyButton, SubmitButton } from "@/components/ui/client";
+import { Select } from "@/components/ui/select";
 import { can, requireStaff } from "@/lib/auth/staff";
 import { EMAIL_STATUS, IMPLEMENTATION_STATUS, INVITATION_STATUS, RESPONSE_STATUS } from "@/lib/labels";
 import { checkForwardingNumber } from "@/lib/phone";
@@ -206,15 +207,7 @@ export default async function RequestPage({ params }: PageProps<"/app/requests/[
                 <label htmlFor="assignee" className="sr-only">
                   Technician
                 </label>
-                <select id="assignee" name="assignee" defaultValue={r.assignedTo ?? ""} className="control">
-                  <option value="">Unassigned</option>
-                  {data.staffList.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.fullName}
-                      {s.id === staff.id ? " (me)" : ""}
-                    </option>
-                  ))}
-                </select>
+                <Select id="assignee" name="assignee" defaultValue={r.assignedTo ?? ""} options={[{ value: "", label: "Unassigned" }, ...data.staffList.map((s) => ({ value: s.id, label: s.fullName + (s.id === staff.id ? " (me)" : "") }))]} />
                 <SubmitButton variant="secondary" pendingLabel="…">
                   Save
                 </SubmitButton>

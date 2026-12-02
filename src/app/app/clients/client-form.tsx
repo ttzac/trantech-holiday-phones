@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Field } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { Select } from "@/components/ui/select";
 import { JURISDICTIONS, JURISDICTION_NAME } from "@/lib/labels";
 import { AU_TIMEZONES } from "@/lib/time";
 
@@ -14,22 +15,10 @@ export function ClientFields({ values, groups, groupIds, templates, disabled, wi
         <input id="businessName" name="businessName" required maxLength={160} defaultValue={values.businessName} className="control" />
       </Field>
       <Field label="State or territory" htmlFor="jurisdiction" hint="Sets which public holidays are suggested.">
-        <select id="jurisdiction" name="jurisdiction" defaultValue={values.jurisdiction} className="control">
-          {JURISDICTIONS.map((j) => (
-            <option key={j} value={j}>
-              {JURISDICTION_NAME[j]}
-            </option>
-          ))}
-        </select>
+        <Select id="jurisdiction" name="jurisdiction" defaultValue={values.jurisdiction} options={JURISDICTIONS.map((j) => ({ value: j, label: JURISDICTION_NAME[j] }))} />
       </Field>
       <Field label="Timezone" htmlFor="timezone">
-        <select id="timezone" name="timezone" defaultValue={values.timezone} className="control">
-          {AU_TIMEZONES.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </select>
+        <Select id="timezone" name="timezone" defaultValue={values.timezone} options={AU_TIMEZONES.map((t) => ({ value: t.value, label: t.label }))} />
       </Field>
       <Field label="Holiday region" htmlFor="holidayRegion" optional hint="For regional holidays, e.g. Brisbane (Ekka).">
         <input id="holidayRegion" name="holidayRegion" maxLength={80} defaultValue={values.holidayRegion ?? ""} className="control" />
@@ -38,14 +27,7 @@ export function ClientFields({ values, groups, groupIds, templates, disabled, wi
         <input id="maxoReference" name="maxoReference" maxLength={120} defaultValue={values.maxoReference ?? ""} className="control font-mono" />
       </Field>
       <Field label="Preferred greeting" htmlFor="preferredTemplateId" optional>
-        <select id="preferredTemplateId" name="preferredTemplateId" defaultValue={values.preferredTemplateId ?? ""} className="control">
-          <option value="">Standard</option>
-          {templates.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+        <Select id="preferredTemplateId" name="preferredTemplateId" defaultValue={values.preferredTemplateId ?? ""} options={[{ value: "", label: "Standard" }, ...templates.map((t) => ({ value: t.id, label: t.name }))]} />
       </Field>
       {groups.length > 0 && (
         <fieldset className="sm:col-span-2">

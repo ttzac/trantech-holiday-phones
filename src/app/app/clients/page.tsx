@@ -4,6 +4,7 @@ import { BookUser, Download, Plus, Upload } from "lucide-react";
 import { ActionForm } from "@/components/staff/action-form";
 import { buttonClass, cx, Empty, LinkButton, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { Select } from "@/components/ui/select";
 import { asStaff, can, requireStaff } from "@/lib/auth/staff";
 import { JURISDICTIONS } from "@/lib/labels";
 import { listClients } from "@/lib/staff/clients";
@@ -57,21 +58,9 @@ export default async function ClientsPage({ searchParams }: PageProps<"/app/clie
           Search
         </label>
         <input id="q" name="q" defaultValue={q} placeholder="Name, contact, email or Maxo ID" className="control h-8 min-h-8 w-64 py-1 text-[13px]" />
-        <select name="state" defaultValue={jurisdiction ?? ""} aria-label="State" className="control h-8 min-h-8 w-28 py-0 text-[13px]">
-          <option value="">All states</option>
-          {JURISDICTIONS.map((j) => (
-            <option key={j}>{j}</option>
-          ))}
-        </select>
+        <Select name="state" aria-label="State" size="sm" className="w-32" defaultValue={jurisdiction ?? ""} options={[{ value: "", label: "All states" }, ...JURISDICTIONS.map((j) => ({ value: j, label: j }))]} />
         {groups.length > 0 && (
-          <select name="group" defaultValue={groupId ?? ""} aria-label="Group" className="control h-8 min-h-8 w-44 py-0 text-[13px]">
-            <option value="">All groups</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name} ({g.members})
-              </option>
-            ))}
-          </select>
+          <Select name="group" aria-label="Group" size="sm" className="w-48" defaultValue={groupId ?? ""} options={[{ value: "", label: "All groups" }, ...groups.map((g) => ({ value: g.id, label: `${g.name} (${g.members})` }))]} />
         )}
         <label className="flex items-center gap-2 text-[13px] text-muted">
           <input type="checkbox" name="archived" value="1" defaultChecked={archived} /> Archived

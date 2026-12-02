@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonClass, Empty, Panel } from "@/components/ui";
+import { Select } from "@/components/ui/select";
 import { asStaff, requireStaff } from "@/lib/auth/staff";
 import { formatInstant } from "@/lib/time";
 
@@ -25,12 +26,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/app/settin
       description="Append-only. Records who did what and when. Tokens and secrets are never recorded."
       actions={
         <form className="flex gap-2" action="/app/settings/audit">
-          <select name="area" defaultValue={area} aria-label="Area" className="control h-8 min-h-8 w-32 py-0 text-[13px]">
-            <option value="">Everything</option>
-            {areas.map((a) => (
-              <option key={a}>{a}</option>
-            ))}
-          </select>
+          <Select name="area" aria-label="Area" size="sm" className="w-36" defaultValue={area} options={[{ value: "", label: "Everything" }, ...areas.map((a) => ({ value: a, label: a }))]} />
           <input name="q" defaultValue={q} aria-label="Search" placeholder="Search" className="control h-8 min-h-8 w-40 py-1 text-[13px]" />
           <button className={buttonClass("secondary", "sm")}>Filter</button>
         </form>

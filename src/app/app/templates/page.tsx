@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ActionForm } from "@/components/staff/action-form";
 import { Field, PageHeader, Panel } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { Select } from "@/components/ui/select";
 import { asStaff, assertStaff, audit, can, PermissionError, requireStaff } from "@/lib/auth/staff";
 import { GREETING_VARIABLES, renderTemplate } from "@/lib/greeting";
 import { logError } from "@/lib/http";
@@ -63,13 +64,7 @@ export default async function TemplatesPage() {
             <input id={`n-${t?.id ?? "new"}`} name="name" required defaultValue={t?.name} className="control" />
           </Field>
           <Field label="For" htmlFor={`o-${t?.id ?? "new"}`}>
-            <select id={`o-${t?.id ?? "new"}`} name="callOption" defaultValue={t?.callOption ?? "greeting_voicemail"} className="control">
-              {OPTIONS.map((o) => (
-                <option key={o} value={o}>
-                  {o === "any" ? "Any call option" : CALL_OPTION_LABELS[o]}
-                </option>
-              ))}
-            </select>
+            <Select id={`o-${t?.id ?? "new"}`} name="callOption" defaultValue={t?.callOption ?? "greeting_voicemail"} options={OPTIONS.map((o) => ({ value: o, label: o === "any" ? "Any call option" : CALL_OPTION_LABELS[o] }))} />
           </Field>
         </div>
         <Field label="Wording" htmlFor={`b-${t?.id ?? "new"}`}>

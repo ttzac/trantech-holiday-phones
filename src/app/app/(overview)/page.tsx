@@ -129,7 +129,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/app">) 
                         {c.name}
                       </Link>
                       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken">
-                        <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+                        <div className="h-full origin-left animate-fill rounded-full bg-brand" style={{ width: `${pct}%` }} />
                       </div>
                       <p className="tabular mt-1.5 text-[12px] text-muted">
                         {c.responded} of {c.total} responded · {c.done} done
@@ -166,11 +166,14 @@ export default async function OverviewPage({ searchParams }: PageProps<"/app">) 
 
 function Count({ label, value, href, urgent }: { label: string; value: number; href: string; urgent?: boolean }) {
   return (
-    <Link href={href} className="group rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3 shadow-[var(--shadow-hairline)] transition-colors hover:border-line-strong">
-      <span className="text-[13px] text-muted">{label}</span>
-      <span className={cx("tabular mt-1 flex items-center justify-between text-[26px] font-semibold leading-none", urgent ? "text-ink" : "text-ink-2")}>
+    <Link href={href} className="group flex flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3.5 shadow-[var(--shadow-hairline)] transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-[var(--shadow-raised)]">
+      <span className="flex items-start justify-between gap-2 text-[13px] text-muted">
+        {label}
+        {urgent && <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent" />}
+      </span>
+      <span className={cx("tabular flex items-center justify-between text-[28px] font-semibold leading-none tracking-[-0.02em]", urgent ? "text-ink" : "text-ink-2")}>
         {value}
-        <ArrowRight size={16} className="text-subtle opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+        <ArrowRight size={16} className="-translate-x-1 text-subtle opacity-0 transition-[opacity,translate] duration-200 group-hover:translate-x-0 group-hover:text-ink group-hover:opacity-100" aria-hidden />
       </span>
     </Link>
   );
@@ -184,7 +187,7 @@ function RequestList({ title, rows, href, empty, showClosure }: { title: string;
       ) : (
         <ul className="divide-y divide-line">
           {rows.map((r) => (
-            <li key={r.id} className="relative flex items-center justify-between gap-4 px-5 py-3 hover:bg-[#fafbfd]">
+            <li key={r.id} className="relative flex items-center justify-between gap-4 px-5 py-3 transition-colors duration-150 hover:bg-[#fafbfd]">
               <div className="min-w-0">
                 <Link href={`/app/requests/${r.id}`} className="text-[14px] font-medium text-ink after:absolute after:inset-0">
                   {r.businessName}

@@ -18,6 +18,13 @@ async function signInAs(page: Page, name: string) {
   await expect(page).toHaveURL(/\/app$/);
 }
 
+/** Date pickers are segmented (dd/mm/yyyy) rather than native inputs: type the digits in order. */
+async function fillDate(page: Page, label: string, iso: string) {
+  const [y, m, d] = iso.split("-");
+  await page.getByRole("group", { name: label }).getByRole("spinbutton").first().click();
+  await page.keyboard.type(`${d}${m}${y}`);
+}
+
 test.describe.configure({ mode: "serial" });
 
 test("unauthenticated visitors can't reach staff pages or exports", async ({ page, request }) => {
@@ -41,10 +48,10 @@ test("admin creates and launches a campaign", async ({ page, context }) => {
   await page.getByRole("link", { name: "Campaigns" }).first().click();
   await page.getByRole("link", { name: "New campaign" }).click();
   await page.getByLabel("Campaign name").fill(`Christmas and New Year ${year} (e2e)`);
-  await page.getByLabel("First closed day (typical)").fill(`${year}-12-24`);
-  await page.getByLabel("Last closed day (typical)").fill(`${year + 1}-01-02`);
-  await page.getByLabel("Reply by").fill(`${year}-12-10`);
-  await page.getByLabel("Links expire after").fill(`${year + 1}-01-20`);
+  await fillDate(page, "First closed day (typical)", `${year}-12-24`);
+  await fillDate(page, "Last closed day (typical)", `${year + 1}-01-02`);
+  await fillDate(page, "Reply by", `${year}-12-10`);
+  await fillDate(page, "Links expire after", `${year + 1}-01-20`);
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("heading", { name: `Christmas and New Year ${year} (e2e)` })).toBeVisible();
   campaignUrl = page.url();
@@ -84,7 +91,7 @@ test("client completes the request on a phone, with a refresh in the middle", as
 
   // Refresh: the draft is still there and nothing has been submitted.
   await page.reload();
-  await expect(page.getByRole("radio", { name: /^Closed/ })).toBeChecked();
+  await expect(page.getByRole("group", { name: /be operating/ }).getByRole("radio", { name: /^Closed/ })).toBeChecked();
   await page.getByRole("button", { name: "Continue" }).click();
 
   // Step 2

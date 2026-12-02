@@ -4,6 +4,7 @@ import { Link2, MoreHorizontal } from "lucide-react";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass, cx, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { Select } from "@/components/ui/select";
 import { addClientsAction, participantAction, type ActionState } from "../actions";
 
 export function ParticipantMenu({ campaignId, participantId, invitationId, excluded, canRemind, live }: { campaignId: string; participantId: string; invitationId: string | null; excluded: boolean; canRemind: boolean; live: boolean }) {
@@ -108,21 +109,9 @@ export function AddClients({ campaignId, clients, groups }: { campaignId: string
       <input type="hidden" name="id" value={campaignId} />
       <div className="flex flex-wrap gap-2">
         <input aria-label="Search clients" placeholder="Search clients" value={q} onChange={(e) => setQ(e.target.value)} className="control h-8 min-h-8 w-48 py-1 text-[13px]" />
-        <select aria-label="State" value={state2} onChange={(e) => setState2(e.target.value)} className="control h-8 min-h-8 w-28 py-0 text-[13px]">
-          <option value="">All states</option>
-          {["QLD", "NSW", "ACT", "VIC", "TAS", "SA", "NT", "WA"].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
+        <Select aria-label="State" size="sm" className="w-32" value={state2} onChange={setState2} options={[{ value: "", label: "All states" }, ...["QLD", "NSW", "ACT", "VIC", "TAS", "SA", "NT", "WA"].map((s) => ({ value: s, label: s }))]} />
         {groups.length > 0 && (
-          <select aria-label="Group" value={group} onChange={(e) => setGroup(e.target.value)} className="control h-8 min-h-8 w-40 py-0 text-[13px]">
-            <option value="">All groups</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
+          <Select aria-label="Group" size="sm" className="w-44" value={group} onChange={setGroup} options={[{ value: "", label: "All groups" }, ...groups.map((g) => ({ value: g.id, label: g.name }))]} />
         )}
       </div>
       <div className="max-h-72 overflow-y-auto rounded-[var(--radius-card)] border border-line">

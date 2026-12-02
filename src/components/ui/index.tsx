@@ -12,7 +12,8 @@ type Size = "sm" | "md" | "lg";
 const base =
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 select-none";
 const variants: Record<Variant, string> = {
-  primary: "bg-brand text-white hover:bg-brand-hover shadow-[var(--shadow-hairline)]",
+  // A hairline of inner light on the top edge gives filled buttons some material without a gradient.
+  primary: "bg-brand text-white hover:bg-brand-hover shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(12_14_41/0.2)]",
   secondary: "bg-surface text-ink border border-line-strong hover:border-[rgb(12_14_41/0.28)] hover:bg-[#fafbfc] shadow-[var(--shadow-hairline)]",
   ghost: "text-ink-2 hover:bg-sunken",
   danger: "bg-surface text-danger border border-[rgb(179_38_58/0.3)] hover:bg-danger-soft",
@@ -109,7 +110,7 @@ export function Empty({ title, children, action }: { title: string; children?: R
 export function Field({ label, htmlFor, hint, error, children, optional, className }: { label: ReactNode; htmlFor?: string; hint?: ReactNode; error?: string | null; children: ReactNode; optional?: boolean; className?: string }) {
   return (
     <div className={cx("flex flex-col gap-1.5", className)}>
-      <label htmlFor={htmlFor} className="text-[13px] font-medium text-ink-2">
+      <label id={htmlFor ? `${htmlFor}-label` : undefined} htmlFor={htmlFor} className="text-[13px] font-medium text-ink-2">
         {label}
         {optional && <span className="ml-1 font-normal text-subtle">(optional)</span>}
       </label>

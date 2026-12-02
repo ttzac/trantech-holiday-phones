@@ -23,7 +23,7 @@ Goal: calm, precise and obviously TranTech — closer to Linear/Stripe than to a
 | `success`/`warning`/`danger` + `-soft` | | status text and notices |
 | radius | control 8 · card 12 · panel 14 | |
 | shadow | hairline · raised · overlay | at most one per surface |
-| motion | `cubic-bezier(0.22,1,0.36,1)`; 150 ms hover, 180 ms fade, 320 ms rise, 280 ms drawer, `appear` (240 ms fade after a 120 ms delay) for loading placeholders | reduced-motion respected |
+| motion | `cubic-bezier(0.22,1,0.36,1)` in, `cubic-bezier(0.4,0,1,1)` out; 150 ms hover, 180 ms fade, 320 ms rise, 280 ms drawer (200 ms out), `pop-in`/`pop-out` 200/140 ms for overlays, `settle` 220 ms for a picked day, `page` 260 ms when switching staff sections, `fill` 700 ms for progress bars, `appear` (240 ms fade after a 120 ms delay) for loading placeholders | reduced-motion respected |
 
 Type: Geist Sans (UI), Geist Mono (references, Maxo IDs), Montserrat only inside the logo. Weights 400/500/600 only. Staff UI body 13–14 px, page titles 22 px. Client portal body 15–16 px, titles 26–28 px. Numbers use tabular figures. Spacing on the 4 px grid.
 
@@ -32,6 +32,17 @@ Type: Geist Sans (UI), Geist Mono (references, Maxo IDs), Montserrat only inside
 `Button`/`LinkButton`/`buttonClass(variant, size)` — primary (navy), secondary (outlined), ghost, danger. One primary action per area.
 `Panel` (title, description, actions, flush), `PageHeader` (title, description, back link, actions), `Field` (label, hint, error, optional), `.control` (inputs/selects/textareas), `.choice` (large radio/checkbox rows), `Status` (dot + text), `Notice` (info/warning/danger/success), `DescriptionList`, `Stat`, `Empty`.
 Client components: `SubmitButton` (pending state from the form), `CopyButton`; staff: `ActionForm` (server action + inline result).
+
+### Interactive controls (React Aria)
+
+Composite controls are built on [React Aria Components](https://react-spectrum.adobe.com/react-aria/) (Adobe, unstyled): it supplies keyboard, focus, screen-reader and localisation behaviour; our tokens supply every pixel. Don't use native `<input type="date">` or `<select>` — the operating system's pop-ups ignore the design system.
+
+- `DatePicker` (`ui/date-picker.tsx`) — segmented dd/mm/yyyy field plus a Monday-first month calendar that slides between months. ISO strings in and out (`value`/`onChange`, or `name` + `defaultValue` in a server form), `min`/`max`, `marks` to dot days such as public holidays. Pair with `<Field htmlFor>`; the label names it.
+- `Select` (`ui/select.tsx`) — replaces `<select className="control">`. Takes `options`, posts its value through a hidden input when given `name`; `size="sm"` for filter bars.
+- `Segmented` (`ui/segmented.tsx`) — two-to-four way switch with a gliding highlight.
+- `useGlide` (`ui/glide.ts`) — the FLIP animation behind the sidebar's active item and `Segmented`. React Aria's own `SharedElement`/`SelectionIndicator` get stuck under React StrictMode in development, so use this instead.
+- `.control-group` styles a React Aria field like `.control`; `.overlay` is the shared popover surface (enter/exit animation keyed off React Aria's `data-entering`/`data-exiting`).
+- Overlays (`Popover`, `Modal`, `Tooltip`) animate out as well as in; React Aria keeps them mounted until the exit animation finishes.
 
 ## Loading and navigation
 

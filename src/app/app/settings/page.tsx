@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ActionForm } from "@/components/staff/action-form";
 import { Field, Panel } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { Select } from "@/components/ui/select";
 import { asStaff, assertStaff, audit, can, PermissionError, requireStaff } from "@/lib/auth/staff";
 import { logError } from "@/lib/http";
 import { JURISDICTIONS, JURISDICTION_NAME } from "@/lib/labels";
@@ -92,22 +93,10 @@ export default async function SettingsPage() {
           <Panel title="Defaults">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Default state" htmlFor="defaultJurisdiction">
-                <select id="defaultJurisdiction" name="defaultJurisdiction" defaultValue={String(s.defaultJurisdiction)} className="control">
-                  {JURISDICTIONS.map((j) => (
-                    <option key={j} value={j}>
-                      {JURISDICTION_NAME[j]}
-                    </option>
-                  ))}
-                </select>
+                <Select id="defaultJurisdiction" name="defaultJurisdiction" defaultValue={String(s.defaultJurisdiction)} options={JURISDICTIONS.map((j) => ({ value: j, label: JURISDICTION_NAME[j] }))} />
               </Field>
               <Field label="Default timezone" htmlFor="defaultTimezone">
-                <select id="defaultTimezone" name="defaultTimezone" defaultValue={String(s.defaultTimezone)} className="control">
-                  {AU_TIMEZONES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
+                <Select id="defaultTimezone" name="defaultTimezone" defaultValue={String(s.defaultTimezone)} options={AU_TIMEZONES.map((t) => ({ value: t.value, label: t.label }))} />
               </Field>
               {num("defaultResponseDays", "Days to reply", 1, 120, "Default reply-by for new campaigns.")}
               {num("invitationExpiryDays", "Link lifetime (days)", 1, 365)}

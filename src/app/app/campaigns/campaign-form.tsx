@@ -3,6 +3,8 @@
 import { useActionState, useMemo, useState } from "react";
 import { Field, Notice } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Select } from "@/components/ui/select";
 import { CAMPAIGN_KIND } from "@/lib/labels";
 import { formatShortDate } from "@/lib/time";
 import type { ActionState } from "./actions";
@@ -39,6 +41,7 @@ export function CampaignForm({ action, values, holidays, templates, submitLabel,
     }
     return [...grouped.entries()].map(([key, hs]) => ({ key, date: hs[0].holidayDate, name: hs[0].name, items: hs }));
   }, [holidays, start, end]);
+  const marks = useMemo(() => Object.fromEntries(holidays.map((h) => [h.holidayDate, h.name])), [holidays]);
 
   return (
     <form action={formAction} className="space-y-8">
@@ -50,13 +53,7 @@ export function CampaignForm({ action, values, holidays, templates, submitLabel,
           <input id="name" name="name" required defaultValue={values.name} className="control" maxLength={120} />
         </Field>
         <Field label="Type" htmlFor="kind">
-          <select id="kind" name="kind" defaultValue={values.kind} className="control">
-            {Object.entries(CAMPAIGN_KIND).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
+          <Select id="kind" name="kind" defaultValue={values.kind} options={Object.entries(CAMPAIGN_KIND).map(([value, label]) => ({ value, label }))} />
         </Field>
         <Field label="Greeting phrase" htmlFor="holidayPhrase" optional hint="Completes “Our office is closed for …”, e.g. “the Christmas and New Year break”.">
           <input id="holidayPhrase" name="holidayPhrase" defaultValue={values.holidayPhrase} className="control" maxLength={80} />
@@ -65,16 +62,16 @@ export function CampaignForm({ action, values, holidays, templates, submitLabel,
 
       <section className="grid gap-4 sm:grid-cols-2">
         <Field label="First closed day (typical)" htmlFor="periodStart" hint="Used to pre-fill client dates. Clients can change them.">
-          <input id="periodStart" name="periodStart" type="date" required value={start} onChange={(e) => setStart(e.target.value)} className="control" />
+          <DatePicker id="periodStart" name="periodStart" required value={start} onChange={setStart} marks={marks} />
         </Field>
         <Field label="Last closed day (typical)" htmlFor="periodEnd">
-          <input id="periodEnd" name="periodEnd" type="date" required value={end} min={start} onChange={(e) => setEnd(e.target.value)} className="control" />
+          <DatePicker id="periodEnd" name="periodEnd" required value={end} min={start || undefined} onChange={setEnd} marks={marks} />
         </Field>
         <Field label="Reply by" htmlFor="responseDeadline" optional hint="Reminders stop after this date.">
-          <input id="responseDeadline" name="responseDeadline" type="date" defaultValue={values.responseDeadline} max={end} className="control" />
+          <DatePicker id="responseDeadline" name="responseDeadline" defaultValue={values.responseDeadline} max={end || undefined} />
         </Field>
         <Field label="Links expire after" htmlFor="invitationExpiresOn" hint="Clients can update their request until then.">
-          <input id="invitationExpiresOn" name="invitationExpiresOn" type="date" required defaultValue={values.invitationExpiresOn} className="control" />
+          <DatePicker id="invitationExpiresOn" name="invitationExpiresOn" required defaultValue={values.invitationExpiresOn} />
         </Field>
       </section>
 
@@ -134,14 +131,7 @@ export function CampaignForm({ action, values, holidays, templates, submitLabel,
           <textarea id="introMessage" name="introMessage" defaultValue={values.introMessage} maxLength={1000} className="control" />
         </Field>
         <Field label="Recommended greeting" htmlFor="defaultTemplateId" optional>
-          <select id="defaultTemplateId" name="defaultTemplateId" defaultValue={values.defaultTemplateId} className="control">
-            <option value="">Standard for each call option</option>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          <Select id="defaultTemplateId" name="defaultTemplateId" defaultValue={values.defaultTemplateId} options={[{ value: "", label: "Standard for each call option" }, ...templates.map((t) => ({ value: t.id, label: t.name }))]} />
         </Field>
       </section>
 

@@ -47,6 +47,18 @@
   /* Loading placeholders: invisible for the first 120 ms so quick responses never flash them. */
   --animate-appear: fade 240ms var(--ease-out) 120ms both;
   --animate-drawer: drawer 280ms var(--ease-out) both;
+  --animate-drawer-out: drawer-out 200ms var(--ease-in) both;
+  --animate-fade-out: fade-out 160ms var(--ease-in) both;
+  /* Overlays (popovers, menus, calendars): scale from the trigger, quicker on the way out. */
+  --animate-pop-in: pop-in 200ms var(--ease-out) both;
+  --animate-pop-out: pop-out 140ms var(--ease-in) both;
+  /* A newly selected day settles into place. */
+  --animate-settle: settle 220ms var(--ease-out) both;
+  /* Page content on navigation between staff sections. */
+  --animate-page: page 260ms var(--ease-out) backwards;
+  /* Progress bars fill from the left on load. */
+  --animate-fill: fill 700ms var(--ease-out) both;
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
 
   @keyframes rise {
     from { opacity: 0; transform: translateY(8px); }
@@ -59,6 +71,34 @@
   @keyframes drawer {
     from { opacity: 0; transform: translateX(-16px); }
     to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes drawer-out {
+    from { opacity: 1; transform: translateX(0); }
+    to { opacity: 0; transform: translateX(-24px); }
+  }
+  @keyframes fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(var(--pop-y, -4px)) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes pop-out {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: scale(0.97); }
+  }
+  @keyframes settle {
+    from { transform: scale(0.82); }
+    to { transform: scale(1); }
+  }
+  @keyframes page {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
   }
 }
 
@@ -156,6 +196,42 @@
   }
   .choice:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .choice input[type="radio"], .choice input[type="checkbox"] { margin-top: 3px; accent-color: var(--color-brand); width: 16px; height: 16px; flex: none; }
+
+  /*
+   * React Aria composite controls (date picker, select trigger) wear the same skin as .control.
+   * React Aria reports state with data attributes rather than :focus, so mirror them here.
+   */
+  .control-group {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 40px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-surface);
+    transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+  }
+  .control-group[data-hovered], .control-group:hover { border-color: rgb(12 14 41 / 0.26); }
+  .control-group[data-focus-within], .control-group[data-focus-visible], .control-group[data-open], .control-group[data-pressed] {
+    border-color: var(--color-accent-ink);
+    box-shadow: 0 0 0 3px rgb(0 181 239 / 0.22);
+    outline: none;
+  }
+  .control-group[data-invalid], .control-group[aria-invalid="true"] { border-color: var(--color-danger); }
+  .control-group[data-disabled] { background: var(--color-sunken); color: var(--color-muted); cursor: not-allowed; }
+
+  /* Floating surfaces: popovers, listboxes, calendars. */
+  .overlay {
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-overlay);
+    transform-origin: var(--trigger-anchor-point, top left);
+    outline: none;
+  }
+  .overlay[data-placement="top"] { --pop-y: 4px; }
+  .overlay[data-entering] { animation: var(--animate-pop-in); }
+  .overlay[data-exiting] { animation: var(--animate-pop-out); }
 
   .link {
     color: var(--color-accent-ink);

@@ -4,10 +4,12 @@ import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { ActionForm } from "@/components/staff/action-form";
 import { buttonClass, cx, Empty, Field, Notice, PageHeader, Panel } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { DatePicker } from "@/components/ui/date-picker";
 import { asStaff, can, requireStaff } from "@/lib/auth/staff";
 import { JURISDICTIONS } from "@/lib/labels";
 import { formatDate, formatTime, todayIn } from "@/lib/time";
 import { addHolidayAction, toggleHolidayAction } from "./actions";
+import { YearGrid } from "./year-grid";
 
 export const metadata: Metadata = { title: "Holiday calendar" };
 
@@ -57,6 +59,12 @@ export default async function HolidaysPage({ searchParams }: PageProps<"/app/hol
         </Notice>
       )}
 
+      {holidays.length > 0 && (
+        <Panel className="mb-6" title={`${year} at a glance`} description="Select a marked day to jump to it in the list.">
+          <YearGrid year={year} holidays={holidays} today={today} />
+        </Panel>
+      )}
+
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Panel flush title={`${state} — ${year}`} actions={<Link href={q({ hidden: showHidden ? "0" : "1" })} className="text-[13px] text-muted hover:underline">{showHidden ? "Hide hidden" : "Show hidden"}</Link>}>
           {holidays.length === 0 ? (
@@ -64,7 +72,7 @@ export default async function HolidaysPage({ searchParams }: PageProps<"/app/hol
           ) : (
             <ul className="divide-y divide-line">
               {holidays.map((h) => (
-                <li key={h.id} className={cx("flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between", h.isHidden && "opacity-50", h.holidayDate < today && "text-muted")}>
+                <li key={h.id} id={`h-${h.id}`} className={cx("flex scroll-mt-24 flex-col gap-1 px-5 py-3 transition-colors duration-700 target:bg-accent-soft sm:flex-row sm:items-center sm:justify-between", h.isHidden && "opacity-50", h.holidayDate < today && "text-muted")}>
                   <div className="min-w-0">
                     <p className="text-[14px] font-medium text-ink">
                       {h.name}
@@ -111,7 +119,7 @@ export default async function HolidaysPage({ searchParams }: PageProps<"/app/hol
                 <input id="name" name="name" required className="control" placeholder="Royal Queensland Show" />
               </Field>
               <Field label="Date" htmlFor="holidayDate">
-                <input id="holidayDate" name="holidayDate" type="date" required className="control" />
+                <DatePicker id="holidayDate" name="holidayDate" required marks={Object.fromEntries(holidays.map((h) => [h.holidayDate, h.name]))} />
               </Field>
               <fieldset>
                 <legend className="mb-1.5 text-[13px] font-medium text-ink-2">Applies in</legend>

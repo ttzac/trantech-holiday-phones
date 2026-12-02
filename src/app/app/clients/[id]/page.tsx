@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ActionForm } from "@/components/staff/action-form";
 import { buttonClass, Empty, Field, Notice, PageHeader, Panel, Status } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { Select } from "@/components/ui/select";
 import { can, requireStaff } from "@/lib/auth/staff";
 import { IMPLEMENTATION_STATUS, JURISDICTIONS, RESPONSE_STATUS } from "@/lib/labels";
 import { getClient } from "@/lib/staff/clients";
@@ -79,20 +80,10 @@ export default async function ClientPage({ params }: PageProps<"/app/clients/[id
         <input id={`la-${l?.id ?? "new"}`} name="address" defaultValue={l?.address ?? ""} className="control" />
       </Field>
       <Field label="State" htmlFor={`lj-${l?.id ?? "new"}`}>
-        <select id={`lj-${l?.id ?? "new"}`} name="jurisdiction" defaultValue={l?.jurisdiction ?? c.jurisdiction} className="control">
-          {JURISDICTIONS.map((j) => (
-            <option key={j}>{j}</option>
-          ))}
-        </select>
+        <Select id={`lj-${l?.id ?? "new"}`} name="jurisdiction" defaultValue={l?.jurisdiction ?? c.jurisdiction} options={JURISDICTIONS.map((j) => ({ value: j, label: j }))} />
       </Field>
       <Field label="Timezone" htmlFor={`lt-${l?.id ?? "new"}`}>
-        <select id={`lt-${l?.id ?? "new"}`} name="timezone" defaultValue={l?.timezone ?? c.timezone} className="control">
-          {AU_TIMEZONES.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </select>
+        <Select id={`lt-${l?.id ?? "new"}`} name="timezone" defaultValue={l?.timezone ?? c.timezone} options={AU_TIMEZONES.map((t) => ({ value: t.value, label: t.label }))} />
       </Field>
       <Field label="Holiday region" htmlFor={`lr-${l?.id ?? "new"}`} optional>
         <input id={`lr-${l?.id ?? "new"}`} name="holidayRegion" defaultValue={l?.holidayRegion ?? ""} className="control" />
@@ -119,16 +110,7 @@ export default async function ClientPage({ params }: PageProps<"/app/clients/[id
         <input id={`sp-${s?.id ?? "new"}`} name="phoneNumbers" defaultValue={s?.phoneNumbers.join(", ")} className="control" />
       </Field>
       <Field label="Location" htmlFor={`sl-${s?.id ?? "new"}`} optional>
-        <select id={`sl-${s?.id ?? "new"}`} name="locationId" defaultValue={s?.locationId ?? ""} className="control">
-          <option value="">Whole business</option>
-          {data.locations
-            .filter((l) => !l.isArchived)
-            .map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-        </select>
+        <Select id={`sl-${s?.id ?? "new"}`} name="locationId" defaultValue={s?.locationId ?? ""} options={[{ value: "", label: "Whole business" }, ...data.locations.filter((l) => !l.isArchived).map((l) => ({ value: l.id, label: l.name }))]} />
       </Field>
       <Field label="Normal arrangement" htmlFor={`sa-${s?.id ?? "new"}`} optional className="sm:col-span-2" hint="How calls are normally handled. Helps when restoring after a holiday.">
         <textarea id={`sa-${s?.id ?? "new"}`} name="currentArrangement" defaultValue={s?.currentArrangement} className="control min-h-[64px]" />

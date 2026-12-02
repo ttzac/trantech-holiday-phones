@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { RequestSummary } from "@/components/portal/summary";
 import { buttonClass, cx, Field, Notice } from "@/components/ui";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Segmented } from "@/components/ui/segmented";
+import { Select } from "@/components/ui/select";
 import { greetingVarsFromDraft, renderTemplate } from "@/lib/greeting";
 import { IMPLEMENTATION_STATUS } from "@/lib/labels";
 import { checkForwardingNumber } from "@/lib/phone";
@@ -505,6 +508,7 @@ function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith }: { draft:
   const addedHolidayIds = new Set(draft.periods.map((p) => p.holidayId).filter(Boolean));
   const upcoming = ctx.holidays.filter((h) => h.holidayDate >= ctx.today);
   const multiSite = ctx.locations.length + ctx.phoneSystems.length > 1;
+  const holidayMarks = useMemo(() => Object.fromEntries(ctx.holidays.map((h) => [h.holidayDate, h.regionalNote ? `${h.name} (${h.regionalNote})` : h.name])), [ctx.holidays]);
 
   return (
     <div className="space-y-8">
@@ -528,7 +532,7 @@ function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith }: { draft:
             </div>
             <div className="space-y-3">
               {draft.periods.map((p, i) => (
-                <PeriodEditor key={p.id} period={p} index={i} timezone={ctx.timezone} today={ctx.today} onChange={(patch) => updatePeriod(p.id, patch)} onRemove={() => removePeriod(p.id)} issues={issueStartsWith(`periods.${i}`)} />
+                <PeriodEditor key={p.id} period={p} index={i} timezone={ctx.timezone} today={ctx.today} marks={holidayMarks} onChange={(patch) => updatePeriod(p.id, patch)} onRemove={() => removePeriod(p.id)} issues={issueStartsWith(`periods.${i}`)} />
               ))}
               {draft.periods.length === 0 && <p className="rounded-[var(--radius-card)] border border-dashed border-line-strong px-4 py-6 text-center text-[14px] text-muted">No dates added yet.</p>}
             </div>
@@ -633,19 +637,21 @@ function ScopeCheck({ label, hint, checked, onChange }: { label: string; hint: s
   );
 }
 
-function PeriodEditor({ period: p, index, timezone, today, onChange, onRemove, issues }: { period: Period; index: number; timezone: string; today: string; onChange: (patch: Partial<Period>) => void; onRemove: () => void; issues: ValidationIssue[] }) {
+function PeriodEditor({ period: p, index, timezone, today, marks, onChange, onRemove, issues }: { period: Period; index: number; timezone: string; today: string; marks: Record<string, string>; onChange: (patch: Partial<Period>) => void; onRemove: () => void; issues: ValidationIssue[] }) {
   const err = (field: string) => issues.find((i) => i.path === `periods.${index}.${field}`)?.message ?? null;
   const idp = `p${index}`;
   return (
     <div className={cx("rounded-[var(--radius-card)] border bg-surface p-4", issues.length ? "border-[rgb(179_38_58/0.45)]" : "border-line")}>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="inline-flex rounded-[var(--radius-control)] bg-sunken p-0.5" role="group" aria-label="Type of change">
-          {(["closed", "reduced_hours"] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={p.kind === k} onClick={() => onChange(k === "closed" ? { kind: k, startTime: p.startTime || "17:00", endTime: p.endTime || "08:30" } : { kind: k, dailyOpen: p.dailyOpen || "09:00", dailyClose: p.dailyClose || "13:00" })} className={cx("rounded-[6px] px-3 py-1 text-[13px] font-medium transition-colors", p.kind === k ? "bg-surface text-ink shadow-[var(--shadow-hairline)]" : "text-muted hover:text-ink")}>
-              {k === "closed" ? "Closed" : "Reduced hours"}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          aria-label="Type of change"
+          value={p.kind}
+          options={[
+            { value: "closed", label: "Closed" },
+            { value: "reduced_hours", label: "Reduced hours" },
+          ]}
+          onChange={(k) => onChange(k === "closed" ? { kind: k, startTime: p.startTime || "17:00", endTime: p.endTime || "08:30" } : { kind: k, dailyOpen: p.dailyOpen || "09:00", dailyClose: p.dailyClose || "13:00" })}
+        />
         <button type="button" onClick={onRemove} className={buttonClass("ghost", "sm")} aria-label={`Remove ${p.label || "these dates"}`}>
           <Trash2 size={14} strokeWidth={1.75} aria-hidden />
         </button>
@@ -659,12 +665,12 @@ function PeriodEditor({ period: p, index, timezone, today, onChange, onRemove, i
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <fieldset className="grid grid-cols-[1fr_auto] gap-2">
             <legend className="mb-1.5 text-[13px] font-medium text-ink-2">Closes</legend>
-            <input aria-label="Closing date" type="date" className="control" min={today} value={p.startDate} onChange={(e) => onChange({ startDate: e.target.value, endDate: p.endDate && p.endDate >= e.target.value ? p.endDate : e.target.value })} aria-invalid={Boolean(err("startDate")) || undefined} />
+            <DatePicker aria-label="Closing date" min={today} value={p.startDate} marks={marks} onChange={(v) => onChange({ startDate: v, endDate: p.endDate && p.endDate >= v ? p.endDate : v })} invalid={Boolean(err("startDate"))} />
             <input aria-label="Closing time" type="time" step={900} className="control w-[120px]" value={p.startTime} onChange={(e) => onChange({ startTime: e.target.value })} aria-invalid={Boolean(err("startTime")) || undefined} />
           </fieldset>
           <fieldset className="grid grid-cols-[1fr_auto] gap-2">
             <legend className="mb-1.5 text-[13px] font-medium text-ink-2">Reopens</legend>
-            <input aria-label="Reopening date" type="date" className="control" min={p.startDate || today} value={p.endDate} onChange={(e) => onChange({ endDate: e.target.value })} aria-invalid={Boolean(err("endDate")) || undefined} />
+            <DatePicker aria-label="Reopening date" min={p.startDate || today} value={p.endDate} marks={marks} onChange={(v) => onChange({ endDate: v })} invalid={Boolean(err("endDate"))} />
             <input aria-label="Reopening time" type="time" step={900} className="control w-[120px]" value={p.endTime} onChange={(e) => onChange({ endTime: e.target.value })} aria-invalid={Boolean(err("endTime")) || undefined} />
           </fieldset>
         </div>
@@ -672,8 +678,8 @@ function PeriodEditor({ period: p, index, timezone, today, onChange, onRemove, i
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <fieldset className="grid grid-cols-2 gap-2">
             <legend className="mb-1.5 text-[13px] font-medium text-ink-2">From and to (inclusive)</legend>
-            <input aria-label="First day" type="date" className="control" min={today} value={p.startDate} onChange={(e) => onChange({ startDate: e.target.value, endDate: p.endDate && p.endDate >= e.target.value ? p.endDate : e.target.value })} aria-invalid={Boolean(err("startDate")) || undefined} />
-            <input aria-label="Last day" type="date" className="control" min={p.startDate || today} value={p.endDate} onChange={(e) => onChange({ endDate: e.target.value })} aria-invalid={Boolean(err("endDate")) || undefined} />
+            <DatePicker aria-label="First day" min={today} value={p.startDate} marks={marks} onChange={(v) => onChange({ startDate: v, endDate: p.endDate && p.endDate >= v ? p.endDate : v })} invalid={Boolean(err("startDate"))} />
+            <DatePicker aria-label="Last day" min={p.startDate || today} value={p.endDate} marks={marks} onChange={(v) => onChange({ endDate: v })} invalid={Boolean(err("endDate"))} />
           </fieldset>
           <fieldset className="grid grid-cols-2 gap-2">
             <legend className="mb-1.5 text-[13px] font-medium text-ink-2">Open each day</legend>
@@ -760,13 +766,7 @@ function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, rende
 
       {draft.greetingMode === "template" && templates.length > 1 && (
         <Field label="Style" htmlFor="template">
-          <select id="template" className="control max-w-sm" value={activeTemplateId ?? ""} onChange={(e) => setDraft((d) => ({ ...d, templateId: e.target.value, greetingEdited: false }))}>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          <Select id="template" className="max-w-sm" value={activeTemplateId ?? ""} options={templates.map((t) => ({ value: t.id, label: t.name }))} onChange={(v) => setDraft((d) => ({ ...d, templateId: v, greetingEdited: false }))} />
         </Field>
       )}
 

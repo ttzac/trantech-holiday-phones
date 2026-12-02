@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { ActionForm } from "@/components/staff/action-form";
 import { Field, Panel, Status } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
+import { Select } from "@/components/ui/select";
 import { asStaff, assertStaff, PermissionError, requireStaff } from "@/lib/auth/staff";
 import { ssoEnabled } from "@/lib/auth/sso";
 import { localDevAuthEnabled } from "@/lib/env";
@@ -74,13 +75,7 @@ export default async function StaffPage() {
                   <label htmlFor={`role-${t.id}`} className="sr-only">
                     Role
                   </label>
-                  <select id={`role-${t.id}`} name="role" defaultValue={t.role} className="control h-8 min-h-8 w-36 py-0 text-[13px]" disabled={!t.isActive}>
-                    {Object.entries(ROLE_LABEL).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
+                  <Select id={`role-${t.id}`} name="role" size="sm" className="w-40" defaultValue={t.role} disabled={!t.isActive} options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))} />
                   {t.isActive && (
                     <SubmitButton variant="secondary" size="sm">
                       Save
@@ -109,20 +104,11 @@ export default async function StaffPage() {
           </Field>
           {sso && (
             <Field label="Sign-in method" htmlFor="method" hint="Microsoft needs no email: add them here and they sign in with their work account.">
-              <select id="method" name="method" defaultValue="microsoft" className="control">
-                <option value="microsoft">Microsoft 365 (recommended)</option>
-                <option value="email">Email and password</option>
-              </select>
+              <Select id="method" name="method" defaultValue="microsoft" options={[{ value: "microsoft", label: "Microsoft 365 (recommended)" }, { value: "email", label: "Email and password" }]} />
             </Field>
           )}
           <Field label="Role" htmlFor="role" hint="Technicians run campaigns and requests. Read-only can view everything but change nothing.">
-            <select id="role" name="role" defaultValue="technician" className="control">
-              {Object.entries(ROLE_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
+            <Select id="role" name="role" defaultValue="technician" options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))} />
           </Field>
           <SubmitButton pendingLabel="Adding…">Add staff member</SubmitButton>
         </ActionForm>
