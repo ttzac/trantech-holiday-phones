@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download, Plus, Upload } from "lucide-react";
+import { BookUser, Download, Plus, Upload } from "lucide-react";
 import { ActionForm } from "@/components/staff/action-form";
 import { buttonClass, cx, Empty, LinkButton, PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
@@ -39,6 +39,9 @@ export default async function ClientsPage({ searchParams }: PageProps<"/app/clie
               <>
                 <LinkButton href="/app/clients/import" size="sm">
                   <Upload size={14} aria-hidden /> Import CSV
+                </LinkButton>
+                <LinkButton href="/app/clients/directory" size="sm">
+                  <BookUser size={14} aria-hidden /> Autotask directory
                 </LinkButton>
                 <LinkButton href="/app/clients/new" variant="primary">
                   <Plus size={16} aria-hidden /> Add client

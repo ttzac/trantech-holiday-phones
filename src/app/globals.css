@@ -44,6 +44,9 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --animate-rise: rise 320ms var(--ease-out) both;
   --animate-fade: fade 180ms var(--ease-out) both;
+  /* Loading placeholders: invisible for the first 120 ms so quick responses never flash them. */
+  --animate-appear: fade 240ms var(--ease-out) 120ms both;
+  --animate-drawer: drawer 280ms var(--ease-out) both;
 
   @keyframes rise {
     from { opacity: 0; transform: translateY(8px); }
@@ -53,12 +56,18 @@
     from { opacity: 0; }
     to { opacity: 1; }
   }
+  @keyframes drawer {
+    from { opacity: 0; transform: translateX(-16px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    /* Reserve the scrollbar's space so content doesn't shift sideways between short and long pages. */
+    scrollbar-gutter: stable;
   }
   body {
     background: var(--color-canvas);
@@ -166,9 +175,9 @@
     color: var(--color-muted);
   }
 
+  /* Static placeholder block. Loading screens fade these in with animate-appear; no shimmer. */
   .skeleton {
-    background: linear-gradient(90deg, var(--color-sunken), #f6f7fb, var(--color-sunken));
-    background-size: 200% 100%;
+    background: var(--color-sunken);
     border-radius: 6px;
   }
 }

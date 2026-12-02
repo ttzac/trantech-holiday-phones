@@ -11,6 +11,8 @@ The first release deliberately has no automatic phone-system changes. These are 
 
 ## Autotask PSA
 
+Companies and contacts already come in through the encrypted directory export (`tools/autotask-export/export.mjs`, see [autotask-directory.md](autotask-directory.md)); its `autotaskClient()` can be reused server-side.
+
 Create a ticket when a request is submitted (outbox-style: write a row in the same transaction, send from the job). Store the ticket id on the request in a new column via migration.
 
 ## Microsoft Entra ID / Microsoft 365

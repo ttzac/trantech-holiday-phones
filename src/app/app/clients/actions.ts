@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { z } from "zod";
 import { assertStaff, PermissionError } from "@/lib/auth/staff";
 import { logError } from "@/lib/http";
 import {
@@ -11,6 +12,7 @@ import {
   contactSchema,
   createClient,
   createGroup,
+  DirectoryAlreadyAdded,
   deleteContact,
   locationSchema,
   previewImport,
@@ -23,6 +25,7 @@ import {
   updateClient,
   type ImportRow,
 } from "@/lib/staff/clients";
+import { directoryContactsForClient, getDirectoryCompany, searchDirectory, type DirectoryMatch, type DirectoryPick } from "@/lib/staff/directory";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string } | undefined;
 
@@ -38,20 +41,60 @@ function clientInput(form: FormData) {
   return clientSchema.safeParse({ ...Object.fromEntries(form), groupIds: form.getAll("groupIds") });
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const contactIdList = (values: FormDataEntryValue[]) => values.map((v) => Number(v)).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 5000);
+
 export async function createClientAction(_: ActionState, form: FormData): Promise<ActionState> {
   const c = clientInput(form);
   if (!c.success) return { error: c.error.issues[0].message };
-  const contact = form.get("contactName")
-    ? contactSchema.safeParse({ fullName: form.get("contactName"), email: form.get("contactEmail") ?? "", phone: form.get("contactPhone") ?? "", roleTitle: "", isPrimary: true, receivesInvitations: true })
-    : null;
-  if (contact && !contact.success) return { error: contact.error.issues[0].message };
+  const directoryId = String(form.get("directoryCompanyId") ?? "");
   let id: string;
   try {
-    id = await createClient(await assertStaff("admin"), c.data, contact?.data);
+    const staff = await assertStaff("admin");
+    let contacts: z.infer<typeof contactSchema>[] = [];
+    if (directoryId) {
+      if (!UUID_RE.test(directoryId)) return { error: "Pick the company from the Autotask search again." };
+      const primary = Number(form.get("primaryContactId") ?? "");
+      const primaryContactId = Number.isSafeInteger(primary) && primary > 0 ? primary : null;
+      const primaryEmail = String(form.get("primaryEmail") ?? "").trim().toLowerCase() || null;
+      if (primaryContactId !== null && form.get("confirmEmail") !== "on") return { error: "Confirm the invitation email before saving." };
+      const built = await directoryContactsForClient(staff, directoryId, { contactIds: contactIdList(form.getAll("contactIds")), primaryContactId, primaryEmail });
+      if ("error" in built) return { error: built.error };
+      for (const b of built) {
+        const parsed = contactSchema.safeParse({ ...b, email: b.email ?? "", phone: b.phone ?? "", roleTitle: b.roleTitle ?? "" });
+        if (!parsed.success) return { error: `${b.fullName}: ${parsed.error.issues[0].message}` };
+        contacts.push(parsed.data);
+      }
+    } else if (form.get("contactName")) {
+      const contact = contactSchema.safeParse({ fullName: form.get("contactName"), email: form.get("contactEmail") ?? "", phone: form.get("contactPhone") ?? "", roleTitle: "", isPrimary: true, receivesInvitations: true });
+      if (!contact.success) return { error: contact.error.issues[0].message };
+      contacts = [contact.data];
+    }
+    id = await createClient(staff, c.data, contacts, directoryId || undefined);
   } catch (e) {
+    if (e instanceof DirectoryAlreadyAdded) return { error: e.message };
     return fail(e, "client.create");
   }
   redirect(`/app/clients/${id}`);
+}
+
+export async function searchDirectoryAction(query: string): Promise<{ results: DirectoryMatch[] } | { error: string }> {
+  try {
+    if (typeof query !== "string") return { results: [] };
+    return { results: await searchDirectory(await assertStaff("admin"), query) };
+  } catch (e) {
+    return { error: fail(e, "directory.search")?.error ?? "Search failed." };
+  }
+}
+
+export async function pickDirectoryCompanyAction(id: string): Promise<{ company: DirectoryPick } | { error: string }> {
+  try {
+    if (typeof id !== "string" || !UUID_RE.test(id)) return { error: "That company couldn't be found." };
+    const company = await getDirectoryCompany(await assertStaff("admin"), id);
+    return company ? { company } : { error: "That company is no longer in the directory. Search again." };
+  } catch (e) {
+    return { error: fail(e, "directory.pick")?.error ?? "That company couldn't be loaded." };
+  }
 }
 
 export async function updateClientAction(_: ActionState, form: FormData): Promise<ActionState> {

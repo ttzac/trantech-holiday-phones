@@ -76,23 +76,41 @@ async function setGroups(tx: Parameters<Parameters<typeof asStaff>[1]>[0], clien
   for (const g of groupIds) await tx`insert into app.client_group_members (client_id, group_id) values (${clientId}, ${g}) on conflict do nothing`;
 }
 
-export async function createClient(staff: Staff, input: ClientInput, contact?: z.infer<typeof contactSchema>) {
+/**
+ * Creates a client. `contacts` may include one primary. `directoryCompanyId` links the Autotask
+ * directory entry it came from, so it shows as already added and can't be added twice.
+ */
+export async function createClient(staff: Staff, input: ClientInput, contacts: z.infer<typeof contactSchema>[] = [], directoryCompanyId?: string) {
+  if (contacts.filter((c) => c.isPrimary).length > 1) throw new Error("Only one contact can be primary.");
   return asStaff(staff, async (tx) => {
     const [c] = await tx<{ id: string }[]>`
       insert into app.clients (business_name, jurisdiction, holiday_region, timezone, maxo_reference, preferred_template_id, internal_notes)
       values (${input.businessName}, ${input.jurisdiction}, ${input.holidayRegion}, ${input.timezone}, ${input.maxoReference}, ${input.preferredTemplateId}, ${input.internalNotes})
       returning id`;
     await setGroups(tx, c.id, input.groupIds);
-    if (contact) {
+    for (const contact of contacts) {
       await tx`insert into app.client_contacts (client_id, full_name, email, phone, role_title, is_primary, receives_invitations)
-               values (${c.id}, ${contact.fullName}, ${contact.email}, ${contact.phone}, ${contact.roleTitle}, true, ${contact.receivesInvitations})`;
+               values (${c.id}, ${contact.fullName}, ${contact.email}, ${contact.phone}, ${contact.roleTitle}, ${contact.isPrimary}, ${contact.receivesInvitations})`;
+    }
+    if (directoryCompanyId) {
+      const linked = await tx`update app.directory_companies set linked_client_id = ${c.id} where id = ${directoryCompanyId} and linked_client_id is null`;
+      if (linked.count !== 1) throw new DirectoryAlreadyAdded();
     }
     // Default weekday hours, editable on the client record.
     await tx`insert into app.trading_hours (client_id, weekday, is_closed, opens, closes)
              select ${c.id}, d, d >= 5, case when d < 5 then time '08:30' end, case when d < 5 then time '17:00' end from generate_series(0, 6) d`;
-    await audit(tx, "client.created", { type: "client", id: c.id, clientId: c.id }, `Created client ${input.businessName}`);
+    await audit(tx, "client.created", { type: "client", id: c.id, clientId: c.id }, `Created client ${input.businessName}${directoryCompanyId ? " from the Autotask directory" : ""}`, {
+      contacts: contacts.length,
+      fromDirectory: Boolean(directoryCompanyId),
+    });
     return c.id;
   });
+}
+
+export class DirectoryAlreadyAdded extends Error {
+  constructor() {
+    super("That Autotask company has already been added as a client.");
+  }
 }
 
 export async function updateClient(staff: Staff, id: string, input: ClientInput) {

@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   poweredByHeader: false,
   serverExternalPackages: ["postgres"],
+  experimental: {
+    // Encrypted Autotask directory uploads (compressed; a few thousand companies is well under 1 MB).
+    // Stays below Vercel's 4.5 MB request limit.
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

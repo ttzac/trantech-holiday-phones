@@ -23,7 +23,7 @@ Goal: calm, precise and obviously TranTech — closer to Linear/Stripe than to a
 | `success`/`warning`/`danger` + `-soft` | | status text and notices |
 | radius | control 8 · card 12 · panel 14 | |
 | shadow | hairline · raised · overlay | at most one per surface |
-| motion | `cubic-bezier(0.22,1,0.36,1)`; 150 ms hover, 180 ms fade, 320 ms rise | reduced-motion respected |
+| motion | `cubic-bezier(0.22,1,0.36,1)`; 150 ms hover, 180 ms fade, 320 ms rise, 280 ms drawer, `appear` (240 ms fade after a 120 ms delay) for loading placeholders | reduced-motion respected |
 
 Type: Geist Sans (UI), Geist Mono (references, Maxo IDs), Montserrat only inside the logo. Weights 400/500/600 only. Staff UI body 13–14 px, page titles 22 px. Client portal body 15–16 px, titles 26–28 px. Numbers use tabular figures. Spacing on the 4 px grid.
 
@@ -32,6 +32,15 @@ Type: Geist Sans (UI), Geist Mono (references, Maxo IDs), Montserrat only inside
 `Button`/`LinkButton`/`buttonClass(variant, size)` — primary (navy), secondary (outlined), ghost, danger. One primary action per area.
 `Panel` (title, description, actions, flush), `PageHeader` (title, description, back link, actions), `Field` (label, hint, error, optional), `.control` (inputs/selects/textareas), `.choice` (large radio/checkbox rows), `Status` (dot + text), `Notice` (info/warning/danger/success), `DescriptionList`, `Stat`, `Empty`.
 Client components: `SubmitButton` (pending state from the form), `CopyButton`; staff: `ActionForm` (server action + inline result).
+
+## Loading and navigation
+
+Every staff route has a `loading.tsx` built from `src/components/staff/skeletons.tsx` (`Loading`, `HeaderSkeleton`, `TableSkeleton`, `PanelSkeleton`, `DetailSkeleton`, `FormSkeleton`, `TabsSkeleton`). Pages are rendered per request, so without a `loading.tsx` a click waits for the whole server render with nothing on screen; with one, Next.js prefetches the route shell and switches screens immediately.
+
+- Show the real page title when it's static; only the data area is placeholder. Match the page's real layout so nothing jumps when content arrives.
+- Placeholders are flat `sunken` blocks wrapped in `animate-appear`, so a fast response never flashes them. No shimmer or pulsing.
+- A new staff route needs its own `loading.tsx` (a parent's would show the wrong shape). The overview lives in the `(overview)` route group so its skeleton doesn't apply to other routes.
+- Sidebar links show a cyan edge (`useLinkStatus`) while a navigation is still in flight.
 
 ## Rules
 

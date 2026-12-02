@@ -35,7 +35,8 @@ src/
     env.ts db.ts crypto.ts http.ts rate-limit.ts time.ts phone.ts greeting.ts labels.ts csv.ts
     auth/                  staff.ts (getStaffState, requireStaff, asStaff, audit), supabase.ts
     portal/                schema.ts (shared validation), service.ts (all client DB access), presets.ts
-    staff/                 campaigns.ts requests.ts clients.ts team.ts (all staff DB access)
+    staff/                 campaigns.ts requests.ts clients.ts team.ts directory.ts (all staff DB access)
+    directory/             crypto.ts schema.ts: encrypted Autotask directory (docs/autotask-directory.md)
     requests/checklist.ts  configuration checklist per revision
     email/                 outbox.ts (enqueue), dispatch.ts (send), templates.ts, webhook.ts
     jobs/tick.ts           reminders, scheduled launches, expiry, summaries, cleanup

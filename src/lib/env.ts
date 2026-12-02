@@ -10,6 +10,12 @@ const schema = z.object({
     .string()
     .refine((v) => Buffer.from(v, "base64").length === 32, "TOKEN_ENCRYPTION_KEY must be 32 bytes, base64-encoded"),
   CRON_SECRET: z.string().min(32, "CRON_SECRET must be at least 32 characters"),
+  // Master key for the Autotask directory (at-rest encryption, keyed hashes and the import key pair).
+  // Unset = the directory and its import are hidden.
+  DIRECTORY_ENCRYPTION_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, "base64").length === 32, "DIRECTORY_ENCRYPTION_KEY must be 32 bytes, base64-encoded")
+    .optional(),
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(20).optional(),
   SUPABASE_SECRET_KEY: z.string().min(20).optional(),

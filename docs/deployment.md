@@ -24,7 +24,7 @@ Two Supabase projects (or one production project + local PGlite for development)
    |---|---|
    | `DATABASE_URL` | Supabase transaction pooler URL |
    | `APP_BASE_URL` | `https://phone.trantech.com.au` (or the vercel.app URL until DNS is ready) |
-   | `INVITATION_TOKEN_PEPPER`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET` | `npm run secrets` — **different per environment**, mark as Sensitive |
+   | `INVITATION_TOKEN_PEPPER`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `DIRECTORY_ENCRYPTION_KEY` | `npm run secrets` — **different per environment**, mark as Sensitive |
    | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | from Supabase |
    | `SUPABASE_SECRET_KEY` | from Supabase (Sensitive) |
    | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | once the sending domain is verified |

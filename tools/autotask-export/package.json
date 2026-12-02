@@ -1,0 +1,17 @@
+{
+  "name": "trantech-autotask-export",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Exports Autotask companies and contacts into an encrypted file for the TranTech Phone Planner directory.",
+  "type": "module",
+  "bin": {
+    "trantech-autotask-export": "export-ui.mjs"
+  },
+  "scripts": {
+    "start": "node export-ui.mjs",
+    "cli": "node export.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -10,6 +10,7 @@ Validated at first use by `src/lib/env.ts`; a missing or malformed value fails l
 | `INVITATION_TOKEN_PEPPER` | yes | server | ≥ 32 chars. HMAC key for token and session lookups. Changing it invalidates all links and sessions. |
 | `TOKEN_ENCRYPTION_KEY` | yes | server | 32 bytes base64. AES-256-GCM key for re-copyable invitation links. Changing it means links must be reissued. |
 | `CRON_SECRET` | yes | server | ≥ 32 chars. Bearer token for `/api/jobs/tick`. |
+| `DIRECTORY_ENCRYPTION_KEY` | optional | server | 32 bytes base64. Encrypts the Autotask directory at rest and opens uploaded exports. Unset = directory hidden. Changing it means re-importing. See [autotask-directory.md](autotask-directory.md). |
 | `NEXT_PUBLIC_SUPABASE_URL` | prod | public | Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | prod | public | Publishable (anon) key. Safe to expose; RLS and the private schema protect data. |
 | `SUPABASE_SECRET_KEY` | prod | server | Secret/service key. Only used to invite, ban and unban staff. |
@@ -18,4 +19,4 @@ Validated at first use by `src/lib/env.ts`; a missing or malformed value fails l
 | `STAFF_SSO_ALLOWED_DOMAINS` | optional | server | Comma-separated email domains allowed to use Microsoft 365 sign-in, e.g. `trantech.com.au`. Unset = hidden and refused. See [sso.md](sso.md). |
 | `LOCAL_DEV_AUTH` | dev only | server | `enabled` → seeded-staff picker. Ignored on Vercel/production builds/non-local DBs. |
 
-Generate the three secrets with `npm run secrets`. Use different values for every environment.
+Generate the secrets with `npm run secrets`. Use different values for every environment.

@@ -47,8 +47,8 @@ export type StaffClaims = { sub: string; email: string; aal: "aal2"; role: "auth
  */
 export async function withStaffTx<T>(claims: StaffClaims, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return sql().begin(async (tx) => {
-    await tx`select set_config('request.jwt.claims', ${JSON.stringify(claims)}, true)`;
-    await tx.unsafe("set local role authenticated");
+    // One round trip: claims and role together. set_config('role', …, true) is SET LOCAL ROLE.
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify(claims)}, true), set_config('role', 'authenticated', true)`;
     return fn(tx);
   }) as Promise<T>;
 }

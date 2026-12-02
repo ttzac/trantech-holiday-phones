@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Field } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/client";
 import { JURISDICTIONS, JURISDICTION_NAME } from "@/lib/labels";
@@ -6,7 +7,7 @@ import { AU_TIMEZONES } from "@/lib/time";
 type Values = { businessName: string; jurisdiction: string; holidayRegion: string | null; timezone: string; maxoReference: string | null; preferredTemplateId: string | null; internalNotes: string };
 
 /** Shared fields for creating and editing a client. Rendered inside an ActionForm. */
-export function ClientFields({ values, groups, groupIds, templates, disabled, withContact, submitLabel }: { values: Values; groups: { id: string; name: string }[]; groupIds: string[]; templates: { id: string; name: string }[]; disabled?: boolean; withContact?: boolean; submitLabel: string }) {
+export function ClientFields({ values, groups, groupIds, templates, disabled, withContact, contactSection, submitLabel }: { values: Values; groups: { id: string; name: string }[]; groupIds: string[]; templates: { id: string; name: string }[]; disabled?: boolean; withContact?: boolean; contactSection?: ReactNode; submitLabel: string }) {
   return (
     <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
       <Field label="Business name" htmlFor="businessName" className="sm:col-span-2">
@@ -71,6 +72,7 @@ export function ClientFields({ values, groups, groupIds, templates, disabled, wi
           </Field>
         </>
       )}
+      {contactSection && <div className="sm:col-span-2">{contactSection}</div>}
       <Field label="Internal notes" htmlFor="internalNotes" optional className="sm:col-span-2" hint="Staff only. Never shown to the client.">
         <textarea id="internalNotes" name="internalNotes" maxLength={5000} defaultValue={values.internalNotes} className="control" />
       </Field>

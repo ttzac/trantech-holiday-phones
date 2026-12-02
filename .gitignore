@@ -48,3 +48,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# Autotask directory exports (encrypted, but never commit them)
+*.ttdir

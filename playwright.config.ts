@@ -41,6 +41,7 @@ export default defineConfig({
         INVITATION_TOKEN_PEPPER: "e2e-pepper-e2e-pepper-e2e-pepper-000001",
         TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"),
         CRON_SECRET: "e2e-cron-secret-e2e-cron-secret-0000001",
+        DIRECTORY_ENCRYPTION_KEY: Buffer.alloc(32, 11).toString("base64"),
         LOCAL_DEV_AUTH: "enabled",
         ALLOW_LOCAL_DEV_AUTH_IN_PROD_BUILD: "test-only",
         NEXT_PUBLIC_SUPABASE_URL: "",

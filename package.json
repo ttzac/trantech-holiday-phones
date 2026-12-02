@@ -13,7 +13,9 @@
     "test:e2e": "playwright test",
     "db:local": "node scripts/db/local-server.mjs",
     "secrets": "node scripts/generate-secrets.mjs",
-    "provision:admin": "node scripts/provision-admin.mjs"
+    "provision:admin": "node scripts/provision-admin.mjs",
+    "autotask:export": "node tools/autotask-export/export.mjs",
+    "autotask:export:ui": "node tools/autotask-export/export-ui.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
