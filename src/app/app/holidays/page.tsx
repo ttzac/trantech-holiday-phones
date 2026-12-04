@@ -56,9 +56,9 @@ export default async function HolidaysPage({ searchParams }: PageProps<"/app/hol
             <ChevronRight aria-hidden />
           </ButtonLink>
         </div>
-        <nav aria-label="State" className="flex gap-6 overflow-x-auto border-b border-line">
+        <nav aria-label="State" className="flex min-w-0 max-w-full gap-6 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {JURISDICTIONS.map((j) => (
-            <Link key={j} href={q({ state: j })} aria-current={j === state ? "page" : undefined} className={cx("relative -mb-px flex h-10 shrink-0 items-center gap-2 border-b-2 text-base font-medium", j === state ? "border-fg text-fg" : "border-transparent text-fg-secondary hover:text-fg")}>
+            <Link key={j} href={q({ state: j })} aria-current={j === state ? "page" : undefined} className={cx("relative flex h-10 shrink-0 items-center gap-2 border-b-2 text-base font-medium", j === state ? "border-fg text-fg" : "border-transparent text-fg-secondary hover:text-fg")}>
               {j}
             </Link>
           ))}
