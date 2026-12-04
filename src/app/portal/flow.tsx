@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, CircleAlert, CloudOff, DoorClosed, DoorOpen, Clock, CalendarRange, LoaderCircle, MessageSquareText, Mic, Phone, PhoneForwarded, PhoneIncoming, PhoneOff, PenLine, Plus, Sparkles, Voicemail, History, Wand2, Mail, User, Smartphone, Lightbulb, Settings2, Layers, PhoneCall, ListChecks } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, CloudOff, DoorClosed, DoorOpen, Clock, CalendarRange, LoaderCircle, MessageSquareText, Mic, PhoneForwarded, PhoneIncoming, PhoneOff, PenLine, Plus, Sparkles, Voicemail, History, Wand2, Smartphone, Lightbulb, Settings2, Layers, PhoneCall, ListChecks } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { RequestSummary } from "@/components/portal/summary";
@@ -39,6 +39,8 @@ type Ctx = {
   previousGreeting: { greetingText: string; campaignName: string } | null;
   tradingHours: TradingDay[];
   emailEnabled: boolean;
+  /** The verified contact's address: where confirmations go. */
+  confirmEmail: string | null;
 };
 type Initial = {
   draft: Draft;
@@ -342,7 +344,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
         {mode === "done" && (
           <ol className="space-y-3 text-base text-fg-secondary">
             {[
-              ctx.emailEnabled ? `We're sending a copy to ${shown.contactEmail || "you"}.` : `Keep your reference. We'll confirm with you at ${shown.contactEmail || "your contact details"}.`,
+              ctx.emailEnabled ? `We're sending a copy to ${ctx.confirmEmail || shown.contactEmail || "you"}.` : `Keep your reference. We'll confirm with you at ${ctx.confirmEmail || shown.contactEmail || "your contact details"}.`,
               "A technician reviews it and sets it up in your phone system.",
               "We let you know when it's been set up and checked.",
             ].map((t, i) => (
@@ -445,7 +447,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
           />
         )}
         {step === 4 && (
-          <StepReview draft={draft} setDraft={setDraft} ctx={ctx} issueFor={issueFor} onEdit={goTo} changing={changing} />
+          <StepReview draft={draft} setDraft={setDraft} ctx={ctx} onEdit={goTo} changing={changing} />
         )}
       </div>
 
@@ -833,20 +835,15 @@ function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, rende
   );
 }
 
-function StepReview({ draft, setDraft, ctx, issueFor, onEdit, changing }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; issueFor: (p: string) => string | null; onEdit: (s: Step) => void; changing: boolean }) {
+function StepReview({ draft, setDraft, ctx, onEdit, changing }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; onEdit: (s: Step) => void; changing: boolean }) {
   return (
     <div className="space-y-10">
       <Panel>
         <RequestSummary draft={{ ...draft, contactName: "", contactEmail: "", contactPhone: "", notes: "" }} ctx={ctx} onEdit={onEdit} audioSrc={draft.greetingAudio ? portalAudioUrl(draft.greetingAudio.id) : undefined} />
       </Panel>
 
-      <Panel title="Your details" description="So we can confirm with you once it's set up.">
-        <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
-          <Input icon={<User aria-hidden />} label="Your name" autoComplete="name" value={draft.contactName} onChange={(v) => setDraft((d) => ({ ...d, contactName: v }))} errorMessage={issueFor("contactName") ?? undefined} />
-          <Input icon={<Phone aria-hidden />} label="Phone (optional)" autoComplete="tel" inputMode="tel" value={draft.contactPhone} onChange={(v) => setDraft((d) => ({ ...d, contactPhone: v }))} />
-          <Input icon={<Mail aria-hidden />} label="Email for confirmation" type="email" autoComplete="email" className="sm:col-span-2" value={draft.contactEmail} onChange={(v) => setDraft((d) => ({ ...d, contactEmail: v }))} errorMessage={issueFor("contactEmail") ?? undefined} />
-          <Textarea label="Anything else for our team? (optional)" className="sm:col-span-2" value={draft.notes} onChange={(v) => setDraft((d) => ({ ...d, notes: v }))} />
-        </div>
+      <Panel title="Anything else?" description={ctx.confirmEmail ? `We'll send confirmation to ${ctx.confirmEmail}, the address you verified.` : "We'll confirm with you once it's set up."}>
+        <Textarea label="Anything else for our team? (optional)" value={draft.notes} onChange={(v) => setDraft((d) => ({ ...d, notes: v }))} />
       </Panel>
 
       <p className="text-base text-fg-secondary">

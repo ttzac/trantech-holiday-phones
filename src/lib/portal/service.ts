@@ -53,6 +53,26 @@ export async function findInvitation(tx: Tx | ReturnType<typeof sql>, token: str
   return row;
 }
 
+export type VerifiedContact = { fullName: string | null; email: string; phone: string | null };
+
+/**
+ * The person who proved they hold the invitation: the contact the verification code is emailed to
+ * (the invitation's recipient, else the primary contact). Their details come from the client record,
+ * never from the browser, and are what the confirmation email and the request's contact line use.
+ */
+export async function verifiedContact(tx: Tx | ReturnType<typeof sql>, participantId: string): Promise<VerifiedContact | undefined> {
+  const [contact] = await tx<VerifiedContact[]>`
+    select c2.full_name, c2.email, c2.phone
+      from app.campaign_participants p
+      join app.client_contacts c2 on
+           (p.recipient_contact_id is not null and c2.id = p.recipient_contact_id)
+        or (p.recipient_contact_id is null and c2.client_id = p.client_id and c2.receives_invitations)
+     where p.id = ${participantId} and c2.email is not null
+     order by c2.is_primary desc, c2.created_at
+     limit 1`;
+  return contact;
+}
+
 export async function supportContact() {
   const [s] = await sql()<{ companyName: string; supportEmail: string; supportPhone: string }[]>`
     select company_name, support_email, support_phone from app.settings where id = 1`;
@@ -166,7 +186,7 @@ export type PortalContext = Awaited<ReturnType<typeof loadPortal>>;
 /** Everything the client portal needs, strictly scoped to the session's invitation. */
 export async function loadPortal(s: SessionRow) {
   const db = sql();
-  const [[client], [campaign], [request], [participant], support] = await Promise.all([
+  const [[client], [campaign], [request], [participant], support, contact] = await Promise.all([
     db<{ businessName: string; timezone: string; jurisdiction: string; holidayRegion: string | null; preferredTemplateId: string | null }[]>`
       select business_name, timezone, jurisdiction, holiday_region, preferred_template_id from app.clients where id = ${s.clientId}`,
     db<{ id: string; name: string; kind: string; periodStart: string; periodEnd: string; responseDeadline: string | null; introMessage: string; holidayPhrase: string; defaultTemplateId: string | null }[]>`
@@ -178,6 +198,7 @@ export async function loadPortal(s: SessionRow) {
     db<{ locationIds: string[]; phoneSystemIds: string[] }[]>`
       select location_ids, phone_system_ids from app.campaign_participants where id = ${s.participantId}`,
     supportContact(),
+    verifiedContact(db, s.participantId),
   ]);
   if (!client || !campaign || !request || !participant) throw new Error("Portal context incomplete");
 
@@ -235,6 +256,7 @@ export async function loadPortal(s: SessionRow) {
     previousGreeting: previousGreeting[0] ?? null,
     tradingHours,
     support,
+    confirmEmail: contact?.email ?? null,
     today: todayIn(client.timezone),
   };
 }
@@ -284,13 +306,22 @@ export type SubmitResult =
 export async function submitRequest(s: SessionRow, input: unknown, idempotencyKey: string, meta: Meta): Promise<SubmitResult> {
   const parsed = draftSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid", issues: [{ step: 1, path: "", message: "Some answers could not be read. Please check each step." }] };
-  const draft = parsed.data;
+  const draft = { ...parsed.data };
 
   return withSystemTx({ type: "client", id: s.invitationId }, async (tx) => {
     const [req] = await tx<{ id: string; reference: string; responseStatus: string; implementationStatus: string; currentRevisionId: string | null; revisionCount: number }[]>`
       select id, reference, response_status, implementation_status, current_revision_id, revision_count
         from app.requests where participant_id = ${s.participantId} for update`;
     if (!req) return { ok: false as const, reason: "locked" as const };
+
+    // The client already proved who they are by email verification, so their contact details come from
+    // the verified contact, not from the form. (If that contact has since been removed, keep what the draft has.)
+    const contact = await verifiedContact(tx, s.participantId);
+    if (contact) {
+      draft.contactName = contact.fullName?.trim() || contact.email;
+      draft.contactEmail = contact.email;
+      draft.contactPhone = contact.phone ?? "";
+    }
 
     const [existing] = await tx<{ revisionNumber: number; submittedAt: Date; requestId: string }[]>`
       select revision_number, submitted_at, request_id from app.request_revisions where idempotency_key = ${idempotencyKey}`;
@@ -422,18 +453,20 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
               ${tx.json({ revision: revisionNumber, material, needsReverification: wasConfigured })})`;
 
     // Confirmation to the client contact and a heads-up to the phones team.
-    await enqueueEmail(tx, {
-      kind: firstSubmission ? "submission_confirmation" : "amendment_confirmation",
-      dedupeKey: `confirm:${rev.id}`,
-      to: draft.contactEmail.trim(),
-      toName: draft.contactName.trim(),
-      subject: firstSubmission ? `We've received your request ${req.reference}` : `We've received your changes to ${req.reference}`,
-      params: { reference: req.reference, businessName: ctx.businessName, campaignName: ctx.campaignName, revisionNumber },
-      campaignId: s.campaignId,
-      invitationId: s.invitationId,
-      requestId: req.id,
-      clientId: s.clientId,
-    });
+    if (draft.contactEmail.trim()) {
+      await enqueueEmail(tx, {
+        kind: firstSubmission ? "submission_confirmation" : "amendment_confirmation",
+        dedupeKey: `confirm:${rev.id}`,
+        to: draft.contactEmail.trim(),
+        toName: draft.contactName.trim() || null,
+        subject: firstSubmission ? `We've received your request ${req.reference}` : `We've received your changes to ${req.reference}`,
+        params: { reference: req.reference, businessName: ctx.businessName, campaignName: ctx.campaignName, revisionNumber },
+        campaignId: s.campaignId,
+        invitationId: s.invitationId,
+        requestId: req.id,
+        clientId: s.clientId,
+      });
+    }
     const [settings] = await tx<{ staffNotificationEmail: string }[]>`select staff_notification_email from app.settings where id = 1`;
     if (settings?.staffNotificationEmail) {
       await enqueueEmail(tx, {

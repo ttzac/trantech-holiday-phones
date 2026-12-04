@@ -14,9 +14,9 @@ describe("validateForSubmit", () => {
   it("accepts 'open as normal' with just contact details", () => {
     expect(validateForSubmit(base({ operation: "normal" }), ctx).issues).toEqual([]);
   });
-  it("requires an operating choice and contact details", () => {
+  it("requires an operating choice, but not contact details (they come from the verified contact)", () => {
     const r = validateForSubmit({ ...emptyDraft() }, ctx);
-    expect(r.issues.map((i) => i.path)).toEqual(expect.arrayContaining(["operation", "contactName", "contactEmail"]));
+    expect(r.issues.map((i) => i.path)).toEqual(["operation"]);
   });
   it("rejects reopening before closing", () => {
     const d = base({ operation: "closed", callOption: "greeting_voicemail", greetingText: "We are closed for the break.", periods: [closed("a", "2030-12-24", "17:00", "2030-12-24", "09:00")] });

@@ -57,6 +57,7 @@ export default async function PortalPage() {
           previousGreeting: ctx.previousGreeting,
           tradingHours: ctx.tradingHours,
           emailEnabled: emailConfigured(),
+          confirmEmail: ctx.confirmEmail,
         }}
       />
     </PortalShell>

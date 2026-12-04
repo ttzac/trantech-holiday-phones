@@ -4,7 +4,7 @@ import { encryptToken, generateVerificationCode, hashVerificationCode, isWellFor
 import { withSystemTx } from "../db";
 import { localDevAuthEnabled } from "../env";
 import { enqueueEmail } from "../email/outbox";
-import { findInvitation, invitationState, openSession, type InvitationState, type Meta } from "./service";
+import { findInvitation, invitationState, openSession, verifiedContact, type InvitationState, type Meta } from "./service";
 
 /**
  * Email verification for the client portal.
@@ -58,15 +58,7 @@ export async function requestCode(token: string, meta: Meta): Promise<RequestCod
     if (recent.lastHour >= MAX_CODES_PER_HOUR) return { ok: false as const, reason: "too_many" as const };
 
     // The code goes to the same person the invitation email went to (primary contact first).
-    const [contact] = await tx<{ fullName: string | null; email: string }[]>`
-      select c2.full_name, c2.email
-        from app.campaign_participants p
-        join app.client_contacts c2 on
-             (p.recipient_contact_id is not null and c2.id = p.recipient_contact_id)
-          or (p.recipient_contact_id is null and c2.client_id = p.client_id and c2.receives_invitations)
-       where p.id = ${row.participantId} and c2.email is not null
-       order by c2.is_primary desc, c2.created_at
-       limit 1`;
+    const contact = await verifiedContact(tx, row.participantId);
     if (!contact) return { ok: false as const, reason: "no_email" as const };
 
     // Only the newest code works.

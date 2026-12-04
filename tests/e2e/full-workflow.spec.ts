@@ -146,10 +146,9 @@ test("client completes the request on a phone, with a refresh in the middle", as
 
   // Step 4
   await expect(page.getByRole("heading", { name: "Review and send" })).toBeVisible();
-  await page.getByRole("button", { name: "Send to TranTech" }).click(); // missing details
-  await expect(page.getByText("Enter your name.")).toBeVisible();
-  await page.getByLabel("Your name").fill("Jordan Lee");
-  await page.getByLabel("Email for confirmation").fill("jordan@harbourside.example");
+  // No name/email fields: contact details come from the contact who verified the invitation.
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+  await expect(page.getByLabel("Email for confirmation")).toHaveCount(0);
 
   const send = page.getByRole("button", { name: "Send to TranTech" });
   await send.dblclick();

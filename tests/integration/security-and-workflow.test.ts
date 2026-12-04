@@ -147,7 +147,7 @@ describe("request workflow", () => {
 
   it("contact-only changes keep the technician's progress", async () => {
     const before = await status();
-    const r = await submitRequest(session, draft({ forwardNumber: "0412 999 888", contactPhone: "0400 123 123" }), crypto.randomUUID(), meta);
+    const r = await submitRequest(session, draft({ forwardNumber: "0412 999 888", notes: "Please call after 9am." }), crypto.randomUUID(), meta);
     expect(r.ok).toBe(true);
     expect((await status()).implementationStatus).toBe(before.implementationStatus);
   });

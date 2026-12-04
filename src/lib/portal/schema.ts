@@ -167,9 +167,6 @@ export function validateForSubmit(
     }
   }
 
-  if (draft.contactName.trim().length < 2) add(4, "contactName", "Enter your name.");
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(draft.contactEmail.trim())) add(4, "contactEmail", "Enter an email address we can confirm to.");
-
   return { issues, periods };
 }
 
