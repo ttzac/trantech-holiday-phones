@@ -122,8 +122,9 @@ export function DatePicker({ label, description, errorMessage, name, value, defa
                   }}
                 </CalendarGridBody>
               </CalendarGrid>
-              <TodayButton min={min} max={max} />
             </Calendar>
+            {/* Outside <Calendar>: its button context only accepts the "previous"/"next" slots. */}
+            <TodayButton min={min} max={max} />
           </Dialog>
         </Popover>
       </AriaDatePicker>
