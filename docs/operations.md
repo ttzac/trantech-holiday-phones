@@ -4,6 +4,25 @@
 
 The Overview page lists what needs doing. The team also gets a 7 am summary email (Settings → General). Settings → Scheduled jobs warns if no scheduled run happened in the last day.
 
+## Support tickets (Maxo reminders)
+
+Phone Planner can email the support mailbox so every Maxo change becomes a helpdesk ticket. Turn it on in **Settings → Support tickets** (it is off after deploying). Tickets raised:
+
+| Ticket | When | Subject starts |
+|---|---|---|
+| Set up | A client submits a request (optional switch) | `Phone Planner: set up holiday phones for …` |
+| Changed | A client changes dates, call handling or greeting (contact-detail edits raise nothing). Lists earlier tickets that were sent and no longer apply. | `Phone Planner: CHANGED holiday phones for …` |
+| Activate | *Activate lead* hours before closed or reduced hours start (default 24) | `Phone Planner: activate in Maxo by …` |
+| Switch | Same lead, when a closure runs straight into reduced hours (or back) | `Phone Planner: switch schedule in Maxo at …` |
+| Restore | *Restore lead* hours before phones return to normal (default 24) | `Phone Planner: restore normal phones by …` |
+
+- Times are in the client's timezone. Each ticket carries the full setup brief, the current status, and a warning if the request isn't marked configured yet.
+- Tickets go out whatever the request's status (except *No change required*, *Cancelled* or withdrawn), so a request configured weeks early still gets an on-the-day check.
+- A request submitted inside the lead window gets its ticket on the next run (every 15 minutes). A change already due when tickets were turned on gets none — the request page says so.
+- Each change is ticketed once. Changing dates gives the new times their own tickets; queued tickets for the old times are cancelled.
+- The request page (**Setup → Support tickets**) shows every change, when its ticket will be raised, and whether it was sent.
+- Tickets are sent from the *From address* in Settings → Email sender. Make sure your helpdesk accepts mail from that address and doesn't drop it as internal. Closing tickets in the helpdesk doesn't update Phone Planner: tick the checklist there.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -15,6 +34,7 @@ The Overview page lists what needs doing. The team also gets a 7 am summary emai
 | Reminders not going out | Campaign status Active (not Paused)? Reply-by date passed? Reminders only go 9–5 on weekdays in the client's timezone and only after the first email was actually sent. |
 | Technician can't mark configured/verified | Every checklist item must be Done or N/A; after a client amendment the checklist is fresh. |
 | Staff member locked out | They need their authenticator. An admin can deactivate/reactivate; to reset MFA, remove the factor in Supabase → Authentication → Users → (user) → MFA factors. |
+| No support tickets | Settings → Support tickets is on and has a mailbox? Settings → Email shows each `support ticket` email and its status. The request page lists what is scheduled. |
 | Jobs failing | Settings → Scheduled jobs shows per-step errors. Vercel → Project → Schedules shows execution history. |
 
 Logs are structured JSON (`{"level":"error","scope":…}`) in Vercel's runtime logs; tokens are redacted and request bodies are never logged.

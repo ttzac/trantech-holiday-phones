@@ -4,6 +4,7 @@ import { sql, withSystemTx } from "../db";
 import { processOutbox } from "../email/dispatch";
 import { enqueueEmail } from "../email/outbox";
 import { queueInvitationEmails } from "../staff/campaigns";
+import { queueDueTickets } from "../tickets/service";
 import { formatDate, formatInstant, localDate, todayIn } from "../time";
 
 /**
@@ -37,6 +38,7 @@ export async function runTick(trigger: "schedule" | "manual") {
   await step("reminders", queueReminders);
   await step("configurationReminders", queueConfigurationReminders);
   await step("restorationReminders", queueRestorationReminders);
+  await step("supportTickets", () => queueDueTickets());
   await step("dailySummary", queueDailySummary);
   await step("emails", () => processOutbox(50));
   await step("cleanup", cleanup);

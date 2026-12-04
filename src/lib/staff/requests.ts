@@ -2,10 +2,11 @@ import "server-only";
 import { setStatusReason } from "../db";
 import { enqueueEmail } from "../email/outbox";
 import { asStaff, audit, type Staff } from "../auth/staff";
-import { draftSchema, CALL_OPTION_LABELS } from "../portal/schema";
+import { draftSchema } from "../portal/schema";
+import { buildBrief } from "../requests/brief";
+import { ticketSettings, ticketTimeline } from "../tickets/service";
 import { describePeriod } from "../portal/presets";
-import { formatInstant, timezoneLabel } from "../time";
-import { checkForwardingNumber } from "../phone";
+import { formatInstant } from "../time";
 
 export const REQUEST_VIEWS = {
   all: { label: "All" },
@@ -79,7 +80,7 @@ export async function getRequest(staff: Staff, id: string) {
         from app.requests r join app.clients cl on cl.id = r.client_id join app.campaigns c on c.id = r.campaign_id
        where r.id = ${id}`;
     if (!request) return null;
-    const [revisions, checklist, notes, history, staffList, phoneSystems, locations, contacts, previous, followUps, invitation, emails] = await Promise.all([
+    const [revisions, checklist, notes, history, staffList, phoneSystems, locations, contacts, previous, followUps, invitation, emails, closurePeriods, tickets, ticketConfig] = await Promise.all([
       tx<{ id: string; revisionNumber: number; payload: unknown; greetingText: string; callOption: string; forwardNumber: string | null; isMaterialChange: boolean; submittedAt: Date; submittedBy: string }[]>`
         select id, revision_number, payload, greeting_text, call_option, forward_number, is_material_change, submitted_at, submitted_by from app.request_revisions where request_id = ${id} order by revision_number desc`,
       request.currentRevisionId
@@ -109,43 +110,36 @@ export async function getRequest(staff: Staff, id: string) {
         select id, status, sent_at, first_interaction_at, passive_access_count from app.invitations where participant_id = ${request.participantId} and status <> 'revoked'`,
       tx<{ kind: string; status: string; toEmail: string; createdAt: Date; sentAt: Date | null; lastError: string | null }[]>`
         select kind, status, to_email, created_at, sent_at, last_error from app.email_outbox where request_id = ${id} order by created_at desc limit 20`,
+      request.currentRevisionId
+        ? tx<{ kind: "closed" | "reduced_hours"; startsAt: Date; endsAt: Date; label: string | null }[]>`
+            select kind, starts_at, ends_at, label from app.closure_periods where revision_id = ${request.currentRevisionId} order by starts_at`
+        : Promise.resolve([]),
+      tx<{ dedupeKey: string; status: string; sentAt: Date | null; createdAt: Date }[]>`
+        select dedupe_key, status, sent_at, created_at from app.email_outbox where request_id = ${id} and kind = 'support_ticket' order by created_at`,
+      ticketSettings(tx),
     ]);
     const current = revisions[0] ?? null;
     const parsed = current ? draftSchema.safeParse(current.payload) : null;
-    return { request, revisions, current, draft: parsed?.success ? parsed.data : null, checklist, notes, history, staffList, phoneSystems, locations, contacts, previous, followUps, invitation: invitation[0] ?? null, emails };
+    const ticketing = { ...ticketConfig, timeline: ticketTimeline(closurePeriods, ticketConfig, tickets, id) };
+    return { request, revisions, current, draft: parsed?.success ? parsed.data : null, checklist, notes, history, staffList, phoneSystems, locations, contacts, previous, followUps, invitation: invitation[0] ?? null, emails, ticketing };
   });
 }
 
 /** Plain-text configuration brief for pasting into Maxo notes or a ticket. */
 export function configurationBrief(r: NonNullable<Awaited<ReturnType<typeof getRequest>>>): string {
-  const d = r.draft;
-  if (!d) return "";
-  const lines = [`${r.request.businessName} — ${r.request.campaignName} (${r.request.reference}, revision ${r.current?.revisionNumber})`];
-  if (r.request.clientMaxo) lines.push(`Maxo account: ${r.request.clientMaxo}`);
-  if (d.operation === "normal") {
-    lines.push("Operating as normal. No phone changes requested.");
-    return lines.join("\n");
-  }
-  const scope =
-    d.scope.mode === "selected"
-      ? [...r.locations.filter((l) => d.scope.locationIds.includes(l.id)).map((l) => l.name), ...r.phoneSystems.filter((p) => d.scope.phoneSystemIds.includes(p.id)).map((p) => `${p.name}${p.maxoReference ? ` (${p.maxoReference})` : ""}`)].join(", ")
-      : "All phone systems" + (r.phoneSystems.length ? `: ${r.phoneSystems.map((p) => `${p.name}${p.maxoReference ? ` (${p.maxoReference})` : ""}`).join(", ")}` : "");
-  lines.push(`Applies to: ${scope}`);
-  lines.push(`Schedule (${timezoneLabel(r.request.timezone)} time):`);
-  for (const p of d.periods) lines.push(`  - ${p.label ? p.label + ": " : ""}${describePeriod(p, r.request.timezone)}`);
-  if (d.customHours.trim()) lines.push(`Hours notes: ${d.customHours.trim()}`);
-  lines.push(`Call handling: ${d.callOption ? CALL_OPTION_LABELS[d.callOption] : "Not specified"}`);
-  if (d.callOption === "forward") {
-    const f = checkForwardingNumber(d.forwardNumber);
-    lines.push(`Forward to: ${f.ok ? `${f.e164} (${f.kind})` : d.forwardNumber} — VERIFY WITH CLIENT ON A KNOWN NUMBER BEFORE ENABLING`);
-  }
-  if (d.callInstructions.trim()) lines.push(`Instructions: ${d.callInstructions.trim()}`);
-  if (d.greetingMode === "assist") lines.push("Greeting: client asked TranTech to write it.");
-  else if (d.greetingMode === "audio" && d.greetingAudio) lines.push("Greeting: client supplied an audio recording. Play or download it from the request page.");
-  else if (r.current?.greetingText) lines.push(`Greeting:\n"${r.current.greetingText}"`);
-  if (d.notes.trim()) lines.push(`Client notes: ${d.notes.trim()}`);
-  lines.push(`Contact: ${d.contactName} ${d.contactEmail}${d.contactPhone ? " " + d.contactPhone : ""}`);
-  return lines.join("\n");
+  if (!r.draft) return "";
+  return buildBrief({
+    businessName: r.request.businessName,
+    campaignName: r.request.campaignName,
+    reference: r.request.reference,
+    clientMaxo: r.request.clientMaxo,
+    timezone: r.request.timezone,
+    revisionNumber: r.current?.revisionNumber,
+    greetingText: r.current?.greetingText,
+    draft: r.draft,
+    locations: r.locations,
+    phoneSystems: r.phoneSystems,
+  });
 }
 
 const STAFF_TRANSITIONS: Record<string, { to: string; label: string; tone?: "primary" | "danger" }[]> = {

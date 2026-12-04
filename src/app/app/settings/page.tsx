@@ -1,4 +1,4 @@
-import { BellRing, Building2, Hash, Globe, Mail, MapPin, Phone, Reply, User } from "lucide-react";
+import { BellRing, Building2, Hash, Globe, Mail, MapPin, Phone, Reply, Ticket, User } from "lucide-react";
 import { zodFail } from "@/lib/forms";
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
@@ -36,11 +36,21 @@ const schema = z.object({
   staffNotificationEmail: email.or(z.literal("")),
   dailySummaryEnabled: z.boolean(),
   auditRetentionMonths: z.coerce.number().int().min(12).max(240),
-});
+  supportTicketsEnabled: z.boolean(),
+  supportTicketEmail: email.or(z.literal("")),
+  ticketOnSubmission: z.boolean(),
+  ticketActivationLeadHours: z.coerce.number().int().min(1).max(336),
+  ticketRestoreLeadHours: z.coerce.number().int().min(1).max(336),
+}).refine((d) => !d.supportTicketsEnabled || d.supportTicketEmail, { path: ["supportTicketEmail"], message: "Enter the support mailbox to send tickets to." });
 
 async function saveSettings(_: State, form: FormData): Promise<State> {
   "use server";
-  const p = schema.safeParse({ ...Object.fromEntries(form), dailySummaryEnabled: form.get("dailySummaryEnabled") === "on" });
+  const p = schema.safeParse({
+    ...Object.fromEntries(form),
+    dailySummaryEnabled: form.get("dailySummaryEnabled") === "on",
+    supportTicketsEnabled: form.get("supportTicketsEnabled") === "on",
+    ticketOnSubmission: form.get("ticketOnSubmission") === "on",
+  });
   if (!p.success) return zodFail(p.error);
   try {
     const staff = await assertStaff("admin");
@@ -52,7 +62,9 @@ async function saveSettings(_: State, form: FormData): Promise<State> {
           invitation_expiry_days = ${d.invitationExpiryDays}, reminder_interval_days = ${d.reminderIntervalDays}, max_reminders = ${d.maxReminders},
           configuration_lead_days = ${d.configurationLeadDays}, email_from_name = ${d.emailFromName}, email_from_address = ${d.emailFromAddress},
           email_reply_to = ${d.emailReplyTo}, staff_notification_email = ${d.staffNotificationEmail}, daily_summary_enabled = ${d.dailySummaryEnabled},
-          audit_retention_months = ${d.auditRetentionMonths}, updated_by = ${staff.id}
+          audit_retention_months = ${d.auditRetentionMonths}, support_tickets_enabled = ${d.supportTicketsEnabled}, support_ticket_email = ${d.supportTicketEmail},
+          ticket_on_submission = ${d.ticketOnSubmission}, ticket_activation_lead_hours = ${d.ticketActivationLeadHours}, ticket_restore_lead_hours = ${d.ticketRestoreLeadHours},
+          updated_by = ${staff.id}
         where id = 1`;
       await audit(tx, "settings.updated", { type: "settings" }, "Updated application settings");
     });
@@ -99,6 +111,21 @@ export default async function SettingsPage() {
               </Switch>
             </div>
           </Panel>
+          <div id="support-tickets" className="scroll-mt-24">
+            <Panel title="Support tickets" description="Emails the support mailbox so each Maxo change becomes a helpdesk ticket: one when a request is submitted or changed, then one before each change is due.">
+              <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
+                <Switch name="supportTicketsEnabled" value="on" defaultSelected={Boolean(s.supportTicketsEnabled)} className="sm:col-span-2">
+                  Raise support tickets
+                </Switch>
+                <Input icon={<Ticket aria-hidden />} label="Support mailbox" name="supportTicketEmail" type="email" description="The address your helpdesk turns into tickets." defaultValue={String(s.supportTicketEmail)} className="sm:col-span-2" />
+                {num("ticketActivationLeadHours", "Activate / switch ticket (hours before)", "Raised this long before closed or reduced hours start.")}
+                {num("ticketRestoreLeadHours", "Restore ticket (hours before)", "Raised this long before phones go back to normal.")}
+                <Switch name="ticketOnSubmission" value="on" defaultSelected={Boolean(s.ticketOnSubmission)} className="sm:col-span-2">
+                  Also raise a ticket when a client submits or changes a request
+                </Switch>
+              </div>
+            </Panel>
+          </div>
           <Panel title="Email sender" description="Must match a domain verified in your email provider.">
             <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
               <Input icon={<User aria-hidden />} label="From name" name="emailFromName" isRequired defaultValue={String(s.emailFromName)} />

@@ -4,6 +4,7 @@ import { sql, withSystemTx, isPgError, type Tx } from "../db";
 import { enqueueEmail } from "../email/outbox";
 import { checkForwardingNumber } from "../phone";
 import { checklistFor } from "../requests/checklist";
+import { enqueueSubmissionTicket } from "../tickets/service";
 import { todayIn, localDate, addDays } from "../time";
 import { turnstileMode } from "../env";
 import { captchaSiteKey } from "../turnstile";
@@ -446,6 +447,9 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
         campaignId: s.campaignId,
       });
     }
+
+    // A ticket in the support mailbox, and timed tickets made wrong by this change taken back.
+    await enqueueSubmissionTicket(tx, req.id, { revisionId: rev.id, firstSubmission, material });
 
     return { ok: true as const, reference: req.reference, revisionNumber, submittedAt: rev.submittedAt.toISOString(), duplicate: false, draftVersion: updated.draftVersion };
   });

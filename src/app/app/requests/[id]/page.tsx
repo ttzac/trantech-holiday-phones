@@ -18,6 +18,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { LinkButton } from "@/components/ui/link-button";
 import { Panel } from "@/components/ui/panel";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
 import { can, requireStaff } from "@/lib/auth/staff";
@@ -25,6 +26,7 @@ import { EMAIL_STATUS, IMPLEMENTATION_STATUS, RESPONSE_STATUS } from "@/lib/labe
 import { checkForwardingNumber } from "@/lib/phone";
 import { configurationBrief, getRequest } from "@/lib/staff/requests";
 import { summariseClosure } from "@/lib/staff/closure";
+import { TICKET_TYPE_LABEL } from "@/lib/tickets/schedule";
 import { requestTypeLabel } from "@/lib/staff/views";
 import { deriveStatus } from "@/lib/staff/workflow";
 import { formatInstant, timezoneAbbreviation } from "@/lib/time";
@@ -162,6 +164,50 @@ export default async function RequestPage({ params, searchParams }: PageProps<"/
                   )}
                 </li>
               ))}
+            </ul>
+          )}
+        </Panel>
+      )}
+
+      {draft.operation !== "normal" && (
+        <Panel
+          title="Support tickets"
+          description={
+            data.ticketing.enabled
+              ? `A ticket goes to ${data.ticketing.email} ${data.ticketing.activationLeadHours} hours before each change and ${data.ticketing.restoreLeadHours} hours before phones return to normal.`
+              : undefined
+          }
+        >
+          {!data.ticketing.enabled ? (
+            <p className="text-base text-fg-secondary">
+              Support tickets are off, so nobody will be reminded when these changes are due.{" "}
+              {can(staff, "admin") ? <LinkButton href="/app/settings#support-tickets">Turn them on in Settings</LinkButton> : "An administrator can turn them on in Settings."}
+            </p>
+          ) : data.ticketing.timeline.length === 0 ? (
+            <p className="text-base text-fg-secondary">There are no dated changes in this request.</p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {data.ticketing.timeline.map((e) => {
+                const t = e.ticket;
+                const state = t
+                  ? { tone: EMAIL_STATUS[t.status]?.tone ?? "neutral", label: EMAIL_STATUS[t.status]?.label ?? t.status, note: `Ticket ${t.sentAt ? "sent" : "queued"} ${formatInstant(t.sentAt ?? t.createdAt, tz)}` }
+                  : e.phase === "missed"
+                    ? { tone: "neutral" as const, label: "No ticket", note: "The change was due before a ticket could be raised." }
+                    : e.phase === "due"
+                      ? { tone: "info" as const, label: "Due now", note: "Raised on the next scheduled run (every 15 minutes)." }
+                      : { tone: "neutral" as const, label: "Scheduled", note: `Ticket will be raised ${formatInstant(e.sendAt, tz)}` };
+                return (
+                  <li key={e.key} className="flex items-start justify-between gap-3 text-base">
+                    <div>
+                      <p className="text-fg">
+                        {TICKET_TYPE_LABEL[e.type]} by {formatInstant(e.dueAt, tz)} {timezoneAbbreviation(tz, e.dueAt)}
+                      </p>
+                      <p className="text-fg-muted">{state.note}</p>
+                    </div>
+                    <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Panel>

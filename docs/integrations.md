@@ -13,7 +13,7 @@ The first release deliberately has no automatic phone-system changes. These are 
 
 Companies and contacts already come in through the encrypted directory export (`tools/autotask-export/export.mjs`, see [autotask-directory.md](autotask-directory.md)); its `autotaskClient()` can be reused server-side.
 
-Create a ticket when a request is submitted (outbox-style: write a row in the same transaction, send from the job). Store the ticket id on the request in a new column via migration.
+Tickets are already raised by email: `src/lib/tickets/` sends `support_ticket` emails to the support mailbox (see operations.md → Support tickets). To move to the Autotask REST API, keep `ticketEvents()` and the dedupe keys, swap the outbox send for an API call in the job, and store the Autotask ticket id against the outbox row so a "changed" ticket can update the original instead of opening a new one.
 
 ## Microsoft Entra ID / Microsoft 365
 

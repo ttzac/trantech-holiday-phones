@@ -13,7 +13,8 @@ export type EmailKind =
   | "restoration_reminder"
   | "daily_summary"
   | "staff_invite"
-  | "verification_code";
+  | "verification_code"
+  | "support_ticket";
 
 export type EnqueueEmail = {
   kind: EmailKind;

@@ -195,6 +195,49 @@ export function renderEmail(input: RenderInput): EmailContent | null {
         button: { label: "Open Phone Planner", href: `${input.baseUrl}/app` },
       };
       break;
+    case "support_ticket": {
+      const type = String(p.ticketType ?? "");
+      const pre = (text: unknown) => `<span style="font-family:'SF Mono',Menlo,Consolas,monospace;font-size:13px;">${esc(text).replace(/\n/g, "<br>")}</span>`;
+      const statusLine = `Current status in Phone Planner: <strong>${esc(p.statusLabel)}</strong>${p.assignedName ? ` · assigned to ${esc(p.assignedName)}` : " · not assigned"}`;
+      const warning = p.notConfigured && type !== "restore" ? `<strong>Not configured yet.</strong> This request hasn't been marked configured in Phone Planner.` : "";
+      const lines = (v: unknown) => (Array.isArray(v) ? v.map((x) => `• ${esc(x)}`).join("<br>") : "");
+      if (type === "new" || type === "amended") {
+        l = {
+          ...common,
+          preheader: `${p.businessName} — ${p.reference}`,
+          heading: type === "new" ? `Set up holiday phones: ${String(p.businessName)}` : `Holiday phones CHANGED: ${String(p.businessName)}`,
+          paragraphs: [
+            type === "new"
+              ? `${esc(p.businessName)} submitted <strong>${esc(p.reference)}</strong> for ${esc(p.campaignName)}. Review it and set it up in Maxo.`
+              : `${esc(p.businessName)} changed <strong>${esc(p.reference)}</strong> (revision ${esc(p.revisionNumber)}). The details below replace anything sent before.`,
+            Array.isArray(p.obsolete) && p.obsolete.length ? `<strong>These earlier tickets no longer apply — close them:</strong><br>${lines(p.obsolete)}` : "",
+            Array.isArray(p.schedule) && p.schedule.length ? `Reminder tickets will follow:<br>${lines(p.schedule)}` : "",
+            statusLine,
+            pre(p.brief),
+          ].filter(Boolean),
+          button: { label: "Open request in Phone Planner", href: `${input.baseUrl}/app/requests/${esc(p.requestId)}` },
+          footnote: "Raised automatically by TranTech Phone Planner. Tick the checklist in Phone Planner as you go; this ticket doesn't update it.",
+        };
+      } else if (type === "activate" || type === "switch" || type === "restore") {
+        const hours = Number(p.hoursLeft);
+        l = {
+          ...common,
+          preheader: `${p.action} by ${p.due}`,
+          heading: `${String(p.action)} by ${String(p.due)}`,
+          paragraphs: [
+            `<strong>${esc(p.action)}</strong> by <strong>${esc(p.due)}</strong>${Number.isFinite(hours) ? ` (about ${hours} hour${hours === 1 ? "" : "s"} from when this ticket was raised)` : ""}.`,
+            esc(p.detail),
+            warning,
+            type === "restore" ? "If Maxo was scheduled to switch back on its own, check that it did and place a test call." : "If Maxo is already scheduled to make this change, confirm the schedule and place a test call once it's live.",
+            statusLine,
+            pre(p.brief),
+          ].filter(Boolean),
+          button: { label: "Open request in Phone Planner", href: `${input.baseUrl}/app/requests/${esc(p.requestId)}` },
+          footnote: `Request ${esc(p.reference)} · ${esc(p.campaignName)}. Raised automatically by TranTech Phone Planner.`,
+        };
+      } else return null;
+      break;
+    }
     default:
       return null;
   }
