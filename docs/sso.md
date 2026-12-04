@@ -19,7 +19,7 @@ Settings → Staff → **Add a staff member** → sign-in method **Microsoft 365
 |---|---|
 | Vercel (production) | `STAFF_SSO_ALLOWED_DOMAINS=trantech.com.au` (comma-separate more, e.g. a test tenant's domain). Unset = button hidden and sign-in refused. |
 | Entra | App registration, single tenant, redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, `xms_edov` + `email` optional claims, assignment required. |
-| Supabase | Azure provider enabled with the tenant URL `https://login.microsoftonline.com/<tenant-id>`, sign-ups off, redirect URLs including `<APP_BASE_URL>/auth/callback`. |
+| Supabase | Azure provider enabled with the tenant URL `https://login.microsoftonline.com/<tenant-id>`, sign-ups off, Site URL = `APP_BASE_URL`, redirect URLs including `<APP_BASE_URL>/auth/callback`, `/auth/confirm` and `/staff/update-password`. **Changing the app's domain only needs these Supabase URLs and `APP_BASE_URL` updated; the Entra redirect URI is Supabase's own callback and does not change.** |
 
 Use the agent prompts to do the browser work: [Prompt 1 — Entra](sso/prompt-1-entra.md), then [Prompt 2 — Supabase](sso/prompt-2-supabase.md).
 
