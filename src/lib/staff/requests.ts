@@ -36,11 +36,11 @@ export async function listRequests(staff: Staff, opts: { view: RequestView; q?: 
     const q = opts.q?.trim();
     const rows = await tx<{
       id: string; reference: string; businessName: string; clientId: string; campaignName: string; campaignId: string; responseStatus: string; implementationStatus: string;
-      closureStartsAt: Date | null; closureEndsAt: Date | null; timezone: string; assignedName: string | null; updatedAt: Date; riskFlags: string[]; needsReverification: boolean; revisionCount: number; operation: string | null;
+      closureStartsAt: Date | null; closureEndsAt: Date | null; timezone: string; assignedName: string | null; updatedAt: Date; riskFlags: string[]; needsReverification: boolean; revisionCount: number; operation: string | null; lastSubmittedAt: Date | null;
     }[]>`
       select r.id, r.reference, cl.business_name, cl.id as client_id, c.name as campaign_name, c.id as campaign_id, r.response_status, r.implementation_status,
              r.closure_starts_at, r.closure_ends_at, cl.timezone, sp.full_name as assigned_name, r.updated_at, r.risk_flags, r.needs_reverification, r.revision_count,
-             rv.payload->>'operation' as operation
+             rv.payload->>'operation' as operation, r.last_submitted_at
         from app.requests r
         join app.clients cl on cl.id = r.client_id
         join app.campaigns c on c.id = r.campaign_id

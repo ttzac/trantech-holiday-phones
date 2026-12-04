@@ -113,3 +113,14 @@ Every staff route has a `loading.tsx` built from `components/staff/skeletons.tsx
 - Empty states say what will appear and how to make it appear. Errors say what happened and what to do; never show stack traces or database messages.
 - Mobile first for the client portal (tested at 390 px); staff tables scroll horizontally inside their card rather than squashing.
 - All inputs have labels. Don't use native `<input type="date">` or `<select>`.
+
+## Requests workspace
+
+`/app/requests` is a three-panel workspace (navigation · inbox · detail), not a page. It lives in `src/components/staff/workspace/`:
+
+- `layout.tsx` (server, `requireStaff`) mounts `RequestWorkspace`, so the **inbox stays mounted** while the detail pane changes with the URL (`/app/requests/[id]`). Selection, filters (`?view=&q=&campaign=`) and the tab (`?tab=`) are all in the URL, so deep links, refresh and back/forward work. Filter and tab changes use `history.replaceState(null, …)` (pass `null`: Next only syncs `useSearchParams` when the state object is not its own).
+- `RequestInbox` loads pages from `GET /api/staff/requests` (staff only, under RLS via `listRequests`), aborts stale fetches, caches loaded pages per filter, and renders through `@tanstack/react-virtual`. Arrow/Home/End/Page keys move focus, Enter opens.
+- The detail page (`[id]/page.tsx`) is a server component that builds the panels and hands them to `RequestDetailShell` (tabs, pinned `ContextualActionBar`). **Status is shown once**, from `deriveStatus()` in `lib/staff/workflow.ts`; the action bar comes from `planActions()`. Both only *present* existing backend statuses, and every action is an existing server action guarded by `app.requests_guard`. Add a status → update those two functions too.
+- `ClosureSummary` renders a `ClosureView` from `lib/staff/closure.ts` (computed from the revision and the client's timezone; handles one day, several periods, reduced hours, custom, normal and no-change).
+- Cancel and reopen live in `RequestOverflowMenu` behind `ConfirmActionDialog`; questions use `ClientQuestionDialog`. Results show as toasts (`useToast`). Motion presets are in `workspace/shared.tsx`; CSS keyframes (`pane-in`, `dialog-in`, …) are in `globals.css` and every duration collapses under `prefers-reduced-motion`.
+- Below `lg` the inbox and detail are separate views (back link keeps the filters); the nav is a drawer. From `lg` to `xl` the nav starts collapsed and the list can be hidden.

@@ -160,13 +160,24 @@ test("staff review, configure, verify and complete the request", async ({ page }
   await page.goto(campaignUrl);
   await expect(page.getByText("Submitted").first()).toBeVisible();
   await page.goto("/app/requests?view=review");
-  await page.getByRole("link", { name: "Harbourside Dental (example)" }).first().click();
-  await expect(page.getByText("Revision 1", { exact: false }).first()).toBeVisible();
+  // The inbox loads in place; picking a request updates the detail pane without leaving the workspace.
+  const item = page.getByRole("link", { name: /Harbourside Dental \(example\)/ }).first();
+  await item.click();
+  await expect(page).toHaveURL(/\/app\/requests\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { level: 2, name: "Harbourside Dental (example)" })).toBeVisible();
+  await expect(item).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("region", { name: "Closure summary" })).toBeVisible();
+
+  // Selection and filters survive a refresh and the back button.
+  await page.reload();
+  await expect(page.getByRole("link", { name: /Harbourside Dental \(example\)/ }).first()).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { level: 2, name: "Harbourside Dental (example)" })).toBeVisible();
+
   await page.getByRole("tab", { name: /^Setup/ }).click(); // the brief and checklist live on the Setup tab
   await expect(page.getByText(/Maxo setup brief/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Accept — ready to configure" }).click();
-  await page.getByRole("button", { name: "Start configuring" }).click();
+  // Accept and start configuring in one step; the workspace moves to the Setup tab.
+  await page.getByRole("button", { name: "Accept & configure" }).click();
   await expect(page.getByText("Configuring").first()).toBeVisible();
 
   // Can't mark configured until the checklist is done.
@@ -183,20 +194,39 @@ test("staff review, configure, verify and complete the request", async ({ page }
   await page.getByRole("button", { name: "Mark configured in Maxo" }).click();
   await expect(page.getByText("Configured in Maxo").first()).toBeVisible();
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await page.getByRole("button", { name: "Mark verified" }).click();
-  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Verify configuration" }).click();
+  await expect(page.getByText("Verified").first()).toBeVisible();
   await page.getByRole("button", { name: "Complete and notify client" }).click();
+  await page.getByRole("button", { name: "Complete and notify", exact: true }).click(); // confirm dialog
   await expect(page.getByText("Completed").first()).toBeVisible();
-  await page.getByRole("tab", { name: "Request" }).click(); // the Reopen panel is on the Request tab
-  await expect(page.getByRole("button", { name: "Reopen request" })).toBeVisible();
+  await page.getByRole("button", { name: "More actions" }).click(); // Reopen lives in the overflow menu
+  await expect(page.getByRole("menuitem", { name: "Reopen request" })).toBeVisible();
+});
+
+test("the inbox is keyboard-navigable and filters live in the URL", async ({ page }) => {
+  await signInAs(page, "Taylor Tech");
+  await page.goto("/app/requests");
+  await expect(page.getByRole("heading", { level: 1, name: "Requests" })).toBeVisible();
+  await expect(page.getByText("Select a request")).toBeVisible();
+  const first = page.getByRole("list", { name: /requests/ }).getByRole("link").first();
+  await first.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/app\/requests\/[0-9a-f-]{36}/);
+  await page.getByRole("button", { name: "Awaiting client", exact: true }).click();
+  await expect(page).toHaveURL(/view=client/);
+  await page.getByRole("searchbox", { name: "Search requests" }).fill("zzz-no-such-client");
+  await expect(page.getByText("No requests match that search")).toBeVisible();
+  await expect(page).toHaveURL(/q=zzz-no-such-client/);
 });
 
 test("read-only staff see requests but can't act on them", async ({ page }) => {
   await signInAs(page, "Riley Viewer");
   await page.goto("/app/requests?view=completed");
-  await page.getByRole("link", { name: "Harbourside Dental (example)" }).first().click();
+  await page.getByRole("link", { name: /Harbourside Dental \(example\)/ }).first().click();
   await expect(page.getByText("Completed").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reopen request" })).toHaveCount(0);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Reopen request" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.goto("/app/settings/staff");
   await expect(page).toHaveURL(/\/app\?denied=1/);
 });

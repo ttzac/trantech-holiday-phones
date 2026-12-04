@@ -65,6 +65,17 @@
   --color-neutral-soft: #f2f2f3;
   --color-neutral-text: #5f6066;
 
+  /* sidebar + closure summary (workspace chrome) */
+  --color-sidebar: #101224;
+  --color-sidebar-raised: #181b33;
+  --color-sidebar-hover: #1d2140;
+  --color-sidebar-line: #262a4a;
+  --color-sidebar-fg: #e4e6f5;
+  --color-sidebar-fg-muted: #9a9fc4;
+  --color-cyan: #00b5e5;
+  --color-closure-from: #14193d;
+  --color-closure-to: #3b34c9;
+
   /* chart/* */
   --color-chart-primary: #635bff;
   --color-chart-primary-soft: #d9d7ff;

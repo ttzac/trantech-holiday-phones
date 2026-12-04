@@ -35,12 +35,13 @@ export function Modal({ title, description, footer, footerNote, variant = "modal
       {...props}
       isDismissable
       className={cx(
-        "fixed inset-0 z-50 flex bg-inverse/30 backdrop-blur-[1px]",
+        "overlay-motion fixed inset-0 z-50 flex bg-inverse/30 backdrop-blur-[1px]",
         drawer ? "justify-end" : "items-center justify-center p-4",
       )}
     >
       <AriaModal
         className={cx(
+          drawer ? "drawer-motion" : "dialog-motion",
           "flex flex-col bg-surface shadow-popover outline-none",
           drawer ? "h-full w-full max-w-[480px]" : "max-h-[85vh] w-full max-w-[560px] rounded-lg",
         )}
