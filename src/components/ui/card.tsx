@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import { cx } from "@/utils/cx";
 
 /**
- * Vantu cards are layered: a subtle outer shell (radius 16, 4px padding)
- * holding a header and an inner white panel.
+ * Workspace cards are a single white surface: one border, a header divided from the body.
+ * (No card inside a card; nested groups use dividers, not another border.)
  */
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <section className={cx("flex flex-col rounded-lg border border-line bg-subtle p-1 shadow-card", className)}>
+    <section className={cx("flex flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card", className)}>
       {children}
     </section>
   );
@@ -24,7 +24,7 @@ export interface CardHeaderProps {
 
 export function CardHeader({ title, description, icon, actions, className }: CardHeaderProps) {
   return (
-    <header className={cx("flex items-center gap-3 px-3 py-3", className)}>
+    <header className={cx("flex items-center gap-3 border-b border-line-subtle px-5 py-3.5", className)}>
       {icon}
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-lg font-medium text-fg">{title}</h3>
@@ -35,13 +35,13 @@ export function CardHeader({ title, description, icon, actions, className }: Car
   );
 }
 
-/** The inner white panel. */
+/** The card body (the card itself is the white surface). */
 export function CardBody({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx("relative flex-1 overflow-hidden rounded-[12px] border border-line bg-surface", className)}>{children}</div>;
+  return <div className={cx("relative flex-1", className)}>{children}</div>;
 }
 
 export function CardFooter({ className, children }: { className?: string; children: ReactNode }) {
-  return <footer className={cx("px-3 pb-2 pt-3 text-sm text-fg-muted", className)}>{children}</footer>;
+  return <footer className={cx("border-t border-line-subtle px-5 py-3 text-sm text-fg-muted", className)}>{children}</footer>;
 }
 
 const tileTones = {

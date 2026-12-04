@@ -65,7 +65,7 @@ export function ImportForm() {
             {dupes > 0 && <span className="text-warning-text"> · {dupes} possible duplicate{dupes === 1 ? "" : "s"}</span>}
             {errors > 0 && <span className="text-error-text"> · {errors} with errors (won&apos;t be imported)</span>}
           </p>
-          <div className="max-h-105 overflow-auto rounded-md border border-line">
+          <div className="max-h-105 overflow-auto border-y border-line-subtle">
             <table aria-label="Import preview" className="w-full min-w-190 border-separate border-spacing-0 text-base">
               <thead className="sticky top-0 z-10 bg-subtle">
                 <tr>

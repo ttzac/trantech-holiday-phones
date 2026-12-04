@@ -78,7 +78,7 @@ export function TableSkeleton({ columns, rows = 8 }: { columns: number[]; rows?:
   return (
     <Card>
       <CardBody>
-        <div className="m-1 grid gap-6 rounded-[10px] bg-subtle px-3 py-3" style={grid}>
+        <div className="grid gap-6 bg-subtle px-3 py-3" style={grid}>
           {columns.map((_, i) => (
             <Skeleton key={i} className="h-3 w-16 max-w-full" />
           ))}

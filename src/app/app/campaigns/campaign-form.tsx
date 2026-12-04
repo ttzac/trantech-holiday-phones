@@ -88,7 +88,7 @@ export function CampaignForm({ action, values, holidays, templates, submitLabel,
             {inRange.map((g) => {
               const checked = g.items.every((h) => selected.has(h.id));
               return (
-                <div key={g.key} className="rounded-md border border-line bg-surface px-4 py-3.5 has-[[data-selected]]:border-accent-soft-border has-[[data-selected]]:bg-accent-soft">
+                <div key={g.key} className="rounded-md bg-subtle px-4 py-3.5 has-[[data-selected]]:bg-accent-soft">
                   <Checkbox
                     isSelected={checked}
                     onChange={(on) =>

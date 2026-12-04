@@ -125,7 +125,7 @@ export function AddClients({ campaignId, clients, groups }: { campaignId: string
           )}
         </div>
       </div>
-      <div className="max-h-72 overflow-y-auto rounded-md border border-line">
+      <div className="max-h-72 overflow-y-auto border-y border-line-subtle">
         <div className="sticky top-0 z-10 border-b border-line bg-subtle px-3 py-2">
           <Checkbox
             isSelected={allShown}

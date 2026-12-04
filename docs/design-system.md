@@ -45,7 +45,7 @@ Import from the file, e.g. `import { Button } from "@/components/ui/button"`. Th
 | `choice-card.tsx` | `ChoiceCardGroup`, `ChoiceCard` | Radio group drawn as large selectable cards (title, description, icon, meta). Use for the big client-portal choices. |
 | `switch.tsx` | `Switch` | |
 | `field.tsx` | `Label`, `Description`, `ErrorMessage`, `fieldBase` | Building blocks for custom controls. |
-| `card.tsx` | `Card`, `CardHeader`, `CardBody`, `CardFooter`, `IconTile` | Layered Vantu card: subtle shell holding a header and a white body. |
+| `card.tsx` | `Card`, `CardHeader`, `CardBody`, `CardFooter`, `IconTile` | Single white surface: a header divided from the body (no inner bordered box). |
 | `panel.tsx` | `Panel` | `Card` + `CardHeader` + `CardBody` in one call: `title`, `description`, `actions`, `flush` (no body padding, for tables/lists), `className`, `bodyClassName`. |
 | `page-header.tsx` | `PageHeader` | `title`, `description`, `actions`, `back={{href,label}}`. Every staff page starts with it. |
 | `table.tsx` | `TableContainer`, `Table`, `TableHeader`, `Column`, `TableBody`, `Row`, `Cell` | RAC table. Needs `aria-label`; columns need `isRowHeader` on the first. For plain server-rendered data tables you may also use the same classes on a native `<table>` — see "Tables" below. |
@@ -124,3 +124,7 @@ Every staff route has a `loading.tsx` built from `components/staff/skeletons.tsx
 - `ClosureSummary` renders a `ClosureView` from `lib/staff/closure.ts` (computed from the revision and the client's timezone; handles one day, several periods, reduced hours, custom, normal and no-change).
 - Cancel and reopen live in `RequestOverflowMenu` behind `ConfirmActionDialog`; questions use `ClientQuestionDialog`. Results show as toasts (`useToast`). Motion presets are in `workspace/shared.tsx`; CSS keyframes (`pane-in`, `dialog-in`, …) are in `globals.css` and every duration collapses under `prefers-reduced-motion`.
 - Below `lg` the inbox and detail are separate views (back link keeps the filters); the nav is a drawer. From `lg` to `xl` the nav starts collapsed and the list can be hidden.
+
+### Workspace tokens
+
+`theme.css` adds a few tokens beyond Vantu's set, used only by the app chrome and the closure summary: `sidebar`, `sidebar-raised`, `sidebar-hover`, `sidebar-line`, `sidebar-fg`, `sidebar-fg-muted` (navy navigation), `cyan` (highlight), and `closure-from` / `closure-to` (the navy-to-indigo gradient). The sign-in screen (`components/staff/auth-card.tsx`) uses the same gradient. Staff sign in with Microsoft 365 only; there is no email and password form.

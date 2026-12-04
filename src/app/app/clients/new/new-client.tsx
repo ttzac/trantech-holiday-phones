@@ -279,7 +279,7 @@ function DirectoryContacts({ pick }: { pick: DirectoryPick }) {
         value={primaryId === null ? "" : String(primaryId)}
         onChange={(v) => choosePrimary(v === "" ? null : Number(v))}
       >
-        <div className="max-h-90 overflow-auto rounded-md border border-line">
+        <div className="max-h-90 overflow-auto border-y border-line-subtle">
           <table className="w-full min-w-140 border-separate border-spacing-0 text-base">
             <thead className="sticky top-0 z-10 bg-subtle">
               <tr>
@@ -332,7 +332,7 @@ function DirectoryContacts({ pick }: { pick: DirectoryPick }) {
       </RadioGroup>
 
       {primary ? (
-        <div className="space-y-4 rounded-md border border-line-strong p-4">
+        <div className="space-y-4 rounded-md bg-subtle p-4">
           <p className="text-base text-fg">
             Invitations for this client will be emailed to <strong className="font-semibold">{primary.name}</strong>. Is this the right email?
           </p>

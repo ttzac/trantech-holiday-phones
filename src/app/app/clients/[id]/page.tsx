@@ -29,7 +29,7 @@ function Edit({ summary, children }: { summary: ReactNode; children: ReactNode }
   return (
     <details className="group">
       <summary className="inline-flex cursor-pointer list-none items-center rounded-xs text-base font-medium text-accent-text outline-none hover:underline focus-visible:shadow-focus [&::-webkit-details-marker]:hidden">{summary}</summary>
-      <div className="mt-3 rounded-md border border-line bg-subtle p-4">{children}</div>
+      <div className="mt-3 rounded-md bg-subtle p-4">{children}</div>
     </details>
   );
 }
