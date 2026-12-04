@@ -1,4 +1,4 @@
-import { KeyRound, Mail, ShieldCheck, User } from "lucide-react";
+import { Mail, ShieldCheck, User } from "lucide-react";
 import { zodFail } from "@/lib/forms";
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
@@ -9,7 +9,6 @@ import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { asStaff, assertStaff, PermissionError, requireStaff } from "@/lib/auth/staff";
-import { ssoEnabled } from "@/lib/auth/sso";
 import { localDevAuthEnabled } from "@/lib/env";
 import { logError } from "@/lib/http";
 import { ROLE_LABEL } from "@/lib/labels";
@@ -26,7 +25,7 @@ async function inviteAction(_: State, form: FormData): Promise<State> {
   try {
     await inviteStaff(await assertStaff("admin"), p.data);
     revalidatePath("/app/settings/staff");
-    return { ok: true, message: localDevAuthEnabled() ? "Added (local mode — no email sent)." : p.data.method === "microsoft" ? `${p.data.email} can now sign in with Microsoft.` : `Invitation emailed to ${p.data.email}.` };
+    return { ok: true, message: localDevAuthEnabled() ? "Added (local mode — no email sent)." : `${p.data.email} can now sign in with Microsoft.` };
   } catch (e) {
     if (e instanceof PermissionError || (e instanceof Error && !("code" in e))) return { error: (e as Error).message };
     logError("staff.invite", e);
@@ -53,7 +52,6 @@ async function updateAction(_: State, form: FormData): Promise<State> {
 
 export default async function StaffPage() {
   const me = await requireStaff("admin");
-  const sso = ssoEnabled();
   const team = await asStaff(me, (tx) => tx<{ id: string; email: string; fullName: string; role: string; isActive: boolean; lastSeenAt: Date | null }[]>`
     select id, email, full_name, role, is_active, last_seen_at from app.staff_profiles order by is_active desc, full_name`);
   return (
@@ -95,11 +93,10 @@ export default async function StaffPage() {
           ))}
         </ul>
       </Panel>
-      <Panel title="Add a staff member" description="Everyone must set up an authenticator app after their first sign-in.">
+      <Panel title="Add a staff member" description="They sign in with Microsoft 365, then set up an authenticator app on first sign-in.">
         <ActionForm action={inviteAction} className="space-y-6" resetOnSuccess>
           <Input icon={<User aria-hidden />} label="Name" name="fullName" isRequired />
           <Input icon={<Mail aria-hidden />} label="Work email" name="email" type="email" isRequired />
-          {sso && <Select icon={<KeyRound aria-hidden />} label="Sign-in method" description="Microsoft needs no email: add them here and they sign in with their work account." name="method" defaultValue="microsoft" options={[{ value: "microsoft", label: "Microsoft 365 (recommended)" }, { value: "email", label: "Email and password" }]} />}
           <Select icon={<ShieldCheck aria-hidden />} label="Role" description="Technicians run campaigns and requests. Read-only can view everything but change nothing." name="role" defaultValue="technician" options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))} />
           <SubmitButton pendingLabel="Adding…">Add staff member</SubmitButton>
         </ActionForm>

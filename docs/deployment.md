@@ -55,7 +55,7 @@ vercel env pull .env.production.local --environment=production   # or create the
 node --env-file=.env.production.local scripts/provision-admin.mjs zac@example.com "Full Name"
 rm .env.production.local
 ```
-They set a password and enrol an authenticator, then invite everyone else from Settings → Staff.
+They sign in with Microsoft and enrol an authenticator, then invite everyone else from Settings → Staff.
 
 ## 6. Go-live checklist
 

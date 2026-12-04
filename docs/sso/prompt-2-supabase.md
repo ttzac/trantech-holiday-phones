@@ -45,13 +45,8 @@ FIRST_ADMIN_NAME=Zac Swalling
    - Site URL: `https://holiday.trantech.au`
    - Redirect URLs: add exactly these (no wildcards), keeping any that already exist:
      - `https://holiday.trantech.au/auth/callback`
-     - `https://holiday.trantech.au/auth/confirm`
-     - `https://holiday.trantech.au/staff/update-password`
      - `http://localhost:3000/auth/callback`
-5. **Email templates** (used only by the email-and-password fallback). Authentication → Email Templates:
-   - **Invite user**: change the button link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
-   - **Reset password**: change the link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
-   Keep the rest of each template as it is.
+5. **Email templates**: skip. The app no longer sends password invites or resets.
 6. **Sessions** (skip and tell me if the plan doesn't offer it). Authentication → Sessions: inactivity timeout 12 hours, time-box 7 days.
 7. **Create the first administrator.**
    - Authentication → Users → Add user → **Create new user**: email `FIRST_ADMIN_EMAIL`, tick **Auto Confirm User**. The form requires a password: ask me to type a long random one myself and tell me it will never be used.

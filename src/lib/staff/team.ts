@@ -4,27 +4,25 @@ import { asStaff, audit, type Staff } from "../auth/staff";
 import { supabaseAdmin } from "../auth/supabase";
 import { sql } from "../db";
 import { isAllowedSsoEmail, ssoEnabled } from "../auth/sso";
-import { env, localDevAuthEnabled } from "../env";
+import { localDevAuthEnabled } from "../env";
 
 export const inviteSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a work email"),
   fullName: z.string().trim().min(2, "Enter their name").max(120),
   role: z.enum(["admin", "technician", "read_only"]),
-  // microsoft: create the account with no password; they sign in with Microsoft 365. email: Supabase emails a password invite.
-  method: z.enum(["microsoft", "email"]).default("email"),
 });
 
 /**
- * Invite-only staff onboarding. Supabase emails a one-time link; the person sets a password and
- * must enrol an authenticator before they can see anything. Public sign-up must stay disabled
- * in the Supabase project (see docs/authentication.md).
+ * Invite-only staff onboarding. The account is created with no password; the person signs in with
+ * Microsoft 365 and must enrol an authenticator before they can see anything. Public sign-up must
+ * stay disabled in the Supabase project (see docs/authentication.md).
  */
 export async function inviteStaff(staff: Staff, input: z.infer<typeof inviteSchema>) {
   let userId: string;
   if (localDevAuthEnabled()) {
     const [u] = await sql()<{ id: string }[]>`insert into auth.users (email) values (${input.email}) on conflict (email) do update set email = excluded.email returning id`;
     userId = u.id;
-  } else if (input.method === "microsoft") {
+  } else {
     if (!ssoEnabled()) throw new Error("Microsoft sign-in isn't turned on yet.");
     if (!isAllowedSsoEmail(input.email)) throw new Error("That email isn't in a company domain allowed to use Microsoft sign-in.");
     // Pre-create a confirmed account so Supabase can keep public sign-up switched off. Their first
@@ -32,14 +30,10 @@ export async function inviteStaff(staff: Staff, input: z.infer<typeof inviteSche
     const { data, error } = await supabaseAdmin().auth.admin.createUser({ email: input.email, email_confirm: true });
     if (error || !data.user) throw new Error(/already|registered|exists/i.test(error?.message ?? "") ? "That email already has an account." : "Supabase couldn't create the account.");
     userId = data.user.id;
-  } else {
-    const { data, error } = await supabaseAdmin().auth.admin.inviteUserByEmail(input.email, { redirectTo: `${env().APP_BASE_URL}/staff/update-password` });
-    if (error || !data.user) throw new Error(error?.message.includes("already") ? "That email already has an account." : "Supabase couldn't send the invitation.");
-    userId = data.user.id;
   }
   await asStaff(staff, async (tx) => {
     await tx`insert into app.staff_profiles (id, email, full_name, role) values (${userId}, ${input.email}, ${input.fullName}, ${input.role})`;
-    await audit(tx, "staff.invited", { type: "staff", id: userId }, `Added ${input.fullName} as ${input.role} (${input.method === "microsoft" ? "Microsoft sign-in" : "email invite"})`);
+    await audit(tx, "staff.invited", { type: "staff", id: userId }, `Added ${input.fullName} as ${input.role} (Microsoft sign-in)`);
   });
 }
 

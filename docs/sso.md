@@ -19,7 +19,7 @@ Settings → Staff → **Add a staff member** → sign-in method **Microsoft 365
 |---|---|
 | Vercel (production) | `STAFF_SSO_ALLOWED_DOMAINS=trantech.com.au` (comma-separate more, e.g. a test tenant's domain). Unset = button hidden and sign-in refused. |
 | Entra | App registration, single tenant, redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, `xms_edov` + `email` optional claims, assignment required. |
-| Supabase | Azure provider enabled with the tenant URL `https://login.microsoftonline.com/<tenant-id>`, sign-ups off, Site URL = `APP_BASE_URL`, redirect URLs including `<APP_BASE_URL>/auth/callback`, `/auth/confirm` and `/staff/update-password`. **Changing the app's domain only needs these Supabase URLs and `APP_BASE_URL` updated; the Entra redirect URI is Supabase's own callback and does not change.** |
+| Supabase | Azure provider enabled with the tenant URL `https://login.microsoftonline.com/<tenant-id>`, sign-ups off, Site URL = `APP_BASE_URL`, redirect URLs including `<APP_BASE_URL>/auth/callback`. **Changing the app's domain only needs these Supabase URLs and `APP_BASE_URL` updated; the Entra redirect URI is Supabase's own callback and does not change.** |
 
 Use the agent prompts to do the browser work: [Prompt 1 — Entra](sso/prompt-1-entra.md), then [Prompt 2 — Supabase](sso/prompt-2-supabase.md).
 
@@ -34,5 +34,5 @@ Use the agent prompts to do the browser work: [Prompt 1 — Entra](sso/prompt-1-
 
 - The tenant URL pins sign-in to one directory; the allowed-domain check and the staff-profile requirement are independent second and third gates.
 - The `xms_edov` claim lets Supabase know the email address is verified before linking to an existing account, which closes Microsoft's unverified-email impersonation issue for single-tenant apps.
-- Rotate the Entra client secret before it expires; an expired secret just shows "Microsoft sign-in didn't complete" and email-and-password still works for administrators who have a password set.
-- Keep at least one administrator able to sign in with email and password as a break-glass route.
+- Rotate the Entra client secret before it expires; an expired secret shows "Microsoft sign-in didn't complete" and, because there is no password sign-in, **nobody can sign in until the secret is replaced** in Supabase. Put the expiry date in the calendar.
+- There is no password break-glass route. If Microsoft sign-in is broken, recovery is: fix the Azure provider in the Supabase dashboard (replace the secret or tenant URL), or run `scripts/provision-admin.mjs --force` to re-create an administrator.

@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthCard } from "@/components/staff/auth-card";
 import { Alert } from "@/components/ui/alert";
-import { Divider } from "@/components/ui/divider";
-import { LinkButton } from "@/components/ui/link-button";
 import { Radio, RadioGroup } from "@/components/ui/radio";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { getStaffState } from "@/lib/auth/staff";
@@ -12,7 +10,6 @@ import { sql } from "@/lib/db";
 import { localDevAuthEnabled, supabaseConfigured } from "@/lib/env";
 import { ROLE_LABEL } from "@/lib/labels";
 import { devSignIn, signInWithMicrosoft } from "../actions";
-import { SignInForm } from "./form";
 
 export const metadata: Metadata = { title: "Staff sign in" };
 
@@ -59,30 +56,24 @@ export default async function SignInPage({ searchParams }: PageProps<"/staff/sig
     );
   }
 
+  if (!ssoEnabled()) {
+    return (
+      <AuthCard title="Staff sign in is not available" description="Microsoft 365 sign-in isn't switched on for this site. An administrator needs to set STAFF_SSO_ALLOWED_DOMAINS. See docs/sso.md.">
+        <span />
+      </AuthCard>
+    );
+  }
+
   return (
-    <AuthCard
-      title="Staff sign in"
-      description="TranTech staff only. You'll confirm with your authenticator app next."
-      footer={
-        <LinkButton href="/staff/forgot" tone="gray">
-          Forgot your password?
-        </LinkButton>
-      }
-    >
+    <AuthCard title="Staff sign in" description="TranTech staff only. Sign in with your Microsoft 365 work account, then confirm with your authenticator app.">
       {(sp.error === "inactive" || sp.error === "no-access") && <Alert tone="error" title="That account doesn't have staff access. Ask an administrator to add you." className="mb-4" />}
-      {sp.error === "sso" && <Alert tone="error" title="Microsoft sign-in didn't complete. Try again, or use your email and password." className="mb-4" />}
+      {sp.error === "sso" && <Alert tone="error" title="Microsoft sign-in didn't complete. Please try again." className="mb-4" />}
       {sp.error === "rate" && <Alert tone="error" title="Too many attempts. Wait a few minutes and try again." className="mb-4" />}
-      {ssoEnabled() && (
-        <>
-          <form action={signInWithMicrosoft}>
-            <SubmitButton variant="secondary" size="lg" className="w-full" pendingLabel="Opening Microsoft…" leadingIcon={<MicrosoftMark />}>
-              Sign in with Microsoft
-            </SubmitButton>
-          </form>
-          <Divider label="or" className="my-5" />
-        </>
-      )}
-      <SignInForm />
+      <form action={signInWithMicrosoft}>
+        <SubmitButton variant="primary" size="lg" className="w-full" pendingLabel="Opening Microsoft…" leadingIcon={<MicrosoftMark />}>
+          Sign in with Microsoft
+        </SubmitButton>
+      </form>
     </AuthCard>
   );
 }
