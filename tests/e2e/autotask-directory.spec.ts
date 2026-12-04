@@ -41,7 +41,7 @@ const payload = {
 test("admin imports the Autotask directory and adds a client from it", async ({ page }) => {
   const { sealDirectory } = await loadTool();
   await page.goto("/staff/sign-in");
-  await page.getByLabel(/Alex Admin/).check();
+  await page.getByLabel(/Alex Admin/).check({ force: true });
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/app$/);
 
@@ -61,13 +61,13 @@ test("admin imports the Autotask directory and adds a client from it", async ({ 
   await expect(page.getByLabel("Invitation email")).toHaveValue("noah@pelican.example");
 
   // Saving is blocked until the email is confirmed; switching primary resets the confirmation.
-  await page.getByRole("checkbox", { name: /is the right email/ }).check();
-  await page.getByRole("radio", { name: "Make Ruby Walsh the primary contact" }).check();
+  await page.getByRole("checkbox", { name: /is the right email/ }).check({ force: true });
+  await page.getByRole("radio", { name: "Make Ruby Walsh the primary contact" }).check({ force: true });
   await expect(page.getByLabel("Invitation email")).toHaveValue("ruby@pelican.example");
   await expect(page.getByRole("checkbox", { name: /is the right email/ })).not.toBeChecked();
-  await page.getByRole("radio", { name: "Make Noah Patel the primary contact" }).check();
+  await page.getByRole("radio", { name: "Make Noah Patel the primary contact" }).check({ force: true });
   await page.getByLabel("Invitation email").fill("reception@pelican.example");
-  await page.getByRole("checkbox", { name: /reception@pelican\.example is the right email for Noah Patel/ }).check();
+  await page.getByRole("checkbox", { name: /reception@pelican\.example is the right email for Noah Patel/ }).check({ force: true });
   await page.getByRole("button", { name: "Save client" }).click();
 
   await expect(page.getByRole("heading", { name: "Pelican Bay Veterinary" })).toBeVisible();

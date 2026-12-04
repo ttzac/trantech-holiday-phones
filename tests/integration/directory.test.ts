@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { sql } from "@/lib/db";
 import { directoryPublicKey, DirectoryFileError } from "@/lib/directory/crypto";
-import { guessJurisdiction } from "@/lib/directory/schema";
+import { directoryFileSchema, guessJurisdiction } from "@/lib/directory/schema";
 import { createClient, DirectoryAlreadyAdded } from "@/lib/staff/clients";
 import { directoryContactsForClient, getDirectoryCompany, importDirectory, searchDirectory } from "@/lib/staff/directory";
 import { autotaskClient, exportDirectory, sealDirectory } from "../../tools/autotask-export/export.mjs";
@@ -10,11 +10,14 @@ import { admin, tech, viewer } from "../support/fixtures";
 
 // Fictional Autotask data. Two pages of companies to exercise nextPageUrl paging.
 const companiesPage1 = [
+  // Company 0 is the Autotask account's own company; the tool must never export it.
+  { id: 0, companyName: "Our Own MSP", companyType: 1, isActive: true, city: "Brisbane", state: "QLD", postalCode: "4000" },
   { id: 101, companyName: "Kestrel Plumbing Services", companyNumber: "KP-01", companyType: 1, isActive: true, phone: "07 5555 0101", address1: "1 Test St", city: "Toowoomba", state: "Queensland", postalCode: "4350", webAddress: null },
   { id: 102, companyName: "Wattle Grove Physio", companyNumber: null, companyType: 3, isActive: true, phone: null, city: "Fremantle", state: "", postalCode: "6160" },
 ];
 const companiesPage2 = [{ id: 103, companyName: "Brightwater Legal", companyType: 1, isActive: true, city: "Hobart", state: "TAS", postalCode: "7000" }];
 const contacts = [
+  { id: 9000, companyID: 0, firstName: "Staff", lastName: "Member", emailAddress: "staff@msp.example", isActive: 1, primaryContact: true },
   { id: 9001, companyID: 101, firstName: "Ava", lastName: "Nguyen", emailAddress: "Ava@Kestrel.example", phone: "0400 000 001", title: "Office manager", isActive: 1, primaryContact: true },
   { id: 9002, companyID: 101, firstName: "Liam", lastName: "Brooks", emailAddress: "liam@kestrel.example", mobilePhone: "0400 000 002", isActive: 1, primaryContact: false },
   { id: 9003, companyID: 101, firstName: "Old", lastName: "Contact", emailAddress: "not-an-email", isActive: 1, primaryContact: false },
@@ -28,8 +31,13 @@ function stubFetch() {
     calls.push({ url, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined });
     expect((init.headers as Record<string, string>).Secret).toBe("s3cret");
     if (url.endsWith("/Companies/entityInformation/fields")) return json({ fields: [{ name: "companyType", picklistValues: [{ value: "1", label: "Customer" }, { value: "3", label: "Prospect" }] }] });
-    if (url.endsWith("/Companies/query")) return json({ items: companiesPage1, pageDetails: { nextPageUrl: "https://ws.example.test/ATServicesRest/V1.0/Companies/query?search=page2" } });
-    if (url.includes("search=page2")) return json({ items: companiesPage2, pageDetails: { nextPageUrl: null } });
+    if (url.endsWith("/Companies/query")) return json({ items: companiesPage1, pageDetails: { nextPageUrl: "https://ws.example.test/ATServicesRest/V1.0/Companies/query/next?paging=page2" } });
+    // Like Autotask: the next-page URL of a POST query rejects GET and needs the original body.
+    if (url.includes("/query/next")) {
+      if (init.method !== "POST") return new Response('{"Message":"The requested resource does not support http method \'GET\'."}', { status: 405 });
+      expect(JSON.parse(String(init.body))).toEqual(calls.find((c) => c.url.endsWith("/Companies/query"))?.body);
+      return json({ items: companiesPage2, pageDetails: { nextPageUrl: null } });
+    }
     if (url.endsWith("/Contacts/query")) return json({ items: contacts, pageDetails: { nextPageUrl: null } });
     return new Response("not found", { status: 404 });
   };
@@ -52,7 +60,15 @@ describe("Autotask export tool", () => {
     expect(kestrel.type).toBe("Customer");
     expect(kestrel.contacts).toHaveLength(3);
     expect(payload.companies[2].contacts).toEqual([]);
-    expect(calls.find((c) => c.url.endsWith("/Contacts/query"))?.body).toMatchObject({ MaxRecords: 500, Filter: [{ op: "eq", field: "isActive", value: 1 }] });
+    expect(calls.find((c) => c.url.endsWith("/Companies/query"))?.body).toMatchObject({ MaxRecords: 500, Filter: [{ op: "gt", field: "id", value: 0 }, { op: "eq", field: "isActive", value: true }] });
+    expect(calls.find((c) => c.url.endsWith("/Contacts/query"))?.body).toMatchObject({ MaxRecords: 500, Filter: [{ op: "gt", field: "companyID", value: 0 }, { op: "eq", field: "isActive", value: 1 }] });
+  });
+
+  it("never exports the Autotask account's own company (id 0), even if Autotask returns it", async () => {
+    const { payload } = await exportFile();
+    expect(payload.companies.some((c: { id: number }) => c.id === 0)).toBe(false);
+    expect(JSON.stringify(payload)).not.toContain("staff@msp.example");
+    expect(() => directoryFileSchema.parse(payload)).not.toThrow();
   });
 
   it("writes a file with no readable client details", async () => {

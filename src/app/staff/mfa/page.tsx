@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthCard } from "@/components/staff/auth-card";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { getStaffState } from "@/lib/auth/staff";
 import { signOut } from "../actions";
 import { EnrollForm, VerifyForm } from "./forms";
@@ -15,9 +16,9 @@ export default async function MfaPage() {
 
   const footer = (
     <form action={signOut}>
-      <button type="submit" className="link">
+      <SubmitButton variant="ghost" size="sm" pendingLabel="Signing out…">
         Sign out
-      </button>
+      </SubmitButton>
     </form>
   );
   return state.enrolled ? (

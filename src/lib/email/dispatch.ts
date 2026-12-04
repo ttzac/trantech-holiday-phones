@@ -88,7 +88,22 @@ export async function processOutbox(limit = 25): Promise<{ sent: number; failed:
         }
         link = invitationLink(decryptToken(inv.tokenCiphertext));
       }
-      const content = renderEmail({ kind: row.kind, subject: row.subject, params: row.params, baseUrl: env().APP_BASE_URL, company: { name: settings.companyName, email: settings.supportEmail, phone: settings.supportPhone }, link });
+      let params = row.params;
+      if (row.kind === "verification_code") {
+        // The code is decrypted only now, for this one send. A code that is used, replaced or expired is never emailed.
+        const challengeId = String(row.params.challengeId ?? "");
+        const [ch] = await db<{ ciphertext: string | null }[]>`
+          select code_ciphertext as ciphertext from app.portal_challenges
+           where id = ${/^[0-9a-f-]{36}$/i.test(challengeId) ? challengeId : "00000000-0000-0000-0000-000000000000"}
+             and consumed_at is null and closed_at is null and expires_at > now()`;
+        if (!ch?.ciphertext) {
+          await db`update app.email_outbox set status = 'cancelled', last_error = 'Code no longer valid' where id = ${row.id}`;
+          stats.skipped++;
+          continue;
+        }
+        params = { ...row.params, code: decryptToken(ch.ciphertext) };
+      }
+      const content = renderEmail({ kind: row.kind, subject: row.subject, params, baseUrl: env().APP_BASE_URL, company: { name: settings.companyName, email: settings.supportEmail, phone: settings.supportPhone }, link });
       if (!content) {
         await db`update app.email_outbox set status = 'failed', failed_at = now(), last_error = 'Template could not be rendered' where id = ${row.id}`;
         stats.failed++;
@@ -104,6 +119,8 @@ export async function processOutbox(limit = 25): Promise<{ sent: number; failed:
       }
       const providerId = await sendViaResend(row, content, `${settings.emailFromName} <${settings.emailFromAddress}>`, settings.emailReplyTo);
       await db`update app.email_outbox set status = 'sent', sent_at = now(), provider_message_id = ${providerId}, last_error = null where id = ${row.id}`;
+      // Once handed to the provider the plaintext code has no further use here.
+      if (row.kind === "verification_code") await db`update app.portal_challenges set code_ciphertext = null where id = ${String(row.params.challengeId)}`;
       if (row.invitationId && (row.kind === "invitation" || row.kind === "reminder")) {
         await db`
           with u as (

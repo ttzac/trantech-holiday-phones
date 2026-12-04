@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checkForwardingNumber } from "../phone";
+import { AUDIO_TYPES, GREETING_AUDIO_MAX_BYTES } from "./audio";
 import { daysBetween, isValidDate, isValidTime, zonedToUtc } from "../time";
 
 /** Shared by the client portal (browser) and the server. The server always re-validates. */
@@ -49,6 +50,16 @@ export const periodSchema = z.object({
 });
 export type Period = z.infer<typeof periodSchema>;
 
+export const greetingAudioSchema = z.object({
+  id: z.string().uuid(),
+  durationMs: z.number().int().min(0).max(600_000).nullable().default(null),
+  bytes: z.number().int().min(1).max(GREETING_AUDIO_MAX_BYTES),
+  contentType: z.enum(AUDIO_TYPES),
+  source: z.enum(["recorded", "uploaded"]),
+  name: z.string().max(200).default(""),
+});
+export type GreetingAudio = z.infer<typeof greetingAudioSchema>;
+
 export const draftSchema = z.object({
   operation: z.enum(OPERATIONS).nullable().default(null),
   periods: z.array(periodSchema).max(12).default([]),
@@ -59,10 +70,12 @@ export const draftSchema = z.object({
   callOption: z.enum(CALL_OPTIONS).nullable().default(null),
   forwardNumber: shortText(40).default(""),
   callInstructions: shortText(1500).default(""),
-  greetingMode: z.enum(["template", "custom", "previous", "assist"]).default("template"),
+  greetingMode: z.enum(["template", "custom", "previous", "assist", "audio"]).default("template"),
   templateId: z.string().uuid().nullable().default(null),
   greetingText: shortText(1200).default(""),
   greetingEdited: z.boolean().default(false),
+  /** A recorded or uploaded greeting (mode "audio"). The id points at app.greeting_audio; the server re-checks it. */
+  greetingAudio: greetingAudioSchema.nullable().default(null),
   emergencyContact: shortText(120).default(""),
   contactName: shortText(120).default(""),
   contactEmail: shortText(200).default(""),
@@ -147,7 +160,9 @@ export function validateForSubmit(
     if (draft.callOption === "custom" && draft.callInstructions.trim().length < 5) {
       add(2, "callInstructions", "Tell us what should happen to calls.");
     }
-    if (needsGreeting(draft.callOption ?? undefined) && draft.greetingMode !== "assist") {
+    if (needsGreeting(draft.callOption ?? undefined) && draft.greetingMode === "audio") {
+      if (!draft.greetingAudio) add(3, "greetingAudio", "Record or upload your greeting, or choose another way to give it to us.");
+    } else if (needsGreeting(draft.callOption ?? undefined) && draft.greetingMode !== "assist") {
       if (draft.greetingText.trim().length < 10) add(3, "greetingText", "Add the greeting callers will hear, or ask us to write it.");
     }
   }
@@ -162,6 +177,6 @@ export function validateForSubmit(
 export function isMaterialChange(prev: Draft | null, next: Draft): boolean {
   if (!prev) return true;
   const pick = (d: Draft) =>
-    JSON.stringify([d.operation, d.periods.map((p) => ({ ...p, id: "" })), d.customHours, d.scope, d.callOption, d.forwardNumber, d.callInstructions, d.greetingMode, d.greetingText.trim(), d.emergencyContact]);
+    JSON.stringify([d.operation, d.periods.map((p) => ({ ...p, id: "" })), d.customHours, d.scope, d.callOption, d.forwardNumber, d.callInstructions, d.greetingMode, d.greetingText.trim(), d.greetingAudio?.id ?? null, d.emergencyContact]);
   return pick(prev) !== pick(next);
 }

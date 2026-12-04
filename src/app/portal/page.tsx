@@ -16,8 +16,8 @@ export default async function PortalPage() {
       select company_name, support_email, support_phone from app.settings where id = 1`;
     return (
       <PortalShell support={support}>
-        <h1 className="text-[24px] leading-tight text-ink">Open your link again to continue</h1>
-        <p className="mt-3 max-w-[52ch] text-[16px] leading-relaxed text-ink-2">
+        <h1 className="text-2xl font-semibold text-fg">Open your link again to continue</h1>
+        <p className="mt-3 max-w-[52ch] text-lg text-fg-secondary">
           Your session has ended, or this request is no longer open. Select the button in the email from TranTech to carry on — anything you&apos;ve already entered is saved.
         </p>
       </PortalShell>

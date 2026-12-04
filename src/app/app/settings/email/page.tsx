@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
-import { Empty, Notice, Panel, Status } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Alert } from "@/components/ui/alert";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Panel } from "@/components/ui/panel";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { TableContainer } from "@/components/ui/table";
 import { asStaff, assertStaff, audit, requireStaff } from "@/lib/auth/staff";
 import { dispatchOutboxSoon } from "@/lib/email/dispatch";
 import { emailConfigured, env } from "@/lib/env";
@@ -32,67 +36,70 @@ export default async function EmailPage() {
              count(*) filter (where status = 'not_configured')::int as not_configured, count(*) filter (where status = 'delivered')::int as delivered from app.email_outbox`,
   ]);
   const configured = emailConfigured();
+  const th = "h-10 px-3 text-left text-sm font-normal text-fg-muted first:rounded-l-[10px] last:rounded-r-[10px]";
   const domain = "trantech.com.au";
   return (
     <div className="space-y-6">
       {configured ? (
-        <Notice tone="success" title="Email is configured">
+        <Alert tone="success" title="Email is configured">
           Sending through Resend.{env().RESEND_WEBHOOK_SECRET ? " Delivery webhooks are verified, so “Delivered” means the provider confirmed it." : " Add RESEND_WEBHOOK_SECRET to record deliveries and bounces."}
-        </Notice>
+        </Alert>
       ) : (
-        <Notice tone="warning" title="Email is not configured — nothing is being sent">
+        <Alert tone="warning" title="Email is not configured — nothing is being sent">
           Emails are recorded below as “Not sent”. Share client links with “Copy link” on each campaign until RESEND_API_KEY is set. Then use Retry to send anything still relevant.
-        </Notice>
+        </Alert>
       )}
       <Panel title="Sending domain setup" description={`Add these in DNS for ${domain}, using the exact values shown in Resend → Domains.`}>
-        <ul className="space-y-2 text-[13px] text-ink-2">
+        <ul className="space-y-3 text-base text-fg-secondary">
           <li>
-            <strong className="text-ink">SPF</strong> — TXT record on the sending subdomain including Resend&apos;s <code className="font-mono">include:</code> value.
+            <strong className="font-medium text-fg">SPF</strong> — TXT record on the sending subdomain including Resend&apos;s <code className="font-mono">include:</code> value.
           </li>
           <li>
-            <strong className="text-ink">DKIM</strong> — the TXT record (resend._domainkey) Resend generates for your domain.
+            <strong className="font-medium text-fg">DKIM</strong> — the TXT record (resend._domainkey) Resend generates for your domain.
           </li>
           <li>
-            <strong className="text-ink">DMARC</strong> — TXT on _dmarc.{domain}, e.g. <code className="font-mono">v=DMARC1; p=quarantine; rua=mailto:dmarc@{domain}</code>. Start with p=none if DMARC isn&apos;t set up yet.
+            <strong className="font-medium text-fg">DMARC</strong> — TXT on _dmarc.{domain}, e.g. <code className="font-mono">v=DMARC1; p=quarantine; rua=mailto:dmarc@{domain}</code>. Start with p=none if DMARC isn&apos;t set up yet.
           </li>
           <li>
-            <strong className="text-ink">Webhook</strong> — in Resend, point events to <code className="font-mono">{env().APP_BASE_URL}/api/webhooks/resend</code> and copy its signing secret to RESEND_WEBHOOK_SECRET.
+            <strong className="font-medium text-fg">Webhook</strong> — in Resend, point events to <code className="font-mono">{env().APP_BASE_URL}/api/webhooks/resend</code> and copy its signing secret to RESEND_WEBHOOK_SECRET.
           </li>
         </ul>
       </Panel>
       <Panel title="Recent emails" description={`${counts.queued} queued · ${counts.delivered} delivered · ${counts.failed} failed · ${counts.notConfigured} not sent`} flush>
         {outbox.length === 0 ? (
-          <Empty title="No emails yet" />
+          <EmptyState title="No emails yet" description="Emails the app sends or queues will appear here." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-line text-[12px] text-muted">
-                  <th className="px-4 py-2.5 font-medium">Email</th>
-                  <th className="px-4 py-2.5 font-medium">To</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">When</th>
-                  <th className="px-4 py-2.5" />
+          <TableContainer>
+            <table className="w-full min-w-[760px] border-separate border-spacing-0 text-base">
+              <thead className="bg-subtle">
+                <tr>
+                  <th className={th}>Email</th>
+                  <th className={th}>To</th>
+                  <th className={th}>Status</th>
+                  <th className={th}>When</th>
+                  <th className={th}>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody>
                 {outbox.map((o) => (
-                  <tr key={o.id}>
-                    <td className="px-4 py-2">
-                      <div className="text-ink">{o.subject}</div>
-                      <div className="text-[12px] text-muted">{o.kind.replace(/_/g, " ")}</div>
+                  <tr key={o.id} className="hover:bg-subtle [&:last-child>td]:border-0 [&>td]:border-b [&>td]:border-line-subtle">
+                    <td className="px-3 py-3 align-top">
+                      <div className="text-fg">{o.subject}</div>
+                      <div className="text-sm text-fg-muted">{o.kind.replace(/_/g, " ")}</div>
                     </td>
-                    <td className="px-4 py-2 text-ink-2">{o.toEmail}</td>
-                    <td className="px-4 py-2">
-                      <Status tone={EMAIL_STATUS[o.status].tone}>{EMAIL_STATUS[o.status].label}</Status>
-                      {o.lastError && o.status !== "not_configured" && <div className="text-[12px] text-danger">{o.lastError}</div>}
+                    <td className="px-3 py-3 align-top text-fg-secondary">{o.toEmail}</td>
+                    <td className="px-3 py-3 align-top">
+                      <StatusBadge tone={EMAIL_STATUS[o.status].tone}>{EMAIL_STATUS[o.status].label}</StatusBadge>
+                      {o.lastError && o.status !== "not_configured" && <div className="mt-1 text-sm text-error-text">{o.lastError}</div>}
                     </td>
-                    <td className="tabular px-4 py-2 text-ink-2">{formatInstant(o.sentAt ?? o.createdAt, "Australia/Brisbane")}</td>
-                    <td className="px-4 py-2 text-right">
+                    <td className="tabular px-3 py-3 align-top text-fg-secondary">{formatInstant(o.sentAt ?? o.createdAt, "Australia/Brisbane")}</td>
+                    <td className="px-3 py-3 text-right align-top">
                       {configured && (o.status === "failed" || o.status === "not_configured") && (
                         <form action={retryAction}>
                           <input type="hidden" name="id" value={o.id} />
-                          <SubmitButton variant="ghost" size="sm" pendingLabel="…">
+                          <SubmitButton variant="ghost" size="2xs" pendingLabel="…">
                             Retry
                           </SubmitButton>
                         </form>
@@ -102,7 +109,7 @@ export default async function EmailPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableContainer>
         )}
       </Panel>
     </div>

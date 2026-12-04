@@ -1,16 +1,26 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { BookUser, Download, Plus, Upload } from "lucide-react";
+import { BookUser, Download, Plus, Search, Upload } from "lucide-react";
 import { ActionForm } from "@/components/staff/action-form";
-import { buttonClass, cx, Empty, LinkButton, PageHeader } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
+import { Checkbox } from "@/components/ui/checkbox";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { LinkButton } from "@/components/ui/link-button";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { TableContainer } from "@/components/ui/table";
 import { asStaff, can, requireStaff } from "@/lib/auth/staff";
 import { JURISDICTIONS } from "@/lib/labels";
 import { listClients } from "@/lib/staff/clients";
 import { groupAction } from "./actions";
 
 export const metadata: Metadata = { title: "Clients" };
+
+const th = "h-10 px-3 text-left text-sm font-normal text-fg-muted first:rounded-l-[10px] last:rounded-r-[10px]";
+const td = "border-b border-line-subtle px-3 py-3 text-fg";
 
 export default async function ClientsPage({ searchParams }: PageProps<"/app/clients">) {
   const staff = await requireStaff();
@@ -33,20 +43,20 @@ export default async function ClientsPage({ searchParams }: PageProps<"/app/clie
         description="Businesses, their contacts, sites and phone systems."
         actions={
           <>
-            <a href="/api/export/clients" className={buttonClass("secondary", "sm")}>
-              <Download size={14} aria-hidden /> Export
-            </a>
+            <ButtonLink href="/api/export/clients" download variant="secondary" size="sm" leadingIcon={<Download aria-hidden />}>
+              Export
+            </ButtonLink>
             {admin && (
               <>
-                <LinkButton href="/app/clients/import" size="sm">
-                  <Upload size={14} aria-hidden /> Import CSV
-                </LinkButton>
-                <LinkButton href="/app/clients/directory" size="sm">
-                  <BookUser size={14} aria-hidden /> Autotask directory
-                </LinkButton>
-                <LinkButton href="/app/clients/new" variant="primary">
-                  <Plus size={16} aria-hidden /> Add client
-                </LinkButton>
+                <ButtonLink href="/app/clients/import" variant="secondary" size="sm" leadingIcon={<Upload aria-hidden />}>
+                  Import CSV
+                </ButtonLink>
+                <ButtonLink href="/app/clients/directory" variant="secondary" size="sm" leadingIcon={<BookUser aria-hidden />}>
+                  Autotask directory
+                </ButtonLink>
+                <ButtonLink href="/app/clients/new" variant="primary" size="sm" leadingIcon={<Plus aria-hidden />}>
+                  Add client
+                </ButtonLink>
               </>
             )}
           </>
@@ -54,86 +64,88 @@ export default async function ClientsPage({ searchParams }: PageProps<"/app/clie
       />
 
       <form action="/app/clients" className="mb-4 flex flex-wrap items-center gap-2">
-        <label htmlFor="q" className="sr-only">
-          Search
-        </label>
-        <input id="q" name="q" defaultValue={q} placeholder="Name, contact, email or Maxo ID" className="control h-8 min-h-8 w-64 py-1 text-[13px]" />
-        <Select name="state" aria-label="State" size="sm" className="w-32" defaultValue={jurisdiction ?? ""} options={[{ value: "", label: "All states" }, ...JURISDICTIONS.map((j) => ({ value: j, label: j }))]} />
+        <Input name="q" aria-label="Search" defaultValue={q} placeholder="Name, contact, email or Maxo ID" icon={<Search aria-hidden />} className="w-72 [&>div]:h-8" />
+        <Select name="state" aria-label="State" size="sm" className="w-36" defaultValue={jurisdiction ?? ""} options={[{ value: "", label: "All states" }, ...JURISDICTIONS.map((j) => ({ value: j, label: j }))]} />
         {groups.length > 0 && (
-          <Select name="group" aria-label="Group" size="sm" className="w-48" defaultValue={groupId ?? ""} options={[{ value: "", label: "All groups" }, ...groups.map((g) => ({ value: g.id, label: `${g.name} (${g.members})` }))]} />
+          <Select name="group" aria-label="Group" size="sm" className="w-52" defaultValue={groupId ?? ""} options={[{ value: "", label: "All groups" }, ...groups.map((g) => ({ value: g.id, label: `${g.name} (${g.members})` }))]} />
         )}
-        <label className="flex items-center gap-2 text-[13px] text-muted">
-          <input type="checkbox" name="archived" value="1" defaultChecked={archived} /> Archived
-        </label>
-        <button className={buttonClass("secondary", "sm")}>Filter</button>
+        <Checkbox name="archived" value="1" defaultSelected={archived} className="px-1">
+          Archived
+        </Checkbox>
+        <Button type="submit" variant="secondary" size="xs">
+          Filter
+        </Button>
       </form>
 
-      <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-surface shadow-[var(--shadow-hairline)]">
+      <Panel flush>
         {clients.length === 0 ? (
-          <Empty title={q || groupId || jurisdiction ? "No clients match" : archived ? "No archived clients" : "No clients yet"} action={admin && !q && !archived ? <LinkButton href="/app/clients/import">Import from CSV</LinkButton> : undefined}>
-            {!q && !archived ? "Add clients one at a time, or import your list from a spreadsheet." : undefined}
-          </Empty>
+          <EmptyState
+            title={q || groupId || jurisdiction ? "No clients match" : archived ? "No archived clients" : "No clients yet"}
+            description={!q && !archived ? "Add clients one at a time, or import your list from a spreadsheet." : undefined}
+            actions={
+              admin && !q && !archived ? (
+                <ButtonLink href="/app/clients/import" variant="primary" size="sm">
+                  Import from CSV
+                </ButtonLink>
+              ) : undefined
+            }
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-line text-[12px] text-muted">
-                  <th className="px-4 py-2.5 font-medium">Business</th>
-                  <th className="px-4 py-2.5 font-medium">Primary contact</th>
-                  <th className="px-4 py-2.5 font-medium">State</th>
-                  <th className="px-4 py-2.5 font-medium">Maxo</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Phone systems</th>
-                  <th className="px-4 py-2.5 font-medium">Last request</th>
+          <TableContainer>
+            <table aria-label="Clients" className="w-full min-w-190 border-separate border-spacing-0 text-base">
+              <thead className="bg-subtle">
+                <tr>
+                  <th scope="col" className={th}>Business</th>
+                  <th scope="col" className={th}>Primary contact</th>
+                  <th scope="col" className={th}>State</th>
+                  <th scope="col" className={th}>Maxo</th>
+                  <th scope="col" className={`${th} text-right`}>Phone systems</th>
+                  <th scope="col" className={th}>Last request</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody>
                 {clients.map((c) => (
-                  <tr key={c.id} className="relative h-12 hover:bg-[#fafbfd]">
-                    <td className="px-4 py-2">
-                      <Link href={`/app/clients/${c.id}`} className="font-medium text-ink after:absolute after:inset-0">
+                  <tr key={c.id} className="relative hover:bg-subtle [&:last-child>td]:border-0">
+                    <td className={td}>
+                      <LinkButton href={`/app/clients/${c.id}`} tone="black" className="after:absolute after:inset-0">
                         {c.businessName}
-                      </Link>
-                      {c.groups.length > 0 && <div className="text-[12px] text-muted">{c.groups.join(", ")}</div>}
+                      </LinkButton>
+                      {c.groups.length > 0 && <div className="text-sm text-fg-muted">{c.groups.join(", ")}</div>}
                     </td>
-                    <td className="px-4 py-2 text-ink-2">
-                      {c.primaryContact ?? <span className="text-subtle">—</span>}
-                      {c.primaryEmail ? <div className="text-[12px] text-muted">{c.primaryEmail}</div> : <div className="text-[12px] text-warning">No email</div>}
+                    <td className={td}>
+                      {c.primaryContact ?? <span className="text-fg-muted">—</span>}
+                      {c.primaryEmail ? <div className="text-sm text-fg-muted">{c.primaryEmail}</div> : <div className="text-sm text-warning-text">No email</div>}
                     </td>
-                    <td className="px-4 py-2 text-ink-2">{c.jurisdiction}</td>
-                    <td className="px-4 py-2 font-mono text-[12px] text-ink-2">{c.maxoReference ?? <span className="text-subtle">—</span>}</td>
-                    <td className="tabular px-4 py-2 text-right">{c.systems}</td>
-                    <td className="px-4 py-2 text-ink-2">{c.lastRequest ?? <span className="text-subtle">—</span>}</td>
+                    <td className={`${td} text-fg-secondary`}>{c.jurisdiction}</td>
+                    <td className={`${td} font-mono text-sm text-fg-secondary`}>{c.maxoReference ?? <span className="text-fg-muted">—</span>}</td>
+                    <td className={`${td} tabular text-right`}>{c.systems}</td>
+                    <td className={`${td} text-fg-secondary`}>{c.lastRequest ?? <span className="text-fg-muted">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableContainer>
         )}
-      </div>
+      </Panel>
 
       {admin && (
-        <section className="mt-8 max-w-md">
-          <h2 className="text-[15px] text-ink">Groups</h2>
-          <p className="mt-1 text-[13px] text-muted">Use groups to select clients quickly when building a campaign.</p>
-          <ul className="mt-3 flex flex-wrap gap-2">
+        <Panel className="mt-8 max-w-md" title="Groups" description="Use groups to select clients quickly when building a campaign.">
+          <ul className="flex flex-wrap gap-2">
             {groups.map((g) => (
               <li key={g.id}>
-                <Link href={`/app/clients?group=${g.id}`} className={cx("inline-flex h-7 items-center rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[12px] text-ink-2 hover:border-line-strong")}>
-                  {g.name} <span className="ml-1.5 text-subtle">{g.members}</span>
-                </Link>
+                <ButtonLink href={`/app/clients?group=${g.id}`} variant="secondary" size="2xs">
+                  {g.name} <span className="tabular text-fg-muted">{g.members}</span>
+                </ButtonLink>
               </li>
             ))}
           </ul>
-          <ActionForm action={groupAction} className="mt-3 flex gap-2" resetOnSuccess>
-            <label htmlFor="group-name" className="sr-only">
-              New group name
-            </label>
-            <input id="group-name" name="name" placeholder="New group, e.g. Medical" className="control h-8 min-h-8 py-1 text-[13px]" maxLength={80} />
-            <SubmitButton variant="secondary" size="sm">
-              Add group
-            </SubmitButton>
+          <ActionForm action={groupAction} className="mt-4" resetOnSuccess>
+            <div className="flex items-start gap-2">
+              <Input name="name" aria-label="New group name" placeholder="New group, e.g. Medical" maxLength={80} className="min-w-0 flex-1" />
+              <SubmitButton variant="secondary">Add group</SubmitButton>
+            </div>
           </ActionForm>
-        </section>
+        </Panel>
       )}
     </>
   );

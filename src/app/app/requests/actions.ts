@@ -1,5 +1,6 @@
 "use server";
 
+import { type FormState } from "@/lib/forms";
 import { revalidatePath } from "next/cache";
 import { assertStaff, PermissionError } from "@/lib/auth/staff";
 import { dispatchOutboxSoon } from "@/lib/email/dispatch";
@@ -18,7 +19,7 @@ import {
   WorkflowError,
 } from "@/lib/staff/requests";
 
-export type ActionState = { ok?: boolean; error?: string; message?: string } | undefined;
+export type ActionState = FormState;
 
 async function run(id: string, fn: () => Promise<unknown>, success?: string): Promise<ActionState> {
   try {

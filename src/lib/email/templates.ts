@@ -104,6 +104,22 @@ export function renderEmail(input: RenderInput): EmailContent | null {
       };
       break;
     }
+    case "verification_code": {
+      const code = String(p.code ?? "");
+      if (!/^\d{6}$/.test(code)) return null;
+      l = {
+        ...common,
+        preheader: `Your verification code is ${code}. It expires in ${p.minutes} minutes.`,
+        heading: "Your verification code",
+        paragraphs: [
+          `Enter this code to open the holiday phone arrangements for <strong>${esc(p.businessName)}</strong>:`,
+          `<span style="display:inline-block;font-size:32px;font-weight:700;letter-spacing:8px;color:#171b60;font-family:'SF Mono',Menlo,Consolas,monospace;">${code}</span>`,
+          `It expires in ${esc(p.minutes)} minutes and works once.`,
+        ],
+        footnote: "If you didn't ask for this, you can ignore this email. Nobody can open your arrangements without the code. Never share it with anyone, including TranTech staff.",
+      };
+      break;
+    }
     case "clarification_request": {
       if (!input.link) return null;
       l = {

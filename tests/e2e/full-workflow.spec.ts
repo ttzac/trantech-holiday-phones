@@ -1,4 +1,6 @@
+import { createDecipheriv } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 /**
  * The definition-of-done workflow, end to end in a real browser:
@@ -11,9 +13,27 @@ const year = new Date().getUTCFullYear() + 1;
 let inviteLink = "";
 let campaignUrl = "";
 
+/**
+ * No email is sent in e2e, so read the portal's code the way the server's email job would: decrypt the
+ * newest stored challenge with the e2e key from playwright.config.ts. (The bot check is skipped on a
+ * local developer build that has no Turnstile keys.)
+ */
+async function emailedCode(): Promise<string> {
+  const db = postgres("postgres://postgres:postgres@127.0.0.1:54399/postgres", { max: 1 });
+  try {
+    const [row] = await db<{ ciphertext: string }[]>`select code_ciphertext as ciphertext from app.portal_challenges where code_ciphertext is not null order by created_at desc limit 1`;
+    const [, iv, ct, tag] = row.ciphertext.split(".");
+    const d = createDecipheriv("aes-256-gcm", Buffer.alloc(32, 9), Buffer.from(iv, "base64url"));
+    d.setAuthTag(Buffer.from(tag, "base64url"));
+    return Buffer.concat([d.update(Buffer.from(ct, "base64url")), d.final()]).toString("utf8");
+  } finally {
+    await db.end();
+  }
+}
+
 async function signInAs(page: Page, name: string) {
   await page.goto("/staff/sign-in");
-  await page.getByLabel(new RegExp(name)).check();
+  await page.getByLabel(new RegExp(name)).check({ force: true });
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/app$/);
 }
@@ -57,7 +77,7 @@ test("admin creates and launches a campaign", async ({ page, context }) => {
   campaignUrl = page.url();
 
   await page.getByLabel("Search clients").fill("Harbourside");
-  await page.getByRole("checkbox", { name: /Harbourside Dental/ }).check();
+  await page.getByRole("checkbox", { name: /Harbourside Dental/ }).check({ force: true });
   await page.getByRole("button", { name: /Add 1 selected/ }).click();
   await expect(page.getByText("Added 1 client")).toBeVisible();
 
@@ -80,6 +100,17 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(page.getByRole("heading", { name: `Christmas and New Year ${year} (e2e)` })).toBeVisible();
   await expect(page.getByText("Harbourside Dental (example)", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/r$/);
+
+  // The link alone doesn't open the portal: a code is emailed first, and a wrong one is refused.
+  await expect(page.getByRole("heading", { name: /confirm it's you/ })).toBeVisible();
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(page.getByText(/sent a 6-digit code to/)).toBeVisible();
+  const code = await emailedCode();
+  await page.getByLabel("Verification code").fill(code === "000000" ? "000001" : "000000");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText(/That code isn't right\. 4 tries left\./)).toBeVisible();
+  await expect(page).toHaveURL(/\/r$/);
+  await page.getByLabel("Verification code").fill(code);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/portal$/);
 
@@ -91,7 +122,7 @@ test("client completes the request on a phone, with a refresh in the middle", as
 
   // Refresh: the draft is still there and nothing has been submitted.
   await page.reload();
-  await expect(page.getByRole("group", { name: /be operating/ }).getByRole("radio", { name: /^Closed/ })).toBeChecked();
+  await expect(page.getByRole("radiogroup", { name: /be operating/ }).getByRole("radio", { name: /^Closed/ })).toBeChecked();
   await page.getByRole("button", { name: "Continue" }).click();
 
   // Step 2
@@ -131,6 +162,7 @@ test("staff review, configure, verify and complete the request", async ({ page }
   await page.goto("/app/requests?view=review");
   await page.getByRole("link", { name: "Harbourside Dental (example)" }).first().click();
   await expect(page.getByText("Revision 1", { exact: false }).first()).toBeVisible();
+  await page.getByRole("tab", { name: /^Setup/ }).click(); // the brief and checklist live on the Setup tab
   await expect(page.getByText(/Maxo setup brief/)).toBeVisible();
 
   await page.getByRole("button", { name: "Accept — ready to configure" }).click();
@@ -155,6 +187,7 @@ test("staff review, configure, verify and complete the request", async ({ page }
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Complete and notify client" }).click();
   await expect(page.getByText("Completed").first()).toBeVisible();
+  await page.getByRole("tab", { name: "Request" }).click(); // the Reopen panel is on the Request tab
   await expect(page.getByRole("button", { name: "Reopen request" })).toBeVisible();
 });
 

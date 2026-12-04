@@ -1,68 +1,115 @@
 # Design system
 
-Goal: calm, precise and obviously TranTech — closer to Linear/Stripe than to a template dashboard. Principles adapted from the open-source **unslop** skill by Damir Sokolovsky (github.com/heydamir/unslop, CC BY 4.0): quiet chrome, richness only in the content that matters, a direction derived from the product, and a checklist against "AI slop" patterns. The skill itself was reviewed but not installed (it runs third-party scripts); its rules are applied here by hand.
+The UI is built on **Vantu UI** (https://vantu-ui.vercel.app): React 19, Tailwind CSS v4 and [React Aria Components](https://react-spectrum.adobe.com/react-aria/). Components are copied into this repo (`src/components/ui`), not installed. Do not mix in any other styling system.
 
-## Direction
+The TranTech logo (`src/components/brand/logo.tsx`) is the only brand asset; it keeps its own colours. Don't redraw, recolour or stretch it.
 
-- **Product:** a scheduling desk for phone changes. Dates, times and exact wording are the content.
-- **Character:** dependable, exact, unhurried.
-- **World:** TranTech navy ink on cool paper, with TranTech cyan as a signal colour.
-- **Moments:** the plain-English closure summary ("Closed from Thu 23 Dec at 5 pm until Mon 3 Jan at 8:30 am"), the greeting preview, the confirmation reference.
-- **Signature detail:** the official logo, and status shown as quiet text with a dot rather than pills.
+## Tokens
 
-## Tokens (`src/app/globals.css` → Tailwind `@theme`)
+`src/styles/theme.css` is the Vantu token file, unchanged. Tailwind's default palette is **reset** (`--color-*: initial`), so a colour class that is not in the list below does not exist and renders nothing. Use semantic tokens only, never raw hex, never Tailwind palette names (`slate-500`, `gray-200`, …).
 
-| Token | Value | Use |
-|---|---|---|
-| `canvas` / `surface` / `sunken` | #f5f6f9 / #fff / #eef0f5 | page / panels / wells |
-| `ink` / `ink-2` / `muted` / `subtle` | #0c0e29 … #868baa | text hierarchy (4 steps, no more) |
-| `line` / `line-strong` | 9% / 16% ink | hairlines, control borders |
-| `brand` | #171b60 (TranTech navy) | primary buttons, selected state |
-| `accent` | #00b5ef (TranTech cyan) | focus ring, progress, logo only — a few % of any screen |
-| `accent-ink` | #00739e | links (AA on white) |
-| `success`/`warning`/`danger` + `-soft` | | status text and notices |
-| radius | control 8 · card 12 · panel 14 | |
-| shadow | hairline · raised · overlay | at most one per surface |
-| motion | `cubic-bezier(0.22,1,0.36,1)` in, `cubic-bezier(0.4,0,1,1)` out; 150 ms hover, 180 ms fade, 320 ms rise, 280 ms drawer (200 ms out), `pop-in`/`pop-out` 200/140 ms for overlays, `settle` 220 ms for a picked day, `page` 260 ms when switching staff sections, `fill` 700 ms for progress bars, `appear` (240 ms fade after a 120 ms delay) for loading placeholders | reduced-motion respected |
+| Group | Tokens |
+|---|---|
+| Backgrounds | `bg-app` (page), `bg-surface` (white), `bg-subtle`, `bg-muted`, `bg-active`, `bg-inverse` |
+| Borders | `border-line`, `border-line-strong`, `border-line-subtle` |
+| Text | `text-fg`, `text-fg-secondary`, `text-fg-muted`, `text-fg-disabled`, `text-fg-inverse` |
+| Accent | `accent`, `accent-hover`, `accent-pressed`, `accent-soft`, `accent-soft-border`, `accent-text`, `accent-light` |
+| Status | `success` `warning` `error` `info` — each with `-soft`, `-border`, `-text` (error also `-hover`); `neutral-soft`, `neutral-text` |
+| Radius | `rounded-xs` 4, `-sm` 8, `-md` 12, `-lg` 16, `-xl` 20, `-2xl` 24 |
+| Shadow | `shadow-button`, `shadow-button-primary`, `shadow-card`, `shadow-popover`, `shadow-focus`, `shadow-focus-error` |
+| Type | `text-xs` 10 · `text-sm` 12 · `text-base` 14 (body) · `text-lg` 16 · `text-xl` 20 · `text-2xl` 24 · `text-3xl` 28 … `text-8xl` 48; `text-label` (12 uppercase, section labels), `text-metric` (32 numbers), `tabular` |
+| Size | `h-topbar` / `w-sidebar` (60 / 288) |
 
-Type: Geist Sans (UI), Geist Mono (references, Maxo IDs), Montserrat only inside the logo. Weights 400/500/600 only. Staff UI body 13–14 px, page titles 22 px. Client portal body 15–16 px, titles 26–28 px. Numbers use tabular figures. Spacing on the 4 px grid.
+Note the Vantu names: `bg-muted` is a **background** (old `text-muted` meant grey text: use `text-fg-secondary` or `text-fg-muted`). `text-sm` is 12 px and `text-base` is 14 px.
+
+Rules from Vantu: body text is `text-base`; card titles are `text-lg font-medium`; page titles `text-xl font-semibold`; metrics use `text-metric`. React Aria components style their states with data attributes (`data-hovered:`, `data-pressed:`, `data-focus-visible:`, `data-selected:`, `data-invalid:`, `data-disabled:`). Focus is always a 3 px `shadow-focus` ring or an accent border — never remove it. Weights 400/500/600 only. Spacing on the 4 px grid. `cx` from `@/utils/cx` merges class names (tailwind-merge aware).
 
 ## Components (`src/components/ui`)
 
-`Button`/`LinkButton`/`buttonClass(variant, size)` — primary (navy), secondary (outlined), ghost, danger. One primary action per area.
-`Panel` (title, description, actions, flush), `PageHeader` (title, description, back link, actions), `Field` (label, hint, error, optional), `.control` (inputs/selects/textareas), `.choice` (large radio/checkbox rows), `Status` (dot + text), `Notice` (info/warning/danger/success), `DescriptionList`, `Stat`, `Empty`.
-Client components: `SubmitButton` (pending state from the form), `CopyButton`; staff: `ActionForm` (server action + inline result).
+Import from the file, e.g. `import { Button } from "@/components/ui/button"`. There is no barrel file.
 
-### Interactive controls (React Aria)
+| File | Exports | Notes |
+|---|---|---|
+| `button.tsx` | `Button` | RAC button. `variant` primary / secondary / ghost / danger / neutral / soft / outline / danger-soft; `size` 2xs 28 · xs 32 · sm 36 · md 40 · lg 44; `leadingIcon`, `trailingIcon`, `iconOnly` (+`aria-label`), `isPending`, `isDisabled`, **`onPress`** (not onClick), `type="submit"`, `form`, `name`, `value`, `formAction`. One primary action per area. |
+| `button-link.tsx` | `ButtonLink` | Same look as `Button`, renders a link (`href`). Use for navigation that looks like a button. |
+| `link-button.tsx` | `LinkButton` | Inline text link (`tone` gray / black / accent / error, `size`). Use for every in-text link and back link. |
+| `submit-button.tsx` | `SubmitButton` | `Button type="submit"` that shows `pendingLabel` while the surrounding `<form action>` runs. Default variant primary. |
+| `copy-button.tsx` | `CopyButton` | Copy to clipboard with inline confirmation. |
+| `icon-button.tsx` | `IconButton` | Square icon action; `aria-label` required. |
+| `input.tsx` | `Input` | RAC text field with `label`, `description`, `errorMessage`, `icon`, `trailing`; takes `name`, `defaultValue`, `value`, `onChange` (value string), `type`, `isRequired`, `isDisabled`, `autoComplete`, `inputMode`, `maxLength`, `pattern`… |
+| `textarea.tsx` | `Textarea` | Same props plus `rows`. |
+| `select.tsx` | `Select` | `options={[{value,label}]}`, `name` (posts via hidden input), `value`/`defaultValue`, `onChange` (value string), `label`, `errorMessage`, `size="sm"` for filter bars, `isDisabled`, `aria-label`. Empty-string option values are allowed. |
+| `date-picker.tsx` | `DatePicker` | ISO strings in and out (`value`/`onChange` or `name` + `defaultValue`), `min`, `max`, `marks` (ISO date → description, dots the day), `label`, `errorMessage`, `isInvalid`, `isRequired`, `aria-label`. |
+| `checkbox.tsx` | `Checkbox` | `name`, `value`, `isSelected`/`defaultSelected`, `onChange` (boolean), children = label. |
+| `radio.tsx` | `RadioGroup`, `Radio` | `RadioGroup` takes `label`, `name`, `value`/`defaultValue`, `onChange`, `orientation`. |
+| `choice-card.tsx` | `ChoiceCardGroup`, `ChoiceCard` | Radio group drawn as large selectable cards (title, description, icon, meta). Use for the big client-portal choices. |
+| `switch.tsx` | `Switch` | |
+| `field.tsx` | `Label`, `Description`, `ErrorMessage`, `fieldBase` | Building blocks for custom controls. |
+| `card.tsx` | `Card`, `CardHeader`, `CardBody`, `CardFooter`, `IconTile` | Layered Vantu card: subtle shell holding a header and a white body. |
+| `panel.tsx` | `Panel` | `Card` + `CardHeader` + `CardBody` in one call: `title`, `description`, `actions`, `flush` (no body padding, for tables/lists), `className`, `bodyClassName`. |
+| `page-header.tsx` | `PageHeader` | `title`, `description`, `actions`, `back={{href,label}}`. Every staff page starts with it. |
+| `table.tsx` | `TableContainer`, `Table`, `TableHeader`, `Column`, `TableBody`, `Row`, `Cell` | RAC table. Needs `aria-label`; columns need `isRowHeader` on the first. For plain server-rendered data tables you may also use the same classes on a native `<table>` — see "Tables" below. |
+| `badge.tsx` | `Badge` | `tone` neutral / accent / info / success / warning / error, `variant` soft / dot / solid / outline, `size` sm / md. |
+| `status-badge.tsx` | `StatusBadge` | Takes a `Tone` from `lib/labels.ts` (`danger` → error, `progress` → accent). Replaces the old `Status`. |
+| `alert.tsx` | `Alert` | `tone` info / success / warning / error / feature, `size` sm (one line) / md, `title`, children = description, `actions`, `onDismiss`. Replaces the old `Notice` (`danger` → `error`). |
+| `empty-state.tsx` | `EmptyState` | `title`, `description` (node), `icon`, `actions`. Replaces the old `Empty`. |
+| `description-list.tsx` | `DescriptionList`, `PlainCard` | `items={[{label,value}]}`. |
+| `stat.tsx` | `Stat` | Headline number: `label`, `value`, `hint`, `href`. |
+| `tabs.tsx` | `Tabs`, `TabList`, `Tab`, `TabPanel` | Client-side tabs. For route-based filter tabs (links), see "Link tabs". |
+| `segmented-control.tsx` | `SegmentedControl` | `options={[{id,label}]}`, `value`, `onChange`, `aria-label`, `size`. |
+| `step-indicator.tsx` | `StepIndicator`, `StepperDots` | Numbered steps, `current` zero-based. |
+| `progress-bar.tsx` | `ProgressBar` | |
+| `modal.tsx` | `Modal`, `DialogTrigger` | `title`, `description`, `footer(close)`, `variant` modal / drawer. |
+| `menu.tsx`, `tooltip.tsx`, `breadcrumb.tsx`, `avatar.tsx`, `counter.tsx`, `kbd.tsx`, `divider.tsx`, `spinner.tsx`, `skeleton.tsx`, `nav-item.tsx`, `date-calendar.tsx` | | Straight from Vantu. |
 
-Composite controls are built on [React Aria Components](https://react-spectrum.adobe.com/react-aria/) (Adobe, unstyled): it supplies keyboard, focus, screen-reader and localisation behaviour; our tokens supply every pixel. Don't use native `<input type="date">` or `<select>` — the operating system's pop-ups ignore the design system.
+Staff-only helpers: `components/staff/nav.tsx` (`StaffShell`: sidebar, topbar, mobile drawer), `components/staff/skeletons.tsx` (loading screens), `components/staff/action-form.tsx` (`ActionForm`: server action with inline result), `components/staff/auth-card.tsx`. Client portal: `components/portal/shell.tsx`.
 
-- `DatePicker` (`ui/date-picker.tsx`) — segmented dd/mm/yyyy field plus a Monday-first month calendar that slides between months. ISO strings in and out (`value`/`onChange`, or `name` + `defaultValue` in a server form), `min`/`max`, `marks` to dot days such as public holidays. Pair with `<Field htmlFor>`; the label names it.
-- `Select` (`ui/select.tsx`) — replaces `<select className="control">`. Takes `options`, posts its value through a hidden input when given `name`; `size="sm"` for filter bars.
-- `Segmented` (`ui/segmented.tsx`) — two-to-four way switch with a gliding highlight.
-- `useGlide` (`ui/glide.ts`) — the FLIP animation behind the sidebar's active item and `Segmented`. React Aria's own `SharedElement`/`SelectionIndicator` get stuck under React StrictMode in development, so use this instead.
-- `.control-group` styles a React Aria field like `.control`; `.overlay` is the shared popover surface (enter/exit animation keyed off React Aria's `data-entering`/`data-exiting`).
-- Overlays (`Popover`, `Modal`, `Tooltip`) animate out as well as in; React Aria keeps them mounted until the exit animation finishes.
+### Forms
 
-## Loading and navigation
+Every field uses a Vantu component with its own `label` — there is no separate `Field` wrapper and no raw `<input className=…>`. Server forms keep posting by `name`, so server actions are unchanged:
 
-Every staff route has a `loading.tsx` built from `src/components/staff/skeletons.tsx` (`Loading`, `HeaderSkeleton`, `TableSkeleton`, `PanelSkeleton`, `DetailSkeleton`, `FormSkeleton`, `TabsSkeleton`). Pages are rendered per request, so without a `loading.tsx` a click waits for the whole server render with nothing on screen; with one, Next.js prefetches the route shell and switches screens immediately.
+```tsx
+<Input label="Business name" name="name" defaultValue={client.name} isRequired />
+<Textarea label="Notes" name="notes" rows={3} description="Only staff see this." />
+<Select label="State" name="state" options={STATE_OPTIONS} defaultValue="NSW" />
+<DatePicker label="Starts" name="periodStart" isRequired />
+<Checkbox name="sendNow" value="1">Send invitations now</Checkbox>
+```
 
-- Show the real page title when it's static; only the data area is placeholder. Match the page's real layout so nothing jumps when content arrives.
-- Placeholders are flat `sunken` blocks wrapped in `animate-appear`, so a fast response never flashes them. No shimmer or pulsing.
-- A new staff route needs its own `loading.tsx` (a parent's would show the wrong shape). The overview lives in the `(overview)` route group so its skeleton doesn't apply to other routes.
-- Sidebar links show a cyan edge (`useLinkStatus`) while a navigation is still in flight.
+Show a server-side validation message with `errorMessage`. Group buttons at the bottom with `flex flex-wrap items-center gap-2` and one primary.
+
+### Tables
+
+Staff lists are server-rendered. Use the Vantu table look on a native table inside a `Panel flush` so rows can be plain `<tr>` with links:
+
+- `<TableContainer>` wraps `<table className="w-full border-separate border-spacing-0 text-base">`.
+- Header row: `<thead className="bg-subtle">`, `<th className="h-10 px-3 text-left text-sm font-normal text-fg-muted first:rounded-l-[10px] last:rounded-r-[10px]">`.
+- Body: `<td className="border-b border-line-subtle px-3 py-3 text-fg">`, `last:` row without border (`[&:last-child>td]:border-0` on `tr`), hover `hover:bg-subtle`.
+- Row links use `LinkButton tone="black"`; numbers use `tabular`.
+- Wide tables scroll horizontally inside the card (`TableContainer` handles it).
+
+### Link tabs (filters that are URLs)
+
+Server-rendered filter tabs are links, not RAC tabs. Use `next/link` with the Vantu tab look: container `flex gap-6 border-b border-line`; each tab `relative -mb-px flex h-10 items-center gap-2 border-b-2 text-base font-medium` with `border-fg text-fg` when current and `border-transparent text-fg-secondary hover:text-fg` otherwise; show counts with `Counter`; set `aria-current="page"` on the current one.
+
+### Links
+
+Navigation that looks like a button: `ButtonLink`. Inline text link: `LinkButton`. React Aria links navigate through the Next.js router via `Providers` in the root layout. External and `mailto:`/`tel:` links work the same.
+
+### Colour and status
+
+Status is never colour-only: always a text label (`StatusBadge`, `Badge`, `Alert` title). Danger actions use `Button variant="danger"` or `"danger-soft"`.
+
+### Loading
+
+Every staff route has a `loading.tsx` built from `components/staff/skeletons.tsx` (`Loading`, `HeaderSkeleton`, `TableSkeleton`, `PanelSkeleton`, `DetailSkeleton`, `FormSkeleton`, `TabsSkeleton`, `Bone`). Show the real page title when it is static; only the data area is placeholder; match the page's real layout. A new staff route needs its own `loading.tsx`.
 
 ## Rules
 
-- No gradients, glows, glassmorphism, emoji, uppercase tracked labels, pill badges, bouncing/looping animation, `transition-all`, scale-on-hover cards.
+- Never invent a component that Vantu already has; copy Vantu's source for new primitives from https://vantu-ui.vercel.app/components/<name> (the "Source" block) into `src/components/ui`.
+- No raw hex, no Tailwind palette colours, no arbitrary pixel text sizes (`text-[13px]`), no `var(--radius-*)` / `--shadow-hairline` from the previous system, no `.control`, `.choice`, `.overlay`, `.link`, `.skeleton`, `.kbd` classes (they no longer exist), no `animate-rise/page/appear/fade` (removed).
 - No marketing copy inside the app. Plain Australian English, sentence case, no exclamation marks.
 - Every screen answers "what do I do next?" with one primary action.
-- Empty states say what will appear and how to make it appear.
-- Errors say what happened and what to do; never show stack traces or database messages.
-- Mobile first for the client portal (tested at 390 px); staff tables scroll horizontally inside their panel rather than squashing.
-- Focus is always visible (2 px cyan ring). All inputs have labels. Status is never colour-only.
-
-## Logo
-
-`src/components/brand/logo.tsx` reproduces the vector symbol published on trantech.com.au (same paths and colour roles: cyan bracket + "TECH", navy bracket + "TRAN"). Don't redraw, recolour or stretch it. Emails use `public/brand/trantech-logo.png` rendered from the same SVG.
+- Empty states say what will appear and how to make it appear. Errors say what happened and what to do; never show stack traces or database messages.
+- Mobile first for the client portal (tested at 390 px); staff tables scroll horizontally inside their card rather than squashing.
+- All inputs have labels. Don't use native `<input type="date">` or `<select>`.

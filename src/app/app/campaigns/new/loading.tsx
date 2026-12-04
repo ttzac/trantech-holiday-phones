@@ -1,4 +1,4 @@
-import { PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui/page-header";
 import { FormSkeleton, Loading } from "@/components/staff/skeletons";
 
 export default function NewCampaignLoading() {

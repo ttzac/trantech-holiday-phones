@@ -2,7 +2,7 @@
 
 ```
  Client browser ──/r#k=token──▶ /r (static shell) ──POST /api/portal/preview──▶ passive lookup only
-        │                                   └─POST /api/portal/session (Continue click) ──▶ HttpOnly session cookie
+        │                                   └─POST /api/portal/verify/send (Turnstile) then /verify/confirm (emailed code) ──▶ HttpOnly session cookie
         └──/portal ──▶ server component (loadPortal) + client flow ──POST /api/portal/draft|submit
  Staff browser ──/staff/sign-in ─▶ Supabase Auth (password) ─▶ /staff/mfa (TOTP, aal2) ─▶ /app/*
         └── server components + server actions ──asStaff()──▶ Postgres as role "authenticated" (RLS)
@@ -23,7 +23,7 @@
 
 ## Request data model
 
-A `request` belongs to one `campaign_participant` (campaign × client) and is created when the client first presses Continue. While the client edits, `requests.draft` holds their answers (optimistic `draft_version`). Each submission writes an immutable `request_revision` (full JSON payload + normalised `closure_periods` + its own `checklist_items`). `current_revision_id` points at the latest. Amendments never overwrite history.
+A `request` belongs to one `campaign_participant` (campaign × client) and is created when the client first opens a session (after entering the emailed code). While the client edits, `requests.draft` holds their answers (optimistic `draft_version`). Each submission writes an immutable `request_revision` (full JSON payload + normalised `closure_periods` + its own `checklist_items`). `current_revision_id` points at the latest. Amendments never overwrite history.
 
 ## Where to look
 

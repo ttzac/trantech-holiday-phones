@@ -4,11 +4,11 @@ import { sql, withStaffTx } from "@/lib/db";
 import { processOutbox } from "@/lib/email/dispatch";
 import { enqueueEmail } from "@/lib/email/outbox";
 import { runTick } from "@/lib/jobs/tick";
-import { resolveSession, startSession, submitRequest } from "@/lib/portal/service";
+import { resolveSession, submitRequest } from "@/lib/portal/service";
 import { emptyDraft, type Draft } from "@/lib/portal/schema";
 import { addParticipants, createCampaign, launchCampaign, revealInvitationLink } from "@/lib/staff/campaigns";
 import { assignRequest, reopenRequest, setChecklistItem, transitionRequest, WorkflowError } from "@/lib/staff/requests";
-import { admin, CLIENT_A, FORMER_ID, futurePeriod, invitationForClient, meta, staff, tech, TECH_ID, tokenFromLink, viewer } from "../support/fixtures";
+import { admin, CLIENT_A, FORMER_ID, futurePeriod, invitationForClient, meta, staff, startSession, tech, TECH_ID, tokenFromLink, viewer } from "../support/fixtures";
 
 const { start, end, year } = futurePeriod();
 

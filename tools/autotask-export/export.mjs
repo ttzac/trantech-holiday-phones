@@ -95,16 +95,22 @@ export function autotaskClient({ baseUrl, username, secret, integrationCode, fet
     }
   }
 
-  /** Runs a query and follows nextPageUrl until every record is fetched. */
+  /**
+   * Runs a query and follows nextPageUrl until every record is fetched. A query sent with POST
+   * returns a ".../query/next?paging=…" URL that only accepts POST with the same body (GET gets 405).
+   */
   async function queryAll(entity, filter, includeFields, onPage) {
     const items = [];
-    let page = await call(`${root}${entity}/query`, { method: "POST", body: JSON.stringify({ MaxRecords: PAGE_SIZE, IncludeFields: includeFields, Filter: filter }) });
-    for (;;) {
+    const body = JSON.stringify({ MaxRecords: PAGE_SIZE, IncludeFields: includeFields, Filter: filter });
+    let page = await call(`${root}${entity}/query`, { method: "POST", body });
+    for (const seen = new Set(); ; ) {
       items.push(...(page.items ?? []));
       onPage?.(items.length);
       const next = page.pageDetails?.nextPageUrl;
-      if (!next) return items;
-      page = await call(next, { method: "GET" });
+      if (!next || !page.items?.length) return items;
+      if (seen.has(next)) throw new AutotaskError(`Autotask returned the same ${entity} page twice; stopping so the export doesn't loop.`);
+      seen.add(next);
+      page = await call(next, { method: "POST", body });
     }
   }
 
@@ -130,14 +136,18 @@ const clean = (v) => (v == null ? null : String(v).trim() || null);
 /** Fetches companies and contacts in parallel and nests contacts under their company. */
 export async function exportDirectory(client, { includeInactive = false, types = [], log = () => {}, onProgress = () => {} } = {}) {
   const typeLabels = await client.picklist("Companies", "companyType");
-  const companyFilter = [includeInactive ? { op: "gt", field: "id", value: 0 } : { op: "eq", field: "isActive", value: true }];
+  // Company 0 is the Autotask account's own company (TranTech itself), never a client.
+  const companyFilter = [{ op: "gt", field: "id", value: 0 }];
+  if (!includeInactive) companyFilter.push({ op: "eq", field: "isActive", value: true });
   if (types.length) {
     const wanted = types.map((t) => t.toLowerCase());
     const values = [...typeLabels].filter(([, label]) => wanted.includes(String(label).toLowerCase())).map(([v]) => Number(v));
     if (!values.length) throw new AutotaskError(`None of these company types exist in Autotask: ${types.join(", ")}. Available: ${[...typeLabels.values()].join(", ")}.`);
     companyFilter.push({ op: "in", field: "companyType", value: values });
   }
-  const contactFilter = [includeInactive ? { op: "gt", field: "id", value: 0 } : { op: "eq", field: "isActive", value: 1 }];
+  // Skips the account's own staff (company 0) as well.
+  const contactFilter = [{ op: "gt", field: "companyID", value: 0 }];
+  if (!includeInactive) contactFilter.push({ op: "eq", field: "isActive", value: 1 });
 
   let nCompanies = 0;
   let nContacts = 0;
@@ -168,7 +178,7 @@ export async function exportDirectory(client, { includeInactive = false, types =
     byCompany.set(c.companyID, list);
   }
   const out = companies
-    .filter((c) => clean(c.companyName))
+    .filter((c) => Number.isInteger(c.id) && c.id > 0 && clean(c.companyName))
     .map((c) => ({
       id: c.id,
       name: clean(c.companyName),

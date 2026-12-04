@@ -1,6 +1,6 @@
 import { SettingsNav } from "./nav";
 import { can, requireStaff } from "@/lib/auth/staff";
-import { PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui/page-header";
 
 export default async function SettingsLayout({ children }: LayoutProps<"/app/settings">) {
   const staff = await requireStaff();

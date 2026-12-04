@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthCard } from "@/components/staff/auth-card";
-import { Notice } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Alert } from "@/components/ui/alert";
+import { Divider } from "@/components/ui/divider";
+import { LinkButton } from "@/components/ui/link-button";
+import { Radio, RadioGroup } from "@/components/ui/radio";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { getStaffState } from "@/lib/auth/staff";
 import { ssoEnabled } from "@/lib/auth/sso";
 import { sql } from "@/lib/db";
@@ -23,23 +25,25 @@ export default async function SignInPage({ searchParams }: PageProps<"/staff/sig
   if (localDevAuthEnabled()) {
     const staff = await sql()<{ id: string; fullName: string; role: string; isActive: boolean }[]>`
       select id, full_name, role, is_active from app.staff_profiles order by is_active desc, role, full_name`;
+    const defaultStaff = staff.find((s) => s.role === "admin" && s.isActive)?.id;
     return (
       <AuthCard title="Sign in (local development)" description="Supabase Auth is bypassed on this machine only. This mode cannot run on Vercel or against a remote database.">
-        {sp.error === "inactive" && <Notice tone="danger" className="mb-4">That account is deactivated.</Notice>}
-        <form action={devSignIn} className="space-y-2">
-          {staff.map((s) => (
-            <label key={s.id} className="choice py-3">
-              <input type="radio" name="staffId" value={s.id} defaultChecked={s.role === "admin" && s.isActive} />
-              <span>
-                <span className="block text-[14px] font-medium text-ink">{s.fullName}</span>
-                <span className="block text-[13px] text-muted">
-                  {ROLE_LABEL[s.role]}
-                  {!s.isActive && " · deactivated"}
+        {sp.error === "inactive" && <Alert tone="error" title="That account is deactivated." className="mb-4" />}
+        <form action={devSignIn} className="flex flex-col gap-4">
+          <RadioGroup aria-label="Staff member" name="staffId" defaultValue={defaultStaff}>
+            {staff.map((s) => (
+              <Radio key={s.id} value={s.id} className="items-start rounded-md border border-line p-3 data-selected:border-accent data-selected:bg-accent-soft">
+                <span>
+                  <span className="block text-base font-medium text-fg">{s.fullName}</span>
+                  <span className="block text-sm text-fg-secondary">
+                    {ROLE_LABEL[s.role]}
+                    {!s.isActive && " · deactivated"}
+                  </span>
                 </span>
-              </span>
-            </label>
-          ))}
-          <SubmitButton className="mt-4 w-full" size="lg" pendingLabel="Signing in…">
+              </Radio>
+            ))}
+          </RadioGroup>
+          <SubmitButton className="w-full" size="lg" pendingLabel="Signing in…">
             Sign in
           </SubmitButton>
         </form>
@@ -60,24 +64,22 @@ export default async function SignInPage({ searchParams }: PageProps<"/staff/sig
       title="Staff sign in"
       description="TranTech staff only. You'll confirm with your authenticator app next."
       footer={
-        <Link href="/staff/forgot" className="link">
+        <LinkButton href="/staff/forgot" tone="gray">
           Forgot your password?
-        </Link>
+        </LinkButton>
       }
     >
-      {(sp.error === "inactive" || sp.error === "no-access") && <Notice tone="danger" className="mb-4">That account doesn&apos;t have staff access. Ask an administrator to add you.</Notice>}
-      {sp.error === "sso" && <Notice tone="danger" className="mb-4">Microsoft sign-in didn&apos;t complete. Try again, or use your email and password.</Notice>}
-      {sp.error === "rate" && <Notice tone="danger" className="mb-4">Too many attempts. Wait a few minutes and try again.</Notice>}
+      {(sp.error === "inactive" || sp.error === "no-access") && <Alert tone="error" title="That account doesn't have staff access. Ask an administrator to add you." className="mb-4" />}
+      {sp.error === "sso" && <Alert tone="error" title="Microsoft sign-in didn't complete. Try again, or use your email and password." className="mb-4" />}
+      {sp.error === "rate" && <Alert tone="error" title="Too many attempts. Wait a few minutes and try again." className="mb-4" />}
       {ssoEnabled() && (
         <>
           <form action={signInWithMicrosoft}>
-            <SubmitButton variant="secondary" size="lg" className="w-full" pendingLabel="Opening Microsoft…">
-              <MicrosoftMark /> Sign in with Microsoft
+            <SubmitButton variant="secondary" size="lg" className="w-full" pendingLabel="Opening Microsoft…" leadingIcon={<MicrosoftMark />}>
+              Sign in with Microsoft
             </SubmitButton>
           </form>
-          <div className="my-5 flex items-center gap-3 text-[12px] text-subtle">
-            <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
-          </div>
+          <Divider label="or" className="my-5" />
         </>
       )}
       <SignInForm />

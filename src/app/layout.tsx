@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Montserrat } from "next/font/google";
 import { headers } from "next/headers";
-import "./globals.css";
+import { Providers } from "@/components/providers";
+import "@/styles/globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 // Brand typeface, used only by the TranTech logo.
 const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["400", "800"] });
 
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f5f6f9",
+  themeColor: "#f7f7f8",
   width: "device-width",
   initialScale: 1,
 };
@@ -26,8 +27,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Every page is rendered per request so Next.js can apply the CSP nonce set in proxy.ts.
   await headers();
   return (
-    <html lang="en-AU" className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+    <html lang="en-AU" className={`${geist.variable} ${geistMono.variable} ${montserrat.variable} h-full`}>
+      <body className="min-h-full">
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

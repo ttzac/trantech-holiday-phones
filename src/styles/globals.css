@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "./theme.css";
+@import "./typography.css";
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    /* Reserve the scrollbar's space so content doesn't shift sideways between short and long pages. */
+    scrollbar-gutter: stable;
+  }
+  body {
+    background: var(--color-surface);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.4;
+  }
+  *, ::before, ::after {
+    border-color: var(--color-line);
+  }
+  ::selection {
+    background: var(--color-accent-soft-border);
+  }
+  /* Tab panels: a soft rise as content arrives, children staggered. display:none -> block restarts it on every switch. */
+  @keyframes tab-rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .tab-panel:not([hidden]) > * {
+    animation: tab-rise 420ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  .tab-panel:not([hidden]) > *:nth-child(2) { animation-delay: 50ms; }
+  .tab-panel:not([hidden]) > *:nth-child(3) { animation-delay: 100ms; }
+  .tab-panel:not([hidden]) > *:nth-child(n + 4) { animation-delay: 150ms; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

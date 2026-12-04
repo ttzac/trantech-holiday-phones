@@ -5,15 +5,18 @@ import { enqueueEmail } from "../email/outbox";
 import { checkForwardingNumber } from "../phone";
 import { checklistFor } from "../requests/checklist";
 import { todayIn, localDate, addDays } from "../time";
-import { draftSchema, emptyDraft, isMaterialChange, validateForSubmit, type Draft, type ValidationIssue } from "./schema";
+import { turnstileMode } from "../env";
+import { captchaSiteKey } from "../turnstile";
+import { GREETING_AUDIO_MAX_BYTES, sniffAudio, type AudioType } from "./audio";
+import { draftSchema, emptyDraft, isMaterialChange, needsGreeting, validateForSubmit, type Draft, type ValidationIssue } from "./schema";
 
 const SESSION_DAYS = 30;
 
-type Meta = { fingerprint: string };
+export type Meta = { fingerprint: string };
 
 export type InvitationState = "ok" | "invalid" | "expired" | "revoked" | "closed";
 
-type InvitationRow = {
+export type InvitationRow = {
   id: string;
   participantId: string;
   campaignId: string;
@@ -28,7 +31,7 @@ type InvitationRow = {
   clientArchived: boolean;
 };
 
-function invitationState(row: InvitationRow | undefined): InvitationState {
+export function invitationState(row: InvitationRow | undefined): InvitationState {
   if (!row) return "invalid";
   if (row.status === "revoked") return "revoked";
   if (row.clientArchived) return "closed";
@@ -37,7 +40,7 @@ function invitationState(row: InvitationRow | undefined): InvitationState {
   return "ok";
 }
 
-async function findInvitation(tx: Tx | ReturnType<typeof sql>, token: string): Promise<InvitationRow | undefined> {
+export async function findInvitation(tx: Tx | ReturnType<typeof sql>, token: string): Promise<InvitationRow | undefined> {
   const [row] = await tx<InvitationRow[]>`
     select i.id, i.participant_id, i.campaign_id, i.client_id, i.status, i.expires_at, i.replaced_by,
            c.status as campaign_status, c.name as campaign_name, c.response_deadline,
@@ -49,7 +52,7 @@ async function findInvitation(tx: Tx | ReturnType<typeof sql>, token: string): P
   return row;
 }
 
-async function supportContact() {
+export async function supportContact() {
   const [s] = await sql()<{ companyName: string; supportEmail: string; supportPhone: string }[]>`
     select company_name, support_email, support_phone from app.settings where id = 1`;
   return s;
@@ -83,32 +86,32 @@ export async function previewInvitation(token: string, meta: Meta) {
     businessName: row.businessName,
     campaignName: row.campaignName,
     responseDeadline: row.responseDeadline,
+    // Public by design; served from here so it never needs a NEXT_PUBLIC_ variable. Null = no widget (local dev only).
+    captchaSiteKey: captchaSiteKey(),
+    verificationAvailable: turnstileMode() !== "unavailable",
   };
 }
 
-/** An explicit click on "Continue". Creates a narrowly scoped session bound to one invitation. */
-export async function startSession(token: string, meta: Meta): Promise<{ ok: true; sessionToken: string; maxAge: number } | { ok: false; state: InvitationState }> {
-  if (!isWellFormedToken(token)) return { ok: false, state: "invalid" };
-  return withSystemTx({ type: "client" }, async (tx) => {
-    const row = await findInvitation(tx, token);
-    const state = invitationState(row);
-    if (state !== "ok" || !row) return { ok: false as const, state };
-
-    const sessionToken = generateToken();
-    const expires = new Date(Math.min(row.expiresAt.getTime(), Date.now() + SESSION_DAYS * 86_400_000));
-    await tx`
-      insert into app.client_sessions (invitation_id, session_hash, expires_at)
-      values (${row.id}, ${hashToken(sessionToken, "session")}, ${expires})`;
-    await tx`
-      update app.invitations
-         set first_interaction_at = coalesce(first_interaction_at, now()), last_interaction_at = now()
-       where id = ${row.id}`;
-    await tx`
-      insert into app.invitation_events (invitation_id, kind, client_fingerprint)
-      values (${row.id}, 'interaction', ${meta.fingerprint}), (${row.id}, 'session_started', ${meta.fingerprint})`;
-    await ensureRequest(tx, row);
-    return { ok: true as const, sessionToken, maxAge: Math.floor((expires.getTime() - Date.now()) / 1000) };
-  });
+/**
+ * Opens a narrowly scoped session bound to one invitation. This is the only place a client session
+ * is created, and its only caller is `confirmVerification` (verification.ts), which has just checked
+ * the emailed code inside the same transaction. Nothing else may call it.
+ */
+export async function openSession(tx: Tx, row: InvitationRow, meta: Meta): Promise<{ sessionToken: string; maxAge: number }> {
+  const sessionToken = generateToken();
+  const expires = new Date(Math.min(row.expiresAt.getTime(), Date.now() + SESSION_DAYS * 86_400_000));
+  await tx`
+    insert into app.client_sessions (invitation_id, session_hash, expires_at)
+    values (${row.id}, ${hashToken(sessionToken, "session")}, ${expires})`;
+  await tx`
+    update app.invitations
+       set first_interaction_at = coalesce(first_interaction_at, now()), last_interaction_at = now()
+     where id = ${row.id}`;
+  await tx`
+    insert into app.invitation_events (invitation_id, kind, client_fingerprint)
+    values (${row.id}, 'interaction', ${meta.fingerprint}), (${row.id}, 'session_started', ${meta.fingerprint})`;
+  await ensureRequest(tx, row);
+  return { sessionToken, maxAge: Math.floor((expires.getTime() - Date.now()) / 1000) };
 }
 
 async function ensureRequest(tx: Tx, inv: { participantId: string; campaignId: string; clientId: string }) {
@@ -316,6 +319,12 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
       allowedLocationIds: allowedLocations,
       allowedPhoneSystemIds: allowedSystems,
     });
+    // An audio greeting must be a recording that really belongs to this request.
+    const wantsAudio = draft.operation !== "normal" && needsGreeting(draft.callOption ?? undefined) && draft.greetingMode === "audio";
+    if (wantsAudio && draft.greetingAudio) {
+      const [a] = await tx<{ id: string }[]>`select id from app.greeting_audio where id = ${draft.greetingAudio.id} and request_id = ${req.id}`;
+      if (!a) issues.push({ step: 3, path: "greetingAudio", message: "We couldn't find your recording. Please record or upload it again." });
+    }
     if (issues.length) return { ok: false as const, reason: "invalid" as const, issues };
 
     let previous: Draft | null = null;
@@ -343,7 +352,7 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
         (request_id, revision_number, payload, greeting_text, greeting_template_id, call_option, forward_number, is_material_change, idempotency_key, submitted_by)
       values
         (${req.id}, ${revisionNumber}, ${tx.json({ ...draft, step: 4 } as never)},
-         ${isNormal || draft.greetingMode === "assist" ? "" : draft.greetingText.trim()},
+         ${isNormal || draft.greetingMode === "assist" || draft.greetingMode === "audio" ? "" : draft.greetingText.trim()},
          ${draft.greetingMode === "template" ? draft.templateId : null},
          ${isNormal ? "normal" : draft.callOption ?? "recommend"},
          ${forward?.ok ? forward.e164 : null}, ${material}, ${idempotencyKey}, 'client')
@@ -440,6 +449,76 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
 
     return { ok: true as const, reference: req.reference, revisionNumber, submittedAt: rev.submittedAt.toISOString(), duplicate: false, draftVersion: updated.draftVersion };
   });
+}
+
+export type StoreAudioResult =
+  | { ok: true; audio: { id: string; bytes: number; contentType: AudioType; durationMs: number | null; source: "recorded" | "uploaded"; name: string } }
+  | { ok: false; reason: "unsupported" | "too_large" | "empty" | "locked" };
+
+/**
+ * Stores a client's audio greeting. The format is decided from the bytes, never from what the browser
+ * declared. Scoped to the session's own request. Superseded recordings that no submitted revision
+ * refers to are removed so abandoned takes don't pile up.
+ */
+export async function storeGreetingAudio(
+  s: SessionRow,
+  input: { data: Uint8Array; durationMs: number | null; source: "recorded" | "uploaded"; name: string },
+): Promise<StoreAudioResult> {
+  if (input.data.byteLength === 0) return { ok: false, reason: "empty" };
+  if (input.data.byteLength > GREETING_AUDIO_MAX_BYTES) return { ok: false, reason: "too_large" };
+  const contentType = sniffAudio(input.data);
+  if (!contentType) return { ok: false, reason: "unsupported" };
+  const durationMs = input.durationMs !== null && Number.isFinite(input.durationMs) ? Math.max(0, Math.min(600_000, Math.round(input.durationMs))) : null;
+  const name = Array.from(input.name).filter((c) => c.charCodeAt(0) >= 32).join("").slice(0, 200);
+
+  return withSystemTx({ type: "client", id: s.invitationId }, async (tx) => {
+    const [req] = await tx<{ id: string; responseStatus: string }[]>`
+      select id, response_status from app.requests where participant_id = ${s.participantId} for update`;
+    if (!req || !DRAFT_EDITABLE.includes(req.responseStatus)) return { ok: false as const, reason: "locked" as const };
+    const [row] = await tx<{ id: string }[]>`
+      insert into app.greeting_audio (request_id, client_id, content_type, byte_size, duration_ms, source, original_name, data)
+      values (${req.id}, ${s.clientId}, ${contentType}, ${input.data.byteLength}, ${durationMs}, ${input.source}, ${name || null}, ${Buffer.from(input.data)})
+      returning id`;
+    await removeUnreferencedAudio(tx, req.id, row.id);
+    return { ok: true as const, audio: { id: row.id, bytes: input.data.byteLength, contentType, durationMs, source: input.source, name } };
+  });
+}
+
+/** Deletes this request's recordings that no submitted revision uses (optionally keeping one). */
+async function removeUnreferencedAudio(tx: Tx, requestId: string, keepId: string | null) {
+  await tx`
+    delete from app.greeting_audio a
+     where a.request_id = ${requestId}
+       and (${keepId}::uuid is null or a.id <> ${keepId}::uuid)
+       and not exists (
+         select 1 from app.request_revisions r
+          where r.request_id = a.request_id and r.payload->'greetingAudio'->>'id' = a.id::text)`;
+}
+
+/** Discards a recording the client no longer wants. Recordings in a submitted revision are kept. */
+export async function discardGreetingAudio(s: SessionRow, audioId: string): Promise<{ ok: boolean }> {
+  return withSystemTx({ type: "client", id: s.invitationId }, async (tx) => {
+    const [req] = await tx<{ id: string; responseStatus: string }[]>`
+      select id, response_status from app.requests where participant_id = ${s.participantId} for update`;
+    if (!req || !DRAFT_EDITABLE.includes(req.responseStatus)) return { ok: false };
+    await tx`
+      delete from app.greeting_audio a
+       where a.id = ${audioId} and a.request_id = ${req.id}
+         and not exists (
+           select 1 from app.request_revisions r
+            where r.request_id = a.request_id and r.payload->'greetingAudio'->>'id' = a.id::text)`;
+    return { ok: true };
+  });
+}
+
+/** Audio for the portal's own player, only if it belongs to the session's request. */
+export async function readGreetingAudio(s: SessionRow, audioId: string) {
+  const [row] = await sql()<{ contentType: string; data: Buffer }[]>`
+    select a.content_type, a.data
+      from app.greeting_audio a
+      join app.requests r on r.id = a.request_id
+     where a.id = ${audioId} and r.participant_id = ${s.participantId} and a.client_id = ${s.clientId}`;
+  return row ?? null;
 }
 
 export { localDate };

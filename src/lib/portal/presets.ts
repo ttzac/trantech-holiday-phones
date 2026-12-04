@@ -57,6 +57,17 @@ export function holidayPeriod(h: HolidayOption, newId: () => string): Period {
   };
 }
 
+/** Whole days a closure lasts in the client's timezone, or null when its dates or times aren't set. */
+export function periodDays(p: Period, timezone: string): number | null {
+  if (!p.startDate || !p.endDate || !p.startTime || !p.endTime) return null;
+  try {
+    const ms = zonedToUtc(p.endDate, p.endTime, timezone).getTime() - zonedToUtc(p.startDate, p.startTime, timezone).getTime();
+    return Math.round(ms / 86_400_000);
+  } catch {
+    return null;
+  }
+}
+
 export function describePeriod(p: Period, timezone: string): string {
   if (!p.startDate || !p.endDate) return "Dates not set yet";
   if (p.kind === "reduced_hours") {
@@ -64,14 +75,8 @@ export function describePeriod(p: Period, timezone: string): string {
     return p.dailyOpen && p.dailyClose ? `${range}: open ${formatTime(p.dailyOpen)} to ${formatTime(p.dailyClose)}, holiday greeting outside those hours` : range;
   }
   if (!p.startTime || !p.endTime) return `${formatShortDate(p.startDate)} to ${formatShortDate(p.endDate)}`;
-  let days = "";
-  try {
-    const ms = zonedToUtc(p.endDate, p.endTime, timezone).getTime() - zonedToUtc(p.startDate, p.startTime, timezone).getTime();
-    const d = Math.round(ms / 86_400_000);
-    days = d >= 2 ? ` (${d} days)` : "";
-  } catch {
-    days = "";
-  }
+  const d = periodDays(p, timezone);
+  const days = d !== null && d >= 2 ? ` (${d} days)` : "";
   const from = p.startTime === "00:00" ? `the start of ${formatShortDate(p.startDate)}` : `${formatShortDate(p.startDate)} at ${formatTime(p.startTime)}`;
   const to = p.endTime === "00:00" ? `the start of ${formatShortDate(p.endDate)}` : `${formatShortDate(p.endDate)} at ${formatTime(p.endTime)}`;
   return `Closed from ${from} until ${to}${days}`;

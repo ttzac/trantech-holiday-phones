@@ -42,4 +42,4 @@ Implemented: see [sso.md](sso.md). Microsoft sign-in replaces the password step 
 
 ## Clients
 
-No accounts. See security.md: link (`/r#k=token`) → explicit Continue → `ttpp_portal` cookie (HttpOnly, Secure, SameSite=Strict, ≤ 30 days and never past the link's expiry). The session can read and write only that participant's request.
+No accounts. See security.md: link (`/r#k=token`) → Turnstile check → 6-digit code emailed to the invitee → `ttpp_portal` cookie (HttpOnly, Secure, SameSite=Strict, ≤ 30 days and never past the link's expiry). The session can read and write only that participant's request.

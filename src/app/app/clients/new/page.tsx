@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui/page-header";
 import { asStaff, requireStaff } from "@/lib/auth/staff";
 import { directoryConfigured } from "@/lib/directory/crypto";
 import { NewClientForm } from "./new-client";

@@ -16,6 +16,10 @@ const schema = z.object({
     .string()
     .refine((v) => Buffer.from(v, "base64").length === 32, "DIRECTORY_ENCRYPTION_KEY must be 32 bytes, base64-encoded")
     .optional(),
+  // Cloudflare Turnstile bot check on the client portal. The site key is public by design but is served
+  // from the server (not a NEXT_PUBLIC_ variable). Unset in production = the portal refuses to open.
+  TURNSTILE_SITE_KEY: z.string().min(8).optional(),
+  TURNSTILE_SECRET_KEY: z.string().min(8).optional(),
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(20).optional(),
   SUPABASE_SECRET_KEY: z.string().min(20).optional(),
@@ -69,4 +73,17 @@ export function localDevAuthEnabled(): boolean {
   if (process.env.NODE_ENV === "production" && process.env.ALLOW_LOCAL_DEV_AUTH_IN_PROD_BUILD !== "test-only") return false;
   const host = new URL(e.DATABASE_URL).hostname;
   return host === "localhost" || host === "127.0.0.1" || host === "::1";
+}
+
+/**
+ * Turnstile bot check for the client portal.
+ *  - "on": both keys are set.
+ *  - "skipped": no keys, but this is a local developer or test run (never production).
+ *  - "unavailable": no keys in production. The portal fails closed rather than open without a check.
+ */
+export function turnstileMode(): "on" | "skipped" | "unavailable" {
+  const e = env();
+  if (e.TURNSTILE_SITE_KEY && e.TURNSTILE_SECRET_KEY) return "on";
+  if (localDevAuthEnabled() || process.env.NODE_ENV !== "production") return "skipped";
+  return "unavailable";
 }

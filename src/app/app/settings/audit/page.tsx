@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { buttonClass, Empty, Panel } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
 import { asStaff, requireStaff } from "@/lib/auth/staff";
 import { formatInstant } from "@/lib/time";
@@ -25,34 +28,36 @@ export default async function AuditPage({ searchParams }: PageProps<"/app/settin
       title="Audit log"
       description="Append-only. Records who did what and when. Tokens and secrets are never recorded."
       actions={
-        <form className="flex gap-2" action="/app/settings/audit">
+        <form className="flex items-center gap-2" action="/app/settings/audit">
           <Select name="area" aria-label="Area" size="sm" className="w-36" defaultValue={area} options={[{ value: "", label: "Everything" }, ...areas.map((a) => ({ value: a, label: a }))]} />
-          <input name="q" defaultValue={q} aria-label="Search" placeholder="Search" className="control h-8 min-h-8 w-40 py-1 text-[13px]" />
-          <button className={buttonClass("secondary", "sm")}>Filter</button>
+          <Input name="q" defaultValue={q} aria-label="Search" placeholder="Search" className="w-40" inputClassName="h-8" />
+          <Button type="submit" variant="secondary" size="xs">
+            Filter
+          </Button>
         </form>
       }
     >
       {rows.length === 0 ? (
-        <Empty title="No matching events" />
+        <EmptyState title="No matching events" description="Try a different area or search term." />
       ) : (
-        <ol className="divide-y divide-line">
+        <ol className="divide-y divide-line-subtle">
           {rows.map((r) => (
-            <li key={r.id} className="grid gap-1 px-5 py-2.5 text-[13px] sm:grid-cols-[150px_170px_1fr]">
-              <span className="tabular text-muted">{formatInstant(r.occurredAt, "Australia/Brisbane")}</span>
-              <span className="truncate text-ink-2">{r.actorType === "staff" ? r.actorLabel : r.actorType === "client" ? `Client${r.actorLabel ? ` (${r.actorLabel})` : ""}` : "System"}</span>
+            <li key={r.id} className="grid gap-1 px-5 py-3 text-base sm:grid-cols-[170px_170px_1fr]">
+              <span className="tabular text-fg-muted">{formatInstant(r.occurredAt, "Australia/Brisbane")}</span>
+              <span className="truncate text-fg-secondary">{r.actorType === "staff" ? r.actorLabel : r.actorType === "client" ? `Client${r.actorLabel ? ` (${r.actorLabel})` : ""}` : "System"}</span>
               <span>
-                <span className="text-ink">{r.summary}</span>
-                <span className="ml-2 font-mono text-[11px] text-subtle">{r.action}</span>
+                <span className="text-fg">{r.summary}</span>
+                <span className="ml-2 font-mono text-sm text-fg-muted">{r.action}</span>
               </span>
             </li>
           ))}
         </ol>
       )}
       {rows.length === 100 && (
-        <div className="border-t border-line px-5 py-3">
-          <Link className={buttonClass("secondary", "sm")} href={`/app/settings/audit?${new URLSearchParams({ area, q, before: String(rows[rows.length - 1].id) })}`}>
+        <div className="border-t border-line-subtle px-5 py-3">
+          <ButtonLink variant="secondary" size="xs" href={`/app/settings/audit?${new URLSearchParams({ area, q, before: String(rows[rows.length - 1].id) })}`}>
             Older
-          </Link>
+          </ButtonLink>
         </div>
       )}
     </Panel>

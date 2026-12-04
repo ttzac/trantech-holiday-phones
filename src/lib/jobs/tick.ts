@@ -210,6 +210,7 @@ async function cleanup() {
   const db = sql();
   const [rl] = await db<{ n: number }[]>`with d as (delete from app.rate_limits where window_start < now() - interval '1 day' returning 1) select count(*)::int as n from d`;
   const [cs] = await db<{ n: number }[]>`with d as (delete from app.client_sessions where expires_at < now() - interval '30 days' returning 1) select count(*)::int as n from d`;
+  await db`delete from app.portal_challenges where expires_at < now() - interval '1 day'`;
   await db`delete from app.job_runs where started_at < now() - interval '90 days'`;
   const [settings] = await db<{ auditRetentionMonths: number }[]>`select audit_retention_months from app.settings where id = 1`;
   const audit = await db.begin(async (tx) => {

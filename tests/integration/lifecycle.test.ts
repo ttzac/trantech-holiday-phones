@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { sql } from "@/lib/db";
 import { processOutbox } from "@/lib/email/dispatch";
-import { loadPortal, previewInvitation, resolveSession, saveDraft, startSession, submitRequest } from "@/lib/portal/service";
+import { loadPortal, previewInvitation, resolveSession, saveDraft, submitRequest } from "@/lib/portal/service";
 import { emptyDraft, type Draft } from "@/lib/portal/schema";
 import { addParticipants, createCampaign, launchCampaign, revealInvitationLink, revokeInvitation, rotateInvitation } from "@/lib/staff/campaigns";
-import { admin, CLIENT_A, CLIENT_B, futurePeriod, invitationForClient, meta, tokenFromLink } from "../support/fixtures";
+import { admin, CLIENT_A, CLIENT_B, futurePeriod, invitationForClient, meta, startSession, tokenFromLink } from "../support/fixtures";
 
 const { start, end, year } = futurePeriod();
 let campaignId: string;

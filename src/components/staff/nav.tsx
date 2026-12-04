@@ -1,13 +1,17 @@
 "use client";
 
-import { Activity, CalendarDays, Building2, Inbox, LayoutGrid, LogOut, Megaphone, Menu, MessageSquareText, Settings, X } from "lucide-react";
-import Link, { useLinkStatus } from "next/link";
+import { Activity, Building2, CalendarDays, ChevronRight, Inbox, LayoutGrid, LogOut, Megaphone, Menu as MenuIcon, MessageSquareText, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { Dialog, Modal, ModalOverlay, Tooltip, TooltipTrigger, Button as AriaButton } from "react-aria-components";
+import { useState, type ReactNode } from "react";
+import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import { TranTechLogo } from "@/components/brand/logo";
-import { cx } from "@/components/ui";
-import { useGlide } from "@/components/ui/glide";
+import { Avatar } from "@/components/ui/avatar";
+import { Counter } from "@/components/ui/counter";
+import { IconButton } from "@/components/ui/icon-button";
+import { NavCollapsedContext, navItemClass } from "@/components/ui/nav-item";
+import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
+import { cx } from "@/utils/cx";
 
 const items = [
   { href: "/app", label: "Overview", icon: LayoutGrid, exact: true },
@@ -20,36 +24,33 @@ const items = [
   { href: "/app/settings", label: "Settings", icon: Settings },
 ];
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+function isActive(pathname: string, href: string, exact?: boolean) {
+  return exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
 }
 
-/**
- * Immediate feedback while a navigation is in flight (slow network, or the route shell wasn't
- * prefetched yet): a cyan edge on the clicked item. Delayed by animate-appear so quick
- * navigations don't flicker.
- */
-function PendingMark() {
-  const { pending } = useLinkStatus();
-  if (!pending) return null;
-  return <span aria-hidden data-pending className="absolute inset-y-2 left-0 w-0.5 animate-appear rounded-full bg-accent" />;
-}
-
-/** The active highlight glides from the previous item to the new one. */
-function NavList({ pathname, reviewCount }: { pathname: string; reviewCount: number }) {
-  const indicator = useGlide<HTMLSpanElement>(pathname);
+function NavList({ pathname, reviewCount, collapsed }: { pathname: string; reviewCount: number; collapsed: boolean }) {
   return (
-    <nav aria-label="Main" className="isolate flex flex-col gap-0.5">
+    <nav aria-label="Main" className="flex flex-col gap-0.5">
       {items.map(({ href, label, icon: Icon, exact }) => {
-        const active = exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
+        const active = isActive(pathname, href, exact);
+        const count = href === "/app/requests" && reviewCount > 0 ? reviewCount : undefined;
         return (
-          <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cx("relative flex h-9 items-center gap-2.5 rounded-[var(--radius-control)] px-3 text-[14px] transition-colors duration-150", active ? "font-medium text-ink" : "text-ink-2 hover:bg-[rgb(12_14_41/0.04)] hover:text-ink has-[[data-pending]]:bg-[rgb(12_14_41/0.04)] has-[[data-pending]]:text-ink")}>
-            {active && <span ref={indicator} aria-hidden className="absolute inset-0 -z-10 rounded-[var(--radius-control)] bg-surface shadow-[var(--shadow-hairline)] ring-1 ring-line" />}
-            <Icon size={16} strokeWidth={1.5} aria-hidden className={cx("transition-colors duration-200", active ? "text-brand" : "text-subtle")} />
-            <span className="flex-1">{label}</span>
-            {href === "/app/requests" && reviewCount > 0 && <span className="tabular text-[12px] font-medium text-muted">{reviewCount}</span>}
-            <PendingMark />
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            aria-label={collapsed ? (count ? `${label}, ${count} awaiting review` : label) : undefined}
+            title={collapsed ? label : undefined}
+            className={navItemClass({ active, collapsed })}
+          >
+            <Icon aria-hidden />
+            {!collapsed && (
+              <>
+                <span className="flex-1 truncate">{label}</span>
+                {count !== undefined && <Counter tone="alert">{count}</Counter>}
+              </>
+            )}
+            {collapsed && count !== undefined && <span aria-hidden className="absolute right-2.5 top-2 size-2 rounded-full bg-error ring-2 ring-app" />}
           </Link>
         );
       })}
@@ -57,8 +58,31 @@ function NavList({ pathname, reviewCount }: { pathname: string; reviewCount: num
   );
 }
 
-export function StaffNav({ name, role, counts, signOutAction, localMode }: { name: string; role: string; counts: { review: number }; signOutAction: () => Promise<void>; localMode: boolean }) {
+function Profile({ name, role, signOutAction, collapsed }: { name: string; role: string; signOutAction: () => Promise<void>; collapsed: boolean }) {
+  return (
+    <div className={cx("flex shrink-0 items-center gap-3 border-t border-line py-4", collapsed ? "flex-col px-2" : "px-4")}>
+      <Avatar name={name} size="md" />
+      {!collapsed && (
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-base font-medium text-fg">{name}</div>
+          <div className="truncate text-sm text-fg-muted">{role}</div>
+        </div>
+      )}
+      <form action={signOutAction}>
+        <TooltipTrigger delay={400} closeDelay={0}>
+          <IconButton type="submit" variant="ghost" size="sm" aria-label="Sign out">
+            <LogOut />
+          </IconButton>
+          <Tooltip placement="top">Sign out</Tooltip>
+        </TooltipTrigger>
+      </form>
+    </div>
+  );
+}
+
+export function StaffShell({ name, role, counts, signOutAction, localMode, children }: { name: string; role: string; counts: { review: number }; signOutAction: () => Promise<void>; localMode: boolean; children: ReactNode }) {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
   // Close the mobile menu after navigating.
   const [lastPath, setLastPath] = useState(pathname);
@@ -67,65 +91,76 @@ export function StaffNav({ name, role, counts, signOutAction, localMode }: { nam
     setOpen(false);
   }
 
-  const nav = <NavList pathname={pathname} reviewCount={counts.review} />;
+  const current = [...items].reverse().find((i) => isActive(pathname, i.href, i.exact)) ?? items[0];
+  const CurrentIcon = current.icon;
 
-  const footer = (
-    <div className="border-t border-line pt-3">
-      {localMode && <p className="mx-3 mb-3 rounded-[6px] bg-warning-soft px-2 py-1 text-[11px] font-medium text-warning">Local developer sign-in</p>}
-      <div className="flex items-center gap-2.5 px-2">
-        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-[12px] font-medium text-white">
-          {initials(name)}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium leading-tight text-ink">{name}</p>
-          <p className="truncate text-[12px] leading-tight text-muted">{role}</p>
-        </div>
-        <form action={signOutAction}>
-          <TooltipTrigger delay={400} closeDelay={0}>
-            <AriaButton type="submit" aria-label="Sign out" className="flex size-8 items-center justify-center rounded-[var(--radius-control)] text-subtle outline-none transition-colors hover:bg-[rgb(12_14_41/0.05)] hover:text-ink data-[focus-visible]:outline-2 data-[focus-visible]:outline-accent">
-              <LogOut size={16} strokeWidth={1.5} aria-hidden />
-            </AriaButton>
-            <Tooltip placement="top" offset={6} className="overlay rounded-[6px] bg-ink px-2 py-1 text-[12px] font-medium text-white [--pop-y:2px]">
-              Sign out
-            </Tooltip>
-          </TooltipTrigger>
-        </form>
-      </div>
-    </div>
-  );
+  const localBadge = localMode && <p className="mx-4 mb-3 rounded-sm bg-warning-soft px-2 py-1.5 text-sm font-medium text-warning-text">Local developer sign-in</p>;
 
   return (
-    <>
-      <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col gap-6 border-r border-line px-3 py-5 lg:flex">
-        <Link href="/app" className="px-3" aria-label="Phone Planner overview">
-          <TranTechLogo className="h-8 w-auto" />
-        </Link>
-        <div className="flex-1 overflow-y-auto">{nav}</div>
-        {footer}
-      </aside>
+    <div className="flex min-h-dvh bg-app">
+      <NavCollapsedContext.Provider value={collapsed}>
+        <aside
+          className={cx(
+            "sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-line bg-app transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex",
+            collapsed ? "w-[72px]" : "w-sidebar",
+          )}
+        >
+          <div className={cx("flex h-topbar shrink-0 items-center border-b border-line", collapsed ? "justify-center px-2" : "justify-between px-4")}>
+            {!collapsed && (
+              <Link href="/app" aria-label="Phone Planner overview" className="rounded-sm p-1 outline-none focus-visible:shadow-focus">
+                <TranTechLogo className="h-8 w-auto" />
+              </Link>
+            )}
+            <IconButton variant="ghost" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onPress={() => setCollapsed((c) => !c)}>
+              {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </IconButton>
+          </div>
+          <div className={cx("flex-1 overflow-y-auto overflow-x-hidden py-3", collapsed ? "px-3" : "px-4")}>
+            <NavList pathname={pathname} reviewCount={counts.review} collapsed={collapsed} />
+          </div>
+          {!collapsed && localBadge}
+          <Profile name={name} role={role} signOutAction={signOutAction} collapsed={collapsed} />
+        </aside>
+      </NavCollapsedContext.Provider>
 
-      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-canvas/95 px-4 backdrop-blur lg:hidden">
-        <Link href="/app" aria-label="Phone Planner overview">
-          <TranTechLogo className="h-7 w-auto" />
-        </Link>
-        <button type="button" onClick={() => setOpen(true)} className="flex size-9 items-center justify-center rounded-[var(--radius-control)] hover:bg-sunken" aria-label="Open menu" aria-expanded={open}>
-          <Menu size={20} strokeWidth={1.5} />
-        </button>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-topbar shrink-0 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6">
+          <IconButton variant="ghost" aria-label="Open menu" aria-expanded={open} className="lg:hidden" onPress={() => setOpen(true)}>
+            <MenuIcon />
+          </IconButton>
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-base">
+            <span aria-hidden className="hidden text-fg-secondary sm:block [&_svg]:size-4 [&_svg]:shrink-0">
+              <CurrentIcon />
+            </span>
+            <span className="hidden text-fg-secondary sm:inline">Phone Planner</span>
+            <ChevronRight aria-hidden className="hidden size-3.5 text-fg-disabled sm:block" />
+            <span aria-current="page" className="truncate font-medium text-fg">
+              {current.label}
+            </span>
+          </nav>
+        </header>
+        <main className="min-w-0 flex-1 px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pt-8">
+          <div className="mx-auto max-w-[1280px]">{children}</div>
+        </main>
       </div>
-      <ModalOverlay isOpen={open} onOpenChange={setOpen} isDismissable className="fixed inset-0 z-40 bg-[rgb(12_14_41/0.3)] data-[entering]:animate-fade data-[exiting]:animate-fade-out lg:hidden">
-        <Modal className="absolute inset-y-0 left-0 flex w-[280px] flex-col bg-canvas shadow-[var(--shadow-overlay)] outline-none data-[entering]:animate-drawer data-[exiting]:animate-drawer-out">
-          <Dialog aria-label="Menu" className="flex h-full flex-col gap-6 px-3 py-4 outline-none">
-            <div className="flex items-center justify-between px-3">
+
+      <ModalOverlay isOpen={open} onOpenChange={setOpen} isDismissable className="fixed inset-0 z-50 bg-inverse/30 backdrop-blur-[1px] lg:hidden">
+        <Modal className="absolute inset-y-0 left-0 flex w-[288px] max-w-[85vw] flex-col bg-app shadow-popover outline-none">
+          <Dialog aria-label="Menu" className="flex h-full flex-col outline-none">
+            <div className="flex h-topbar shrink-0 items-center justify-between border-b border-line px-4">
               <TranTechLogo className="h-7 w-auto" />
-              <AriaButton slot="close" onPress={() => setOpen(false)} className="flex size-9 items-center justify-center rounded-[var(--radius-control)] outline-none hover:bg-sunken data-[focus-visible]:outline-2 data-[focus-visible]:outline-accent" aria-label="Close menu">
-                <X size={18} strokeWidth={1.5} />
-              </AriaButton>
+              <IconButton variant="ghost" aria-label="Close menu" onPress={() => setOpen(false)}>
+                <X />
+              </IconButton>
             </div>
-            <div className="flex-1 overflow-y-auto">{nav}</div>
-            {footer}
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              <NavList pathname={pathname} reviewCount={counts.review} collapsed={false} />
+            </div>
+            {localBadge}
+            <Profile name={name} role={role} signOutAction={signOutAction} collapsed={false} />
           </Dialog>
         </Modal>
       </ModalOverlay>
-    </>
+    </div>
   );
 }

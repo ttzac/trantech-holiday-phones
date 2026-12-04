@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { cx, Empty, LinkButton, Notice, Panel, Status } from "@/components/ui";
+import { Alert } from "@/components/ui/alert";
+import { Card, CardBody } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LinkButton } from "@/components/ui/link-button";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
+import { ProgressBar } from "@/components/ui/progress-bar";
+import { Stat } from "@/components/ui/stat";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { asStaff, can, requireStaff } from "@/lib/auth/staff";
 import { emailConfigured } from "@/lib/env";
 import { IMPLEMENTATION_STATUS } from "@/lib/labels";
@@ -61,32 +67,45 @@ export default async function OverviewPage({ searchParams }: PageProps<"/app">) 
 
   return (
     <>
-      <header className="mb-6">
-        <p className="text-[13px] text-muted">{greeting}</p>
-        <h1 className="mt-0.5 text-[22px] text-ink">{nothingToDo ? "Nothing needs attention right now" : "Here's what needs doing"}</h1>
-      </header>
+      <PageHeader title={nothingToDo ? "Nothing needs attention right now" : "Here's what needs doing"} description={greeting} />
 
-      {denied && <Notice tone="warning" className="mb-4">You don&apos;t have permission for that page.</Notice>}
-      {data.failed > 0 && (
-        <Notice tone="danger" className="mb-4" title={`${data.failed} email${data.failed === 1 ? "" : "s"} failed to send recently`}>
-          {can(staff, "admin") ? <Link className="link" href="/app/settings/email">Review failed emails</Link> : "An administrator can review them in Settings → Email."}
-        </Notice>
-      )}
-      {!emailConfigured() && data.campaigns.length > 0 && (
-        <Notice tone="warning" className="mb-4" title="Email isn't set up">
-          Invitations and reminders aren&apos;t being emailed. Copy each client&apos;s link from their campaign.
-        </Notice>
-      )}
-
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Count label="To review" value={data.counts.review} href="/app/requests?view=review" urgent={data.counts.review > 0} />
-        <Count label="To configure" value={data.counts.ready} href="/app/requests?view=ready" />
-        <Count label="To verify" value={data.counts.configured} href="/app/requests?view=configured" />
-        <Count label="Closing within 7 days, not verified" value={data.counts.closingSoon} href="/app/requests?view=upcoming" urgent={data.counts.closingSoon > 0} />
+      <div className="mb-6 flex flex-col gap-3 empty:hidden">
+        {denied && <Alert tone="warning" title="You don't have permission for that page." />}
+        {data.failed > 0 && (
+          <Alert
+            tone="error"
+            title={`${data.failed} email${data.failed === 1 ? "" : "s"} failed to send recently`}
+            actions={
+              can(staff, "admin") ? (
+                <LinkButton href="/app/settings/email" size="sm">
+                  Review failed emails
+                </LinkButton>
+              ) : undefined
+            }
+          >
+            {can(staff, "admin") ? undefined : "An administrator can review them in Settings → Email."}
+          </Alert>
+        )}
+        {!emailConfigured() && data.campaigns.length > 0 && (
+          <Alert tone="warning" title="Email isn't set up">
+            Invitations and reminders aren&apos;t being emailed. Copy each client&apos;s link from their campaign.
+          </Alert>
+        )}
       </div>
 
+      <Card className="mb-6">
+        <CardBody>
+          <div className="grid grid-cols-2 gap-px bg-line-subtle md:grid-cols-4">
+            <Count label="To review" value={data.counts.review} href="/app/requests?view=review" urgent={data.counts.review > 0} />
+            <Count label="To configure" value={data.counts.ready} href="/app/requests?view=ready" />
+            <Count label="To verify" value={data.counts.configured} href="/app/requests?view=configured" />
+            <Count label="Closing within 7 days, not verified" value={data.counts.closingSoon} href="/app/requests?view=upcoming" urgent={data.counts.closingSoon > 0} />
+          </div>
+        </CardBody>
+      </Card>
+
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
+        <div className="flex min-w-0 flex-col gap-6">
           {data.closingSoon.length > 0 && <RequestList title="Closing soon — not yet verified" rows={data.closingSoon} href="/app/requests?view=upcoming" showClosure />}
           <RequestList title="Awaiting review" rows={data.review} href="/app/requests?view=review" empty="No new submissions to review." />
           <RequestList title="Ready to configure in Maxo" rows={data.ready} href="/app/requests?view=ready" empty="Nothing waiting for configuration." showClosure />
@@ -94,46 +113,51 @@ export default async function OverviewPage({ searchParams }: PageProps<"/app">) 
           {data.completed.length > 0 && <RequestList title="Completed this week" rows={data.completed} href="/app/requests?view=completed" />}
         </div>
 
-        <div className="space-y-6">
+        <div className="flex flex-col gap-6">
           {data.restore.length > 0 && (
             <Panel title="Restore normal operation">
-              <ul className="space-y-3 text-[13px]">
+              <ul className="flex flex-col gap-3">
                 {data.restore.map((t) => (
                   <li key={t.id}>
-                    <Link href={`/app/requests/${t.requestId}`} className="font-medium text-ink hover:underline">
+                    <LinkButton href={`/app/requests/${t.requestId}`} tone="black">
                       {t.businessName}
-                    </Link>
-                    <p className="text-muted">Due {formatInstant(t.dueAt, "Australia/Brisbane")}</p>
+                    </LinkButton>
+                    <p className="text-sm text-fg-muted">Due {formatInstant(t.dueAt, "Australia/Brisbane")}</p>
                   </li>
                 ))}
               </ul>
             </Panel>
           )}
-          <Panel title="Active campaigns" actions={<Link href="/app/campaigns" className="text-[13px] text-muted hover:text-ink">All</Link>}>
+          <Panel
+            title="Active campaigns"
+            actions={
+              <LinkButton href="/app/campaigns" tone="gray" size="sm">
+                All
+              </LinkButton>
+            }
+          >
             {data.campaigns.length === 0 ? (
-              <div className="text-[13px] text-muted">
+              <div className="flex flex-col items-start gap-3 text-base text-fg-secondary">
                 No campaign is running.
                 {can(staff, "operate") && (
-                  <LinkButton href="/app/campaigns/new" size="sm" className="mt-3">
+                  <LinkButton href="/app/campaigns/new" size="sm">
                     Start a campaign
                   </LinkButton>
                 )}
               </div>
             ) : (
-              <ul className="space-y-4">
+              <ul className="flex flex-col gap-5">
                 {data.campaigns.map((c) => {
                   const pct = c.total ? Math.round((c.responded / c.total) * 100) : 0;
                   return (
-                    <li key={c.id}>
-                      <Link href={`/app/campaigns/${c.id}`} className="text-[14px] font-medium text-ink hover:underline">
+                    <li key={c.id} className="flex flex-col gap-2">
+                      <LinkButton href={`/app/campaigns/${c.id}`} tone="black">
                         {c.name}
-                      </Link>
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken">
-                        <div className="h-full origin-left animate-fill rounded-full bg-brand" style={{ width: `${pct}%` }} />
-                      </div>
-                      <p className="tabular mt-1.5 text-[12px] text-muted">
+                      </LinkButton>
+                      <ProgressBar value={pct} label={`${c.name} responses`} labelPosition="right" />
+                      <p className="tabular text-sm text-fg-muted">
                         {c.responded} of {c.total} responded · {c.done} done
-                        {c.responseDeadline && (c.overdue ? <span className="text-warning"> · reply-by date passed</span> : ` · reply by ${formatShortDate(c.responseDeadline)}`)}
+                        {c.responseDeadline && (c.overdue ? <span className="text-warning-text"> · reply-by date passed</span> : ` · reply by ${formatShortDate(c.responseDeadline)}`)}
                       </p>
                     </li>
                   );
@@ -141,18 +165,25 @@ export default async function OverviewPage({ searchParams }: PageProps<"/app">) 
               </ul>
             )}
           </Panel>
-          <Panel title="Upcoming public holidays" actions={<Link href="/app/holidays" className="text-[13px] text-muted hover:text-ink">Calendar</Link>}>
+          <Panel
+            title="Upcoming public holidays"
+            actions={
+              <LinkButton href="/app/holidays" tone="gray" size="sm">
+                Calendar
+              </LinkButton>
+            }
+          >
             {data.holidays.length === 0 ? (
-              <p className="text-[13px] text-muted">None in the next six weeks.</p>
+              <p className="text-base text-fg-secondary">None in the next six weeks.</p>
             ) : (
-              <ul className="space-y-2.5 text-[13px]">
+              <ul className="flex flex-col gap-3">
                 {data.holidays.map((h) => (
-                  <li key={h.name + h.holidayDate} className="flex justify-between gap-3">
+                  <li key={h.name + h.holidayDate} className="flex justify-between gap-3 text-base">
                     <span>
-                      <span className="text-ink">{h.name}</span>
-                      <span className="block text-[12px] text-muted">{h.jurisdictions.length === 8 ? "All states" : h.jurisdictions.join(", ")}</span>
+                      <span className="text-fg">{h.name}</span>
+                      <span className="block text-sm text-fg-muted">{h.jurisdictions.length === 8 ? "All states" : h.jurisdictions.join(", ")}</span>
                     </span>
-                    <span className="tabular shrink-0 text-ink-2">{formatDate(h.holidayDate, { year: false })}</span>
+                    <span className="tabular shrink-0 text-fg-secondary">{formatDate(h.holidayDate, { year: false })}</span>
                   </li>
                 ))}
               </ul>
@@ -165,42 +196,39 @@ export default async function OverviewPage({ searchParams }: PageProps<"/app">) 
 }
 
 function Count({ label, value, href, urgent }: { label: string; value: number; href: string; urgent?: boolean }) {
-  return (
-    <Link href={href} className="group flex flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3.5 shadow-[var(--shadow-hairline)] transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-[var(--shadow-raised)]">
-      <span className="flex items-start justify-between gap-2 text-[13px] text-muted">
-        {label}
-        {urgent && <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent" />}
-      </span>
-      <span className={cx("tabular flex items-center justify-between text-[28px] font-semibold leading-none tracking-[-0.02em]", urgent ? "text-ink" : "text-ink-2")}>
-        {value}
-        <ArrowRight size={16} className="-translate-x-1 text-subtle opacity-0 transition-[opacity,translate] duration-200 group-hover:translate-x-0 group-hover:text-ink group-hover:opacity-100" aria-hidden />
-      </span>
-    </Link>
-  );
+  return <Stat label={label} href={href} value={<span className={urgent ? "text-fg" : "text-fg-secondary"}>{value}</span>} className="bg-surface" />;
 }
 
 function RequestList({ title, rows, href, empty, showClosure }: { title: string; rows: Row[]; href: string; empty?: string; showClosure?: boolean }): ReactNode {
   return (
-    <Panel title={title} flush actions={<Link href={href} className="text-[13px] text-muted hover:text-ink">View all</Link>}>
+    <Panel
+      title={title}
+      flush
+      actions={
+        <LinkButton href={href} tone="gray" size="sm">
+          View all
+        </LinkButton>
+      }
+    >
       {rows.length === 0 ? (
-        <Empty title={empty ?? "Nothing here"} />
+        <EmptyState title={empty ?? "Nothing here"} className="py-8" />
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-line-subtle">
           {rows.map((r) => (
-            <li key={r.id} className="relative flex items-center justify-between gap-4 px-5 py-3 transition-colors duration-150 hover:bg-[#fafbfd]">
+            <li key={r.id} className="relative flex items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-subtle">
               <div className="min-w-0">
-                <Link href={`/app/requests/${r.id}`} className="text-[14px] font-medium text-ink after:absolute after:inset-0">
+                <LinkButton href={`/app/requests/${r.id}`} tone="black" className="after:absolute after:inset-0">
                   {r.businessName}
-                </Link>
-                <p className="text-[12px] text-muted">
+                </LinkButton>
+                <p className="text-sm text-fg-muted">
                   <span className="font-mono">{r.reference}</span>
                   {r.assignedName && ` · ${r.assignedName}`}
-                  {r.needsReverification && <span className="text-warning"> · amended after setup</span>}
+                  {r.needsReverification && <span className="text-warning-text"> · amended after setup</span>}
                 </p>
               </div>
-              <div className="shrink-0 text-right">
-                <Status tone={IMPLEMENTATION_STATUS[r.implementationStatus].tone}>{IMPLEMENTATION_STATUS[r.implementationStatus].label}</Status>
-                {showClosure && r.closureStartsAt && <p className="tabular text-[12px] text-muted">Closes {formatInstant(r.closureStartsAt, r.timezone)}</p>}
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <StatusBadge tone={IMPLEMENTATION_STATUS[r.implementationStatus].tone}>{IMPLEMENTATION_STATUS[r.implementationStatus].label}</StatusBadge>
+                {showClosure && r.closureStartsAt && <p className="tabular text-sm text-fg-muted">Closes {formatInstant(r.closureStartsAt, r.timezone)}</p>}
               </div>
             </li>
           ))}

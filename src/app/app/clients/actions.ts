@@ -1,5 +1,6 @@
 "use server";
 
+import { zodFail, type FormState } from "@/lib/forms";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
@@ -27,7 +28,7 @@ import {
 } from "@/lib/staff/clients";
 import { directoryContactsForClient, getDirectoryCompany, searchDirectory, type DirectoryMatch, type DirectoryPick } from "@/lib/staff/directory";
 
-export type ActionState = { ok?: boolean; error?: string; message?: string } | undefined;
+export type ActionState = FormState;
 
 function fail(e: unknown, scope: string): ActionState {
   if (e instanceof PermissionError) return { error: e.message };
@@ -46,7 +47,7 @@ const contactIdList = (values: FormDataEntryValue[]) => values.map((v) => Number
 
 export async function createClientAction(_: ActionState, form: FormData): Promise<ActionState> {
   const c = clientInput(form);
-  if (!c.success) return { error: c.error.issues[0].message };
+  if (!c.success) return zodFail(c.error);
   const directoryId = String(form.get("directoryCompanyId") ?? "");
   let id: string;
   try {
@@ -57,7 +58,7 @@ export async function createClientAction(_: ActionState, form: FormData): Promis
       const primary = Number(form.get("primaryContactId") ?? "");
       const primaryContactId = Number.isSafeInteger(primary) && primary > 0 ? primary : null;
       const primaryEmail = String(form.get("primaryEmail") ?? "").trim().toLowerCase() || null;
-      if (primaryContactId !== null && form.get("confirmEmail") !== "on") return { error: "Confirm the invitation email before saving." };
+      if (primaryContactId !== null && form.get("confirmEmail") !== "on") return { error: "Confirm the invitation email before saving.", fieldErrors: { confirmEmail: "Tick this to confirm the invitation email." } };
       const built = await directoryContactsForClient(staff, directoryId, { contactIds: contactIdList(form.getAll("contactIds")), primaryContactId, primaryEmail });
       if ("error" in built) return { error: built.error };
       for (const b of built) {
@@ -67,7 +68,7 @@ export async function createClientAction(_: ActionState, form: FormData): Promis
       }
     } else if (form.get("contactName")) {
       const contact = contactSchema.safeParse({ fullName: form.get("contactName"), email: form.get("contactEmail") ?? "", phone: form.get("contactPhone") ?? "", roleTitle: "", isPrimary: true, receivesInvitations: true });
-      if (!contact.success) return { error: contact.error.issues[0].message };
+      if (!contact.success) return zodFail(contact.error);
       contacts = [contact.data];
     }
     id = await createClient(staff, c.data, contacts, directoryId || undefined);
@@ -100,7 +101,7 @@ export async function pickDirectoryCompanyAction(id: string): Promise<{ company:
 export async function updateClientAction(_: ActionState, form: FormData): Promise<ActionState> {
   const id = String(form.get("id"));
   const c = clientInput(form);
-  if (!c.success) return { error: c.error.issues[0].message };
+  if (!c.success) return zodFail(c.error);
   try {
     await updateClient(await assertStaff("admin"), id, c.data);
     revalidatePath(`/app/clients/${id}`);
@@ -137,7 +138,7 @@ export async function contactAction(_: ActionState, form: FormData): Promise<Act
         isPrimary: form.get("isPrimary") === "on",
         receivesInvitations: form.get("receivesInvitations") === "on",
       });
-      if (!c.success) return { error: c.error.issues[0].message };
+      if (!c.success) return zodFail(c.error);
       await saveContact(staff, clientId, contactId, c.data);
     }
     revalidatePath(`/app/clients/${clientId}`);
@@ -155,7 +156,7 @@ export async function locationAction(_: ActionState, form: FormData): Promise<Ac
     if (form.get("op") === "archive" && id) await archiveChild(staff, clientId, "location", id, form.get("archived") === "1");
     else {
       const l = locationSchema.safeParse(Object.fromEntries(form));
-      if (!l.success) return { error: l.error.issues[0].message };
+      if (!l.success) return zodFail(l.error);
       await saveLocation(staff, clientId, id, l.data);
     }
     revalidatePath(`/app/clients/${clientId}`);
@@ -173,7 +174,7 @@ export async function systemAction(_: ActionState, form: FormData): Promise<Acti
     if (form.get("op") === "archive" && id) await archiveChild(staff, clientId, "system", id, form.get("archived") === "1");
     else {
       const s = systemSchema.safeParse(Object.fromEntries(form));
-      if (!s.success) return { error: s.error.issues[0].message };
+      if (!s.success) return zodFail(s.error);
       await saveSystem(staff, clientId, id, s.data);
     }
     revalidatePath(`/app/clients/${clientId}`);

@@ -1,17 +1,22 @@
 "use client";
 
-import { Link2, MoreHorizontal } from "lucide-react";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
-import { buttonClass, cx, Notice } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Link2, MoreHorizontal, Search } from "lucide-react";
+import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button, type ButtonVariant } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Select } from "@/components/ui/select";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { cx } from "@/utils/cx";
 import { addClientsAction, participantAction, type ActionState } from "../actions";
+
+type MenuOp = { key: string; op: string; label: string; extra?: Record<string, string>; danger?: boolean };
 
 export function ParticipantMenu({ campaignId, participantId, invitationId, excluded, canRemind, live }: { campaignId: string; participantId: string; invitationId: string | null; excluded: boolean; canRemind: boolean; live: boolean }) {
   const [state, action, pending] = useActionState(participantAction, undefined);
-  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (state?.link) {
@@ -21,63 +26,66 @@ export function ParticipantMenu({ campaignId, participantId, invitationId, exclu
       );
     }
   }, [state]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
 
-  const item = (op: string, label: string, extra?: Record<string, string>, danger?: boolean) => (
-    <form action={action} onSubmit={() => setOpen(false)}>
-      <input type="hidden" name="id" value={campaignId} />
-      <input type="hidden" name="participantId" value={participantId} />
-      <input type="hidden" name="invitationId" value={invitationId ?? ""} />
-      <input type="hidden" name="op" value={op} />
-      {extra && Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <button type="submit" role="menuitem" className={cx("block w-full rounded-[6px] px-3 py-2 text-left text-[13px] hover:bg-sunken", danger ? "text-danger" : "text-ink")}>
-        {label}
-      </button>
-    </form>
-  );
+  const ops: MenuOp[] = [];
+  if (invitationId && live && canRemind) ops.push({ key: "remind", op: "remind", label: "Send a reminder now" });
+  if (invitationId && live) {
+    ops.push({ key: "rotate-send", op: "rotate", label: "Issue new link and email it", extra: { send: "1" } });
+    ops.push({ key: "rotate", op: "rotate", label: "Issue new link (don't email)" });
+    ops.push({ key: "revoke", op: "revoke", label: "Revoke link", danger: true });
+  }
+  const last: MenuOp = excluded ? { key: "include", op: "include", label: "Include in campaign" } : { key: "exclude", op: "exclude", label: "Remove from campaign", danger: true };
+
+  function run(key: string | number) {
+    const found = [...ops, last].find((o) => o.key === key);
+    if (!found) return;
+    const fd = new FormData();
+    fd.set("id", campaignId);
+    fd.set("participantId", participantId);
+    fd.set("invitationId", invitationId ?? "");
+    fd.set("op", found.op);
+    for (const [k, v] of Object.entries(found.extra ?? {})) fd.set(k, v);
+    startTransition(() => action(fd));
+  }
 
   return (
-    <div className="relative flex items-center justify-end gap-1" ref={ref}>
-      {live && invitationId && (
-        <form action={action}>
-          <input type="hidden" name="id" value={campaignId} />
-          <input type="hidden" name="invitationId" value={invitationId} />
-          <input type="hidden" name="op" value="copy" />
-          <button type="submit" disabled={pending} className={buttonClass("ghost", "sm", "h-7 px-2 text-[12px]")} title="Copy this client's personal link">
-            <Link2 size={14} aria-hidden /> {copied ? "Copied" : "Copy link"}
-          </button>
-        </form>
-      )}
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={buttonClass("ghost", "sm", "h-7 w-7 px-0")} aria-label="More actions">
-        <MoreHorizontal size={16} aria-hidden />
-      </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-8 z-20 w-56 rounded-[var(--radius-card)] border border-line bg-surface p-1 shadow-[var(--shadow-overlay)] animate-fade">
-          {invitationId && live && canRemind && item("remind", "Send a reminder now")}
-          {invitationId && live && item("rotate", "Issue new link and email it", { send: "1" })}
-          {invitationId && live && item("rotate", "Issue new link (don't email)")}
-          {invitationId && live && item("revoke", "Revoke link", undefined, true)}
-          {excluded ? item("include", "Include in campaign") : item("exclude", "Remove from campaign", undefined, true)}
-        </div>
-      )}
+    <div className="flex flex-col items-end gap-2">
+      <div className="flex items-center justify-end gap-1">
+        {live && invitationId && (
+          <form action={action}>
+            <input type="hidden" name="id" value={campaignId} />
+            <input type="hidden" name="invitationId" value={invitationId} />
+            <input type="hidden" name="op" value="copy" />
+            <Button type="submit" variant="ghost" size="2xs" isDisabled={pending} leadingIcon={<Link2 aria-hidden />}>
+              {copied ? "Copied" : "Copy link"}
+            </Button>
+          </form>
+        )}
+        <MenuTrigger>
+          <Button variant="ghost" size="2xs" iconOnly aria-label="More actions">
+            <MoreHorizontal aria-hidden />
+          </Button>
+          <Menu onAction={run} className="w-56">
+            {ops.map((o) => (
+              <MenuItem key={o.key} id={o.key} danger={o.danger}>
+                {o.label}
+              </MenuItem>
+            ))}
+            {ops.length > 0 && <MenuSeparator />}
+            <MenuItem id={last.key} danger={last.danger}>
+              {last.label}
+            </MenuItem>
+          </Menu>
+        </MenuTrigger>
+      </div>
       {(state?.error || state?.message || (state?.link && !copied)) && (
-        <div className="absolute right-0 top-8 z-10 w-72 rounded-[var(--radius-card)] border border-line bg-surface p-3 text-[12px] shadow-[var(--shadow-overlay)]" role="status">
-          {state.error && <p className="text-danger">{state.error}</p>}
-          {state.message && <p className="text-success">{state.message}</p>}
+        <div className="w-64 space-y-2 text-right text-sm" role="status">
+          {state.error && <p className="text-error-text">{state.error}</p>}
+          {state.message && <p className="text-success-text">{state.message}</p>}
           {state.link && !copied && (
             <>
-              <p className="mb-1 text-muted">Copy this link:</p>
-              <input readOnly value={state.link} className="control h-8 min-h-8 py-1 font-mono text-[11px]" onFocus={(e) => e.currentTarget.select()} />
+              <p className="text-fg-muted">Copy this link:</p>
+              <Input aria-label="Personal link" isReadOnly value={state.link} inputClassName="h-8 font-mono text-sm" />
             </>
           )}
         </div>
@@ -102,60 +110,68 @@ export function AddClients({ campaignId, clients, groups }: { campaignId: string
     setHandled(state);
     if (state?.ok) setSelected(new Set());
   }
-  if (clients.length === 0) return <p className="text-[13px] text-muted">Every active client is already in this campaign.</p>;
-  const allShown = shown.length > 0 && shown.every((c) => selected.has(c.id));
+  if (clients.length === 0) return <p className="text-base text-fg-secondary">Every active client is already in this campaign.</p>;
+  const shownSelected = shown.filter((c) => selected.has(c.id)).length;
+  const allShown = shown.length > 0 && shownSelected === shown.length;
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="id" value={campaignId} />
-      <div className="flex flex-wrap gap-2">
-        <input aria-label="Search clients" placeholder="Search clients" value={q} onChange={(e) => setQ(e.target.value)} className="control h-8 min-h-8 w-48 py-1 text-[13px]" />
-        <Select aria-label="State" size="sm" className="w-32" value={state2} onChange={setState2} options={[{ value: "", label: "All states" }, ...["QLD", "NSW", "ACT", "VIC", "TAS", "SA", "NT", "WA"].map((s) => ({ value: s, label: s }))]} />
-        {groups.length > 0 && (
-          <Select aria-label="Group" size="sm" className="w-44" value={group} onChange={setGroup} options={[{ value: "", label: "All groups" }, ...groups.map((g) => ({ value: g.id, label: g.name }))]} />
-        )}
+      <div className="space-y-2">
+        <Input aria-label="Search clients" placeholder="Search clients" icon={<Search aria-hidden />} value={q} onChange={setQ} />
+        <div className="flex flex-wrap gap-2">
+          <Select aria-label="State" size="sm" className="w-32" value={state2} onChange={setState2} options={[{ value: "", label: "All states" }, ...["QLD", "NSW", "ACT", "VIC", "TAS", "SA", "NT", "WA"].map((s) => ({ value: s, label: s }))]} />
+          {groups.length > 0 && (
+            <Select aria-label="Group" size="sm" className="w-44" value={group} onChange={setGroup} options={[{ value: "", label: "All groups" }, ...groups.map((g) => ({ value: g.id, label: g.name }))]} />
+          )}
+        </div>
       </div>
-      <div className="max-h-72 overflow-y-auto rounded-[var(--radius-card)] border border-line">
-        <label className="flex items-center gap-3 border-b border-line bg-sunken px-3 py-2 text-[12px] font-medium text-muted">
-          <input
-            type="checkbox"
-            checked={allShown}
-            onChange={(e) =>
+      <div className="max-h-72 overflow-y-auto rounded-md border border-line">
+        <div className="sticky top-0 z-10 border-b border-line bg-subtle px-3 py-2">
+          <Checkbox
+            isSelected={allShown}
+            isIndeterminate={shownSelected > 0 && !allShown}
+            onChange={(on) =>
               setSelected((s) => {
                 const n = new Set(s);
                 for (const c of shown) {
-                  if (e.target.checked) n.add(c.id);
+                  if (on) n.add(c.id);
                   else n.delete(c.id);
                 }
                 return n;
               })
             }
-          />
-          Select all shown ({shown.length})
-        </label>
+            className="text-sm text-fg-muted"
+          >
+            Select all shown ({shown.length})
+          </Checkbox>
+        </div>
         {shown.map((c) => (
-          <label key={c.id} className="flex items-center gap-3 border-b border-line px-3 py-2 text-[13px] last:border-b-0 hover:bg-[#fafbfd]">
-            <input
-              type="checkbox"
+          <div key={c.id} className="border-b border-line-subtle px-3 py-2 last:border-b-0 hover:bg-subtle">
+            <Checkbox
               name="clientIds"
               value={c.id}
-              checked={selected.has(c.id)}
-              onChange={(e) =>
+              isSelected={selected.has(c.id)}
+              onChange={(on) =>
                 setSelected((s) => {
                   const n = new Set(s);
-                  if (e.target.checked) n.add(c.id);
+                  if (on) n.add(c.id);
                   else n.delete(c.id);
                   return n;
                 })
               }
-            />
-            <span className="flex-1 text-ink">{c.businessName}</span>
-            <span className="text-[12px] text-muted">{c.jurisdiction}</span>
-            {!c.hasEmail && <span className="text-[12px] text-warning">No email</span>}
-          </label>
+              className="w-full"
+            >
+              <span className="flex flex-1 items-center gap-2">
+                <span className="flex-1 text-fg">{c.businessName}</span>
+                <span className="text-sm text-fg-muted">{c.jurisdiction}</span>
+                {!c.hasEmail && <span className="text-sm text-warning-text">No email</span>}
+              </span>
+            </Checkbox>
+          </div>
         ))}
       </div>
-      {state?.error && <Notice tone="danger">{state.error}</Notice>}
-      {state?.message && <Notice tone="success">{state.message}</Notice>}
+      {state?.error && <Alert tone="error" size="sm" title={state.error} />}
+      {state?.message && <Alert tone="success" size="sm" title={state.message} />}
       <SubmitButton variant="secondary" pendingLabel="Adding…">
         Add {selected.size || ""} selected
       </SubmitButton>
@@ -163,7 +179,7 @@ export function AddClients({ campaignId, clients, groups }: { campaignId: string
   );
 }
 
-export function CampaignAction({ action, campaignId, label, value, variant = "secondary", confirm }: { action: (s: ActionState, f: FormData) => Promise<ActionState>; campaignId: string; label: string; value?: string; variant?: "primary" | "secondary" | "danger"; confirm?: string }) {
+export function CampaignAction({ action, campaignId, label, value, variant = "secondary", confirm }: { action: (s: ActionState, f: FormData) => Promise<ActionState>; campaignId: string; label: string; value?: string; variant?: Extract<ButtonVariant, "primary" | "secondary" | "danger">; confirm?: string }) {
   const [state, formAction] = useActionState(action, undefined);
   return (
     <form action={formAction} onSubmit={(e) => confirm && !window.confirm(confirm) && e.preventDefault()} className="relative">
@@ -173,7 +189,7 @@ export function CampaignAction({ action, campaignId, label, value, variant = "se
         {label}
       </SubmitButton>
       {(state?.error || state?.message) && (
-        <p role="status" className={cx("absolute right-0 top-10 z-10 w-72 rounded-[var(--radius-card)] border border-line bg-surface p-3 text-[12px] shadow-[var(--shadow-overlay)]", state.error ? "text-danger" : "text-success")}>
+        <p role="status" className={cx("absolute right-0 top-11 z-20 w-72 rounded-md bg-surface p-3 text-sm shadow-popover", state.error ? "text-error-text" : "text-success-text")}>
           {state.error ?? state.message}
         </p>
       )}

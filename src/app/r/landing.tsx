@@ -1,23 +1,45 @@
 "use client";
 
-import { ArrowRight, Lock } from "lucide-react";
+import { ArrowRight, Lock, Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { buttonClass } from "@/components/ui";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { LinkButton } from "@/components/ui/link-button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/time";
+import { Turnstile } from "./turnstile";
 
 type Support = { companyName: string; supportEmail: string; supportPhone: string };
+type ClosedState = "invalid" | "expired" | "revoked" | "closed";
 type Preview =
-  | { state: "ok"; businessName: string; campaignName: string; responseDeadline: string | null; support: Support }
-  | { state: "invalid" | "expired" | "revoked" | "closed"; support: Support; replaced?: boolean };
+  | { state: "ok"; businessName: string; campaignName: string; responseDeadline: string | null; support: Support; captchaSiteKey: string | null; verificationAvailable: boolean }
+  | { state: ClosedState; support: Support; replaced?: boolean };
 
 type View = { kind: "loading" } | { kind: "no-token" } | { kind: "error" } | { kind: "preview"; preview: Preview; token: string };
+type Phase = { kind: "gate" } | { kind: "code"; challengeId: string; sentTo: string } | { kind: "no-email" };
 
+type SendReply = { ok?: boolean; reason?: string; state?: ClosedState; challengeId?: string; sentTo?: string; retryAfterSeconds?: number; resendInSeconds?: number };
+type ConfirmReply = { ok?: boolean; reason?: string; state?: ClosedState; attemptsLeft?: number };
+
+/**
+ * Opening the portal takes two steps, so a forwarded or leaked link is not enough on its own:
+ *  1. pass a Cloudflare Turnstile check, which makes us email a 6-digit code to the address the
+ *     invitation was sent to;
+ *  2. enter that code. Only a correct code starts a session.
+ */
 export function Landing() {
   const router = useRouter();
   const [view, setView] = useState<View>({ kind: "loading" });
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>({ kind: "gate" });
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaBroken, setCaptchaBroken] = useState(false);
+  const [widgetKey, setWidgetKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const once = useRef(false);
 
   useEffect(() => {
@@ -42,26 +64,101 @@ export function Landing() {
       .catch(() => setView({ kind: "error" }));
   }, [router]);
 
-  async function start(token: string) {
-    setStarting(true);
-    setStartError(null);
+  // Counts down until a new code may be requested.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  const post = (path: string, body: unknown) =>
+    fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+
+  /** The server says the link itself is no longer usable: show the matching message. */
+  function showClosed(state: ClosedState) {
+    setView((v) => (v.kind === "preview" ? { ...v, preview: { state, support: v.preview.support } } : v));
+  }
+
+  /** A Turnstile token is single use, so every request needs a fresh check. */
+  function resetCaptcha() {
+    setCaptcha(null);
+    setWidgetKey((k) => k + 1);
+  }
+
+  async function sendCode(token: string) {
+    setBusy(true);
+    setNotice(null);
     try {
-      const r = await fetch("/api/portal/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
-      if (!r.ok) throw new Error(String(r.status));
-      router.replace("/portal");
+      const r = await post("/api/portal/verify/send", { token, captcha });
+      const body = (await r.json().catch(() => ({}))) as SendReply;
+      resetCaptcha();
+      if (r.ok && body.ok && body.challengeId) {
+        setPhase({ kind: "code", challengeId: body.challengeId, sentTo: body.sentTo ?? "your email address" });
+        setCode("");
+        setCooldown(body.resendInSeconds ?? 45);
+      } else if (body.reason === "state" && body.state) {
+        showClosed(body.state);
+      } else if (body.reason === "no_email") {
+        setPhase({ kind: "no-email" });
+      } else if (body.reason === "wait") {
+        setCooldown(body.retryAfterSeconds ?? 45);
+        setNotice("A code was only just sent. Please wait a moment before asking for another.");
+      } else if (body.reason === "too_many" || r.status === 429) {
+        setNotice("Too many codes have been requested. Please try again in a little while, or contact us.");
+      } else if (body.reason === "captcha_failed") {
+        setNotice("We couldn't confirm you're human. Please try the check again.");
+      } else if (body.reason === "captcha_unavailable") {
+        setNotice("The security check isn't available right now. Please try again shortly, or contact us.");
+      } else {
+        setNotice("We couldn't send a code just now. Check your connection and try again.");
+      }
     } catch {
-      setStarting(false);
-      setStartError("We couldn't open your request just now. Check your connection and try again.");
+      resetCaptcha();
+      setNotice("We couldn't send a code just now. Check your connection and try again.");
     }
+    setBusy(false);
+  }
+
+  async function confirm(token: string, challengeId: string) {
+    if (!/^\d{6}$/.test(code)) {
+      setNotice("Enter the 6-digit code from your email.");
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await post("/api/portal/verify/confirm", { token, challengeId, code });
+      const body = (await r.json().catch(() => ({}))) as ConfirmReply;
+      if (r.ok && body.ok) {
+        router.replace("/portal");
+        return; // stay busy while the portal loads
+      }
+      if (body.reason === "wrong") {
+        setNotice(`That code isn't right. ${body.attemptsLeft} ${body.attemptsLeft === 1 ? "try" : "tries"} left.`);
+        setCode("");
+      } else if (body.reason === "state" && body.state) {
+        showClosed(body.state);
+      } else if (body.reason === "locked" || body.reason === "expired") {
+        setPhase({ kind: "gate" });
+        setNotice(body.reason === "expired" ? "That code has expired. Request a new one to continue." : "That code can't be used any more. Request a new one to continue.");
+      } else if (r.status === 429) {
+        setNotice("Too many attempts. Please wait a few minutes and try again.");
+      } else {
+        setNotice("We couldn't check that code just now. Check your connection and try again.");
+      }
+    } catch {
+      setNotice("We couldn't check that code just now. Check your connection and try again.");
+    }
+    setBusy(false);
   }
 
   if (view.kind === "loading") {
     return (
-      <div aria-busy="true" aria-live="polite" className="animate-fade space-y-4">
+      <div aria-busy="true" aria-live="polite" className="space-y-4">
         <span className="sr-only">Checking your link…</span>
-        <div className="skeleton h-4 w-40" />
-        <div className="skeleton h-8 w-80 max-w-full" />
-        <div className="skeleton h-4 w-64" />
+        <Skeleton className="h-4 w-40" />
+        <Skeleton className="h-8 w-80 max-w-full" />
+        <Skeleton className="h-4 w-64" />
       </div>
     );
   }
@@ -85,30 +182,106 @@ export function Landing() {
     return <Message title={copy.title} body={copy.body} support={preview.support} />;
   }
 
+  if (!preview.verificationAvailable) {
+    return <Message title="We can't open this page right now" body="The security check for this page isn't available at the moment. Please try again shortly, or contact us." support={preview.support} />;
+  }
+  if (phase.kind === "no-email") {
+    return (
+      <Message
+        title="We can't send you a code"
+        body={`We don't have an email address on file for ${preview.businessName}'s link, so we can't send the code that unlocks it. Please contact us and we'll sort it out.`}
+        support={preview.support}
+      />
+    );
+  }
+
+  const siteKey = preview.captchaSiteKey;
+  const checkReady = siteKey ? Boolean(captcha) : true;
+
   return (
-    <div className="animate-rise">
-      <p className="text-[14px] font-medium text-muted">{preview.businessName}</p>
-      <h1 className="mt-2 text-[28px] leading-[1.15] text-ink sm:text-[32px]">{preview.campaignName}</h1>
-      <p className="mt-4 max-w-[52ch] text-[16px] leading-relaxed text-ink-2">
+    <div>
+      <p className="text-base font-medium text-fg-secondary">{preview.businessName}</p>
+      <h1 className="mt-2 text-2xl font-semibold text-fg sm:text-3xl">{preview.campaignName}</h1>
+      <p className="mt-4 max-w-[52ch] text-lg text-fg-secondary">
         Tell us when you&apos;re closed, what callers should hear, and where calls should go. It takes about a minute, and your progress saves as you go.
       </p>
       {preview.responseDeadline && (
-        <p className="mt-3 text-[15px] text-ink-2">
-          Please reply by <strong className="font-semibold">{formatDate(preview.responseDeadline)}</strong>.
+        <p className="mt-3 text-base text-fg-secondary">
+          Please reply by <strong className="font-semibold text-fg">{formatDate(preview.responseDeadline)}</strong>.
         </p>
       )}
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button type="button" onClick={() => start(token)} disabled={starting} className={buttonClass("primary", "lg", "w-full sm:w-auto")}>
-          {starting ? "Opening…" : "Continue"}
-          {!starting && <ArrowRight size={18} strokeWidth={1.75} aria-hidden />}
-        </button>
-      </div>
-      {startError && (
-        <p role="alert" className="mt-4 text-[14px] text-danger">
-          {startError}
-        </p>
+
+      {phase.kind === "gate" ? (
+        <section aria-labelledby="verify-heading" className="mt-8 max-w-[52ch]">
+          <h2 id="verify-heading" className="text-lg font-semibold text-fg">First, let&apos;s confirm it&apos;s you</h2>
+          <p className="mt-2 text-base text-fg-secondary">For your security, we&apos;ll email a 6-digit code to the person this link was sent to.</p>
+          {siteKey && (
+            <div className="mt-4">
+              <Turnstile key={widgetKey} siteKey={siteKey} onToken={setCaptcha} onUnavailable={() => setCaptchaBroken(true)} />
+            </div>
+          )}
+          {captchaBroken && (
+            <Alert tone="error" title="The security check couldn't load" className="mt-4">
+              Check your connection, turn off any content blockers for this page, and reload.
+            </Alert>
+          )}
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full sm:w-auto"
+              onPress={() => sendCode(token)}
+              isDisabled={busy || !checkReady || cooldown > 0}
+              isPending={busy}
+              leadingIcon={!busy ? <Mail aria-hidden /> : undefined}
+            >
+              {busy ? "Sending…" : cooldown > 0 ? `Email me a code (${cooldown}s)` : "Email me a code"}
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <form
+          className="mt-8 max-w-[52ch]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void confirm(token, phase.challengeId);
+          }}
+        >
+          <h2 className="text-lg font-semibold text-fg">Check your email</h2>
+          <p className="mt-2 text-base text-fg-secondary">
+            We&apos;ve sent a 6-digit code to <strong className="font-semibold text-fg">{phase.sentTo}</strong>. It can take a minute to arrive, and it expires in 10 minutes.
+          </p>
+          <Input
+            className="mt-4 max-w-[16rem]"
+            label="Verification code"
+            value={code}
+            onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            isDisabled={busy}
+            inputClassName="font-mono text-xl tracking-[0.35em]"
+          />
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Button type="submit" variant="primary" size="lg" className="w-full sm:w-auto" isDisabled={busy || code.length !== 6} isPending={busy} trailingIcon={!busy ? <ArrowRight aria-hidden /> : undefined}>
+              {busy ? "Checking…" : "Continue"}
+            </Button>
+          </div>
+          <div className="mt-6 border-t border-border pt-4">
+            <p className="text-base text-fg-secondary">Didn&apos;t get it? Check your spam folder, or send a new code.</p>
+            {siteKey && (
+              <div className="mt-3">
+                <Turnstile key={widgetKey} siteKey={siteKey} onToken={setCaptcha} onUnavailable={() => setCaptchaBroken(true)} />
+              </div>
+            )}
+            <Button className="mt-3" variant="secondary" onPress={() => sendCode(token)} isDisabled={busy || !checkReady || cooldown > 0}>
+              {cooldown > 0 ? `Send a new code (${cooldown}s)` : "Send a new code"}
+            </Button>
+          </div>
+        </form>
       )}
-      <p className="mt-10 flex items-start gap-2 text-[13px] text-muted">
+      {notice && <Alert tone="error" title={notice} className="mt-4 max-w-[52ch]" />}
+      <p className="mt-10 flex items-start gap-2 text-sm text-fg-muted">
         <Lock size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden />
         This link is personal to {preview.businessName}. TranTech reviews every request before changing your phone system.
       </p>
@@ -118,25 +291,22 @@ export function Landing() {
 
 function Message({ title, body, support }: { title: string; body: string; support?: Support }) {
   return (
-    <div className="animate-rise">
-      <h1 className="text-[24px] leading-tight text-ink">{title}</h1>
-      <p className="mt-3 max-w-[52ch] text-[16px] leading-relaxed text-ink-2">{body}</p>
+    <div>
+      <h1 className="text-2xl font-semibold text-fg">{title}</h1>
+      <p className="mt-3 max-w-[52ch] text-lg text-fg-secondary">{body}</p>
       {support && (
-        <p className="mt-6 text-[15px] text-ink-2">
-          {support.supportPhone && (
+        <p className="mt-6 flex flex-wrap items-center gap-x-1.5 text-base text-fg-secondary">
+          {support.supportPhone ? (
             <>
-              Call{" "}
-              <a className="link" href={`tel:${support.supportPhone.replace(/\s/g, "")}`}>
-                {support.supportPhone}
-              </a>{" "}
-              or email{" "}
+              <span>Call</span>
+              <LinkButton href={`tel:${support.supportPhone.replace(/s/g, "")}`}>{support.supportPhone}</LinkButton>
+              <span>or email</span>
             </>
+          ) : (
+            <span>Email</span>
           )}
-          {!support.supportPhone && "Email "}
-          <a className="link" href={`mailto:${support.supportEmail}`}>
-            {support.supportEmail}
-          </a>
-          .
+          <LinkButton href={`mailto:${support.supportEmail}`}>{support.supportEmail}</LinkButton>
+          <span>.</span>
         </p>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui/page-header";
 import { DetailSkeleton, Loading } from "@/components/staff/skeletons";
 
 export default function TemplatesLoading() {

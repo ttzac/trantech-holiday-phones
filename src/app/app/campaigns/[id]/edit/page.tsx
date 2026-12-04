@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Notice, PageHeader, Panel } from "@/components/ui";
+import { Alert } from "@/components/ui/alert";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { requireStaff } from "@/lib/auth/staff";
 import { getCampaign } from "@/lib/staff/campaigns";
 import { updateCampaignAction } from "../../actions";
@@ -27,9 +29,9 @@ export default async function EditCampaignPage({ params, searchParams }: PagePro
     <>
       <PageHeader back={{ href: `/app/campaigns/${id}`, label: c.name }} title="Edit campaign" />
       {duplicated && (
-        <Notice tone="info" className="mb-4 max-w-3xl" title="Copied from last time">
+        <Alert tone="info" className="mb-4 max-w-3xl" title="Copied from last time">
           Dates moved forward one year and the same clients were added. No links, statuses or deadlines were carried over. Check every date before launching.
-        </Notice>
+        </Alert>
       )}
       <Panel className="max-w-3xl">
         <CampaignForm

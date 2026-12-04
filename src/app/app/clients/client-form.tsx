@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
-import { Field } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { BookUser, Building2, FileText, Globe, Mail, MapPin, MessageSquareText, Phone, Tag, User, Users } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FormSection } from "@/components/ui/form-section";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { Textarea } from "@/components/ui/textarea";
 import { JURISDICTIONS, JURISDICTION_NAME } from "@/lib/labels";
 import { AU_TIMEZONES } from "@/lib/time";
 
@@ -10,57 +14,41 @@ type Values = { businessName: string; jurisdiction: string; holidayRegion: strin
 /** Shared fields for creating and editing a client. Rendered inside an ActionForm. */
 export function ClientFields({ values, groups, groupIds, templates, disabled, withContact, contactSection, submitLabel }: { values: Values; groups: { id: string; name: string }[]; groupIds: string[]; templates: { id: string; name: string }[]; disabled?: boolean; withContact?: boolean; contactSection?: ReactNode; submitLabel: string }) {
   return (
-    <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
-      <Field label="Business name" htmlFor="businessName" className="sm:col-span-2">
-        <input id="businessName" name="businessName" required maxLength={160} defaultValue={values.businessName} className="control" />
-      </Field>
-      <Field label="State or territory" htmlFor="jurisdiction" hint="Sets which public holidays are suggested.">
-        <Select id="jurisdiction" name="jurisdiction" defaultValue={values.jurisdiction} options={JURISDICTIONS.map((j) => ({ value: j, label: JURISDICTION_NAME[j] }))} />
-      </Field>
-      <Field label="Timezone" htmlFor="timezone">
-        <Select id="timezone" name="timezone" defaultValue={values.timezone} options={AU_TIMEZONES.map((t) => ({ value: t.value, label: t.label }))} />
-      </Field>
-      <Field label="Holiday region" htmlFor="holidayRegion" optional hint="For regional holidays, e.g. Brisbane (Ekka).">
-        <input id="holidayRegion" name="holidayRegion" maxLength={80} defaultValue={values.holidayRegion ?? ""} className="control" />
-      </Field>
-      <Field label="Maxo account reference" htmlFor="maxoReference" optional>
-        <input id="maxoReference" name="maxoReference" maxLength={120} defaultValue={values.maxoReference ?? ""} className="control font-mono" />
-      </Field>
-      <Field label="Preferred greeting" htmlFor="preferredTemplateId" optional>
-        <Select id="preferredTemplateId" name="preferredTemplateId" defaultValue={values.preferredTemplateId ?? ""} options={[{ value: "", label: "Standard" }, ...templates.map((t) => ({ value: t.id, label: t.name }))]} />
-      </Field>
+    <fieldset disabled={disabled} className="space-y-10">
+      <FormSection icon={<Building2 aria-hidden />} title="Business" description="Where they are and how they are set up.">
+      <Input icon={<Building2 aria-hidden />} label="Business name" name="businessName" isRequired maxLength={160} defaultValue={values.businessName} isDisabled={disabled} className="sm:col-span-2" />
+      <Select icon={<MapPin aria-hidden />} label="State or territory" name="jurisdiction" description="Sets which public holidays are suggested." defaultValue={values.jurisdiction} isDisabled={disabled} options={JURISDICTIONS.map((j) => ({ value: j, label: JURISDICTION_NAME[j] }))} />
+      <Select icon={<Globe aria-hidden />} label="Timezone" name="timezone" defaultValue={values.timezone} isDisabled={disabled} options={AU_TIMEZONES.map((t) => ({ value: t.value, label: t.label }))} />
+      <Input icon={<MapPin aria-hidden />} label="Holiday region (optional)" name="holidayRegion" description="For regional holidays, e.g. Brisbane (Ekka)." maxLength={80} defaultValue={values.holidayRegion ?? ""} isDisabled={disabled} />
+      <Input icon={<Tag aria-hidden />} label="Maxo account reference (optional)" name="maxoReference" maxLength={120} defaultValue={values.maxoReference ?? ""} isDisabled={disabled} inputClassName="font-mono" />
+      <Select icon={<MessageSquareText aria-hidden />} label="Preferred greeting (optional)" name="preferredTemplateId" defaultValue={values.preferredTemplateId ?? ""} isDisabled={disabled} options={[{ value: "", label: "Standard" }, ...templates.map((t) => ({ value: t.id, label: t.name }))]} />
       {groups.length > 0 && (
         <fieldset className="sm:col-span-2">
-          <legend className="mb-1.5 text-[13px] font-medium text-ink-2">Groups</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <legend className="mb-3 flex items-center gap-2 text-base font-medium text-fg"><Users className="size-[18px] text-fg-muted" aria-hidden />Groups</legend>
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
             {groups.map((g) => (
-              <label key={g.id} className="flex items-center gap-2 text-[13px] text-ink-2">
-                <input type="checkbox" name="groupIds" value={g.id} defaultChecked={groupIds.includes(g.id)} /> {g.name}
-              </label>
+              <Checkbox key={g.id} name="groupIds" value={g.id} defaultSelected={groupIds.includes(g.id)} isDisabled={disabled}>
+                {g.name}
+              </Checkbox>
             ))}
           </div>
         </fieldset>
       )}
+      </FormSection>
       {withContact && (
-        <>
-          <Field label="Primary contact name" htmlFor="contactName" optional>
-            <input id="contactName" name="contactName" maxLength={120} className="control" />
-          </Field>
-          <Field label="Contact email" htmlFor="contactEmail" optional hint="Invitations are sent here.">
-            <input id="contactEmail" name="contactEmail" type="email" className="control" />
-          </Field>
-          <Field label="Contact phone" htmlFor="contactPhone" optional hint="Used to verify forwarding requests.">
-            <input id="contactPhone" name="contactPhone" className="control" />
-          </Field>
-        </>
+        <FormSection icon={<BookUser aria-hidden />} title="Primary contact" description="Who we email invitations to.">
+          <Input icon={<User aria-hidden />} label="Contact name (optional)" name="contactName" maxLength={120} />
+          <Input icon={<Phone aria-hidden />} label="Contact phone (optional)" name="contactPhone" description="Used to verify forwarding requests." />
+          <Input className="sm:col-span-2" icon={<Mail aria-hidden />} label="Contact email (optional)" name="contactEmail" type="email" description="Invitations are sent here." />
+        </FormSection>
       )}
-      {contactSection && <div className="sm:col-span-2">{contactSection}</div>}
-      <Field label="Internal notes" htmlFor="internalNotes" optional className="sm:col-span-2" hint="Staff only. Never shown to the client.">
-        <textarea id="internalNotes" name="internalNotes" maxLength={5000} defaultValue={values.internalNotes} className="control" />
-      </Field>
+      {contactSection && <div>{contactSection}</div>}
+      <FormSection icon={<FileText aria-hidden />} title="Notes" columns={1}>
+      <Textarea label="Internal notes (optional)" name="internalNotes" description="Staff only. Never shown to the client." maxLength={5000} defaultValue={values.internalNotes} isDisabled={disabled} />
+      </FormSection>
       {!disabled && (
-        <div className="sm:col-span-2">
-          <SubmitButton pendingLabel="Saving…">{submitLabel}</SubmitButton>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-8">
+          <SubmitButton size="lg" pendingLabel="Saving…">{submitLabel}</SubmitButton>
         </div>
       )}
     </fieldset>

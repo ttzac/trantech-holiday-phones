@@ -9,6 +9,7 @@ All application tables are in the `app` schema. Migrations in `supabase/migratio
 | `…0300_holidays_2026_2027.sql` | 231 verified public holidays from the Fair Work Ombudsman (generated, see docs/holidays.md) |
 | `…0400_greeting_templates.sql` | Default greeting wording |
 | `…0500_job_locks.sql` | Lease lock for the scheduled job |
+| `20261203000100_greeting_audio.sql` | `greeting_audio`: private `bytea` store for recorded/uploaded greetings (staff read-only via RLS) |
 
 ## Tables
 
@@ -19,8 +20,8 @@ All application tables are in the `app` schema. Migrations in `supabase/migratio
 | Clients | `clients`, `client_contacts`, `client_locations`, `phone_systems`, `trading_hours`, `client_groups`, `client_group_members` |
 | Calendar | `holidays` (jurisdiction, date, part-day start, region, substitute flag, source, verification) |
 | Campaigns | `campaigns`, `campaign_holidays`, `campaign_participants` (scope: location/phone-system ids, empty = whole business) |
-| Links | `invitations` (hash + ciphertext, status, passive/interaction tracking), `invitation_events`, `client_sessions` |
-| Requests | `requests` (draft + two status tracks), `request_revisions` (immutable), `closure_periods`, `checklist_items`, `request_notes`, `status_history`, `follow_up_tasks` |
+| Links | `invitations` (hash + ciphertext, status, passive/interaction tracking), `invitation_events`, `client_sessions`, `portal_challenges` (emailed sign-in codes: HMAC + short-lived ciphertext, no API grants) |
+| Requests | `requests` (draft + two status tracks), `request_revisions` (immutable), `closure_periods`, `checklist_items`, `request_notes`, `status_history`, `follow_up_tasks`, `greeting_audio` |
 | Email | `email_outbox`, `email_events` |
 | Ops | `job_runs`, `job_locks`, `rate_limits`, `audit_events` (append-only) |
 
@@ -40,3 +41,12 @@ See AGENTS.md for the lifecycles. The functions `app.response_transition_allowed
 2. New tables: `alter table … enable row level security;` + policies via `app.is_staff()/is_operator()/is_admin()`; grant to `authenticated` only what RLS should then filter.
 3. `npm test` applies everything to a fresh database. `npm run db:local -- --reset` rebuilds your local DB.
 4. Production: `supabase db push` (see deployment.md). Never edit a migration that has been applied anywhere.
+
+## Audio greetings
+
+A client can record in the browser or upload a file instead of typing a greeting (greeting mode `audio`). Audio lives in `app.greeting_audio` as `bytea` (max 4 MB, just under Vercel's 4.5 MB request limit; recordings are capped at 2 minutes). The draft and revision payload carry `greetingAudio` (id, size, type, client-reported duration, source); old payloads without it parse as `null`.
+
+- Client routes: `POST/GET /api/portal/greeting-audio` and `POST /api/portal/greeting-audio/remove`. Same-origin + rate limit (`guardBinaryPost`), session-scoped via `withSystemTx` in `portal/service.ts`. The stored type is decided by sniffing the file's bytes (`sniffAudio`), never the declared MIME type or file name. Uploading never changes request status or the draft; the browser then autosaves the draft reference.
+- A recording referenced by a submitted revision is never deleted or replaced. Unreferenced takes for the request are removed when a new one is uploaded or discarded.
+- Staff: `GET /api/export/greeting-audio/[id]` (`?download=1` to download) checks the staff session, reads under RLS and writes an audit event per listen/download.
+- The page's CSP allows `media-src 'self' blob:` and the Permissions-Policy allows `microphone=(self)`; the microphone is only requested when the client presses Record.

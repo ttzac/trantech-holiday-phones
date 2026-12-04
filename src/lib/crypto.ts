@@ -1,5 +1,5 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { env } from "./env";
 
 const TOKEN_BYTES = 32;
@@ -17,6 +17,16 @@ export function isWellFormedToken(value: unknown): value is string {
 /** Keyed hash used to look up invitation and session tokens. Plain tokens are never stored. */
 export function hashToken(token: string, purpose: "invitation" | "session"): Buffer {
   return createHmac("sha256", env().INVITATION_TOKEN_PEPPER).update(`${purpose}:${token}`).digest();
+}
+
+/** Keyed hash of an emailed verification code, bound to its challenge so a code can't be replayed on another. */
+export function hashVerificationCode(challengeId: string, code: string): Buffer {
+  return createHmac("sha256", env().INVITATION_TOKEN_PEPPER).update(`otp:${challengeId}:${code}`).digest();
+}
+
+/** Uniformly random six-digit code (leading zeros kept). */
+export function generateVerificationCode(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, "0");
 }
 
 export function safeEqual(a: Buffer, b: Buffer): boolean {

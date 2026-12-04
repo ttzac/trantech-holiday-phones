@@ -27,7 +27,8 @@ Two Supabase projects (or one production project + local PGlite for development)
    | `INVITATION_TOKEN_PEPPER`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `DIRECTORY_ENCRYPTION_KEY` | `npm run secrets` — **different per environment**, mark as Sensitive |
    | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | from Supabase |
    | `SUPABASE_SECRET_KEY` | from Supabase (Sensitive) |
-   | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | once the sending domain is verified |
+   | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | **required** — Cloudflare dashboard → Turnstile → add a widget for the app's hostname (Managed mode). Without them the invitation page refuses to open. |
+   | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | once the sending domain is verified. **Clients can't open their link without it**: the sign-in code is an email. |
 
    Never set `LOCAL_DEV_AUTH` on Vercel (it is ignored there anyway).
 3. **Changing `TOKEN_ENCRYPTION_KEY` or `INVITATION_TOKEN_PEPPER` invalidates every live link.** Rotate only between campaigns, then use "Issue new link" for active clients.

@@ -1,10 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import { Mail } from "lucide-react";
 import { useActionState } from "react";
 import { AuthCard } from "@/components/staff/auth-card";
-import { Field, Notice } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Alert } from "@/components/ui/alert";
+import { Input } from "@/components/ui/input";
+import { LinkButton } from "@/components/ui/link-button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { requestPasswordReset } from "../actions";
 
 export default function ForgotPage() {
@@ -14,19 +16,17 @@ export default function ForgotPage() {
       title="Reset your password"
       description="We'll email you a link to choose a new one."
       footer={
-        <Link href="/staff/sign-in" className="link">
+        <LinkButton href="/staff/sign-in" tone="gray">
           Back to sign in
-        </Link>
+        </LinkButton>
       }
     >
       {state?.message ? (
-        <Notice tone="success">{state.message}</Notice>
+        <Alert tone="success" title={state.message} />
       ) : (
-        <form action={action} className="space-y-4">
-          {state?.error && <Notice tone="danger">{state.error}</Notice>}
-          <Field label="Work email" htmlFor="email">
-            <input id="email" name="email" type="email" autoComplete="username" required className="control" />
-          </Field>
+        <form action={action} className="flex flex-col gap-6">
+          {state?.error && <Alert tone="error" title={state.error} />}
+          <Input icon={<Mail aria-hidden />} label="Work email" name="email" type="email" autoComplete="username" isRequired />
           <SubmitButton className="w-full" size="lg" pendingLabel="Sending…">
             Send reset link
           </SubmitButton>

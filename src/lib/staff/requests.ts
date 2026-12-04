@@ -141,6 +141,7 @@ export function configurationBrief(r: NonNullable<Awaited<ReturnType<typeof getR
   }
   if (d.callInstructions.trim()) lines.push(`Instructions: ${d.callInstructions.trim()}`);
   if (d.greetingMode === "assist") lines.push("Greeting: client asked TranTech to write it.");
+  else if (d.greetingMode === "audio" && d.greetingAudio) lines.push("Greeting: client supplied an audio recording. Play or download it from the request page.");
   else if (r.current?.greetingText) lines.push(`Greeting:\n"${r.current.greetingText}"`);
   if (d.notes.trim()) lines.push(`Client notes: ${d.notes.trim()}`);
   lines.push(`Contact: ${d.contactName} ${d.contactEmail}${d.contactPhone ? " " + d.contactPhone : ""}`);

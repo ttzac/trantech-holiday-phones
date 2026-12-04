@@ -1,32 +1,40 @@
 "use client";
 
-import { useActionState, useEffect, useRef, type ReactNode } from "react";
-import { cx } from "@/components/ui";
+import { startTransition, useActionState, useEffect, useRef, type ReactNode } from "react";
+import { Form } from "react-aria-components";
+import { Alert } from "@/components/ui/alert";
+import { FormPendingContext } from "@/components/ui/submit-button";
+import type { FormState } from "@/lib/forms";
 
-type State = { ok?: boolean; error?: string; message?: string } | undefined;
-
-/** Form wired to a server action that reports success or a readable error inline. */
-export function ActionForm({ action, children, className, resetOnSuccess, confirm }: { action: (s: State, f: FormData) => Promise<State>; children: ReactNode; className?: string; resetOnSuccess?: boolean; confirm?: string }) {
-  const [state, formAction] = useActionState(action, undefined);
+/**
+ * Form wired to a server action. Fields validate in the browser first (required, type, length),
+ * then the server re-validates and any per-field messages it returns appear under the matching
+ * control (matched on `name`). Anything else shows as an alert below the fields.
+ */
+export function ActionForm({ action, children, className, resetOnSuccess, confirm }: { action: (s: FormState, f: FormData) => Promise<FormState>; children: ReactNode; className?: string; resetOnSuccess?: boolean; confirm?: string }) {
+  const [state, formAction, isPending] = useActionState(action, undefined);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (state?.ok && resetOnSuccess) ref.current?.reset();
   }, [state, resetOnSuccess]);
   return (
-    <form
+    <Form
       ref={ref}
-      action={formAction}
+      validationErrors={state?.fieldErrors}
       className={className}
       onSubmit={(e) => {
-        if (confirm && !window.confirm(confirm)) e.preventDefault();
+        // Submit by hand: a form `action` makes React reset every field after the server replies,
+        // which would throw away what the person typed and hide the error beside it.
+        e.preventDefault();
+        if (confirm && !window.confirm(confirm)) return;
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
       }}
     >
-      {children}
+      <FormPendingContext.Provider value={isPending}>{children}</FormPendingContext.Provider>
       {(state?.error || state?.message) && (
-        <p role={state.error ? "alert" : "status"} className={cx("mt-2 text-[13px]", state.error ? "font-medium text-danger" : "text-success")}>
-          {state.error ?? state.message}
-        </p>
+        <Alert size="sm" tone={state.error ? "error" : "success"} title={state.error ?? state.message} className="mt-3" />
       )}
-    </form>
+    </Form>
   );
 }

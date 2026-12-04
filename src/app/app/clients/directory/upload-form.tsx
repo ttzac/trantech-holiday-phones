@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { Notice } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Alert } from "@/components/ui/alert";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { importDirectoryAction, type DirectoryImportState } from "./actions";
 
 const n = (v: number) => v.toLocaleString("en-AU");
@@ -17,14 +17,16 @@ export function DirectoryUploadForm() {
         required
         accept=".ttdir"
         aria-label="Directory export file"
-        className="block text-[13px] file:mr-3 file:rounded-[var(--radius-control)] file:border file:border-line-strong file:bg-surface file:px-3 file:py-1.5 file:text-[13px]"
+        className="block text-base text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-surface file:px-3 file:py-2 file:text-base file:font-medium file:text-fg file:shadow-button hover:file:bg-subtle"
       />
-      <SubmitButton pendingLabel="Decrypting and importing…">Upload directory</SubmitButton>
-      {state?.error && <Notice tone="danger">{state.error}</Notice>}
+      <div className="flex flex-wrap items-center gap-2">
+        <SubmitButton pendingLabel="Decrypting and importing…">Upload directory</SubmitButton>
+      </div>
+      {state?.error && <Alert tone="error" title={state.error} />}
       {state?.done && (
-        <Notice tone="success" title={`Imported ${n(state.done.companies)} companies and ${n(state.done.contacts)} contacts`}>
+        <Alert tone="success" title={`Imported ${n(state.done.companies)} companies and ${n(state.done.contacts)} contacts`}>
           {n(state.done.added)} new, {n(state.done.updated)} updated{state.done.removed > 0 ? `, ${n(state.done.removed)} no longer in Autotask removed` : ""}. No clients were created.
-        </Notice>
+        </Alert>
       )}
     </form>
   );

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Empty, PageHeader, Panel } from "@/components/ui";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LinkButton } from "@/components/ui/link-button";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { asStaff, can, requireStaff } from "@/lib/auth/staff";
 import { IMPLEMENTATION_STATUS, RESPONSE_STATUS } from "@/lib/labels";
 import { formatInstant } from "@/lib/time";
@@ -19,24 +21,30 @@ export default async function ActivityPage() {
       <PageHeader
         title="Activity"
         description="Every status change across all requests, newest first."
-        actions={can(staff, "admin") && <Link href="/app/settings/audit" className="link text-[13px]">Full audit log</Link>}
+        actions={
+          can(staff, "admin") && (
+            <LinkButton href="/app/settings/audit" size="sm">
+              Full audit log
+            </LinkButton>
+          )
+        }
       />
       <Panel flush>
         {items.length === 0 ? (
-          <Empty title="No activity yet">Status changes appear here as clients submit and staff work through requests.</Empty>
+          <EmptyState title="No activity yet" description="Status changes appear here as clients submit and staff work through requests." />
         ) : (
-          <ol className="divide-y divide-line">
+          <ol className="divide-y divide-line-subtle">
             {items.map((i) => (
-              <li key={i.id} className="grid gap-1 px-5 py-3 text-[13px] sm:grid-cols-[150px_1fr]">
-                <span className="tabular text-muted">{formatInstant(i.createdAt, "Australia/Brisbane")}</span>
+              <li key={i.id} className="grid gap-1 px-5 py-3 text-base transition-colors hover:bg-subtle sm:grid-cols-[170px_1fr]">
+                <span className="tabular text-fg-muted">{formatInstant(i.createdAt, "Australia/Brisbane")}</span>
                 <span>
-                  <Link href={`/app/requests/${i.requestId}`} className="font-medium text-ink hover:underline">
+                  <LinkButton href={`/app/requests/${i.requestId}`} tone="black">
                     {i.businessName}
-                  </Link>
-                  <span className="text-muted"> · {i.reference} · </span>
-                  <span className="text-ink-2">{i.track === "response" ? RESPONSE_STATUS[i.toStatus]?.label : IMPLEMENTATION_STATUS[i.toStatus]?.label}</span>
-                  <span className="text-muted"> by {i.actorType === "staff" ? i.actorName : i.actorType === "client" ? "client" : "system"}</span>
-                  {i.reason && <span className="block text-muted">{i.reason}</span>}
+                  </LinkButton>
+                  <span className="text-fg-muted"> · {i.reference} · </span>
+                  <span className="text-fg-secondary">{i.track === "response" ? RESPONSE_STATUS[i.toStatus]?.label : IMPLEMENTATION_STATUS[i.toStatus]?.label}</span>
+                  <span className="text-fg-muted"> by {i.actorType === "staff" ? i.actorName : i.actorType === "client" ? "client" : "system"}</span>
+                  {i.reason && <span className="block text-fg-muted">{i.reason}</span>}
                 </span>
               </li>
             ))}

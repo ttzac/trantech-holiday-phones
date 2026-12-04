@@ -40,7 +40,9 @@ src/
     requests/checklist.ts  configuration checklist per revision
     email/                 outbox.ts (enqueue), dispatch.ts (send), templates.ts, webhook.ts
     jobs/tick.ts           reminders, scheduled launches, expiry, summaries, cleanup
-  components/ui            design-system primitives — use these, don't invent new ones
+  components/ui            Vantu UI primitives (copied in, React Aria + Tailwind v4) — use these, don't invent new ones
+  styles/                  Vantu tokens (theme.css), type utilities, globals.css
+  utils/cx.ts              class-name merge helper
 supabase/migrations        the only way to change the database
 supabase/local             LOCAL ONLY: Supabase stub + fictional seed
 tests/unit tests/integration tests/e2e
@@ -69,7 +71,7 @@ tests/unit tests/integration tests/e2e
 
 - **Database:** add a new file `supabase/migrations/<UTC timestamp>_<name>.sql`. Never edit an applied migration. Enable RLS on new tables and add policies using `app.is_staff()/is_operator()/is_admin()`. Run `npm test` — it applies every migration to a fresh Postgres.
 - **New staff feature:** service function in `src/lib/staff/*.ts` (uses `asStaff`, writes `audit(...)`), server action next to the page that calls `assertStaff(...)` and returns `{ error }` instead of throwing, page uses `requireStaff(...)`.
-- **UI:** use `components/ui` (`Panel`, `PageHeader`, `Field`, `Status`, `Notice`, `buttonClass`, `.control`, `.choice`). Colours, radii, shadows and motion come from tokens in `globals.css`. Read `docs/design-system.md`. No pill badges, gradients, glows, emoji, uppercase labels or new font weights.
+- **UI:** built on Vantu UI. Use `components/ui` (`Panel`, `PageHeader`, `Input`/`Textarea`/`Select`/`DatePicker` with `label`, `Button`/`ButtonLink`/`LinkButton`, `Alert`, `StatusBadge`, `EmptyState`, …) and semantic tokens from `src/styles/theme.css` — never raw hex or Tailwind palette colours (the default palette is reset). Read `docs/design-system.md` first. New primitives are copied from https://vantu-ui.vercel.app, not invented.
 - **Dependencies:** don't add one if a few lines of code will do. Justify any addition in the PR.
 - **Performance:** server components by default; `"use client"` only for interactive pieces. No client-side data fetching libraries. Paginate lists. Index new query patterns.
 - **Backward compatibility:** request revisions are immutable JSON (`schema_version`). If you change `draftSchema`, keep old payloads parseable (add fields with defaults; never rename or remove) or bump `schema_version` with a migration path.

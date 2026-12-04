@@ -1,22 +1,35 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState } from "react";
-import { buttonClass, cx, Notice } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
+import { Checkbox } from "@/components/ui/checkbox";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { Textarea } from "@/components/ui/textarea";
+import { cx } from "@/utils/cx";
 import { importAction, type ImportState } from "../actions";
+
+const th = "h-10 px-3 text-left text-sm font-normal text-fg-muted";
+const td = "border-b border-line-subtle px-3 py-2";
 
 export function ImportForm() {
   const [state, action] = useActionState(importAction, undefined as ImportState);
 
   if (state?.done) {
     return (
-      <Notice tone="success" className="mt-6" title={`Imported ${state.done.imported} client${state.done.imported === 1 ? "" : "s"}`}>
+      <Alert
+        tone="success"
+        className="mt-6"
+        title={`Imported ${state.done.imported} client${state.done.imported === 1 ? "" : "s"}`}
+        actions={
+          <ButtonLink href="/app/clients" variant="secondary" size="sm">
+            View clients
+          </ButtonLink>
+        }
+      >
         {state.done.skipped > 0 && <p>{state.done.skipped} row(s) were skipped.</p>}
-        <Link href="/app/clients" className={buttonClass("secondary", "sm", "mt-3")}>
-          View clients
-        </Link>
-      </Notice>
+      </Alert>
     );
   }
 
@@ -26,58 +39,66 @@ export function ImportForm() {
 
   return (
     <div className="mt-6 space-y-6">
-      {state?.error && <Notice tone="danger">{state.error}</Notice>}
+      {state?.error && <Alert tone="error" title={state.error} />}
       {!rows.length ? (
         <form action={action} className="space-y-4">
           <input type="hidden" name="op" value="preview" />
-          <input type="file" name="file" accept=".csv,text/csv" aria-label="CSV file" className="block text-[13px] file:mr-3 file:rounded-[var(--radius-control)] file:border file:border-line-strong file:bg-surface file:px-3 file:py-1.5 file:text-[13px]" />
-          <p className="text-[12px] text-muted">Or paste CSV text:</p>
-          <textarea name="csv" aria-label="CSV text" className="control min-h-[140px] font-mono text-[12px]" placeholder={"business_name,state,contact_name,contact_email\nExample Pty Ltd,QLD,Sam Smith,sam@example.com"} />
-          <SubmitButton pendingLabel="Checking…">Preview import</SubmitButton>
+          <input
+            type="file"
+            name="file"
+            accept=".csv,text/csv"
+            aria-label="CSV file"
+            className="block text-base text-fg-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-surface file:px-3 file:py-2 file:text-base file:font-medium file:text-fg file:shadow-button hover:file:bg-subtle"
+          />
+          <p className="text-sm text-fg-muted">Or paste CSV text:</p>
+          <Textarea name="csv" aria-label="CSV text" rows={6} className="[&_textarea]:font-mono [&_textarea]:text-sm" placeholder={"business_name,state,contact_name,contact_email\nExample Pty Ltd,QLD,Sam Smith,sam@example.com"} />
+          <div className="flex flex-wrap items-center gap-2">
+            <SubmitButton pendingLabel="Checking…">Preview import</SubmitButton>
+          </div>
         </form>
       ) : (
         <form action={action} className="space-y-4">
           <input type="hidden" name="op" value="commit" />
           <input type="hidden" name="csv" value={state?.csv ?? ""} />
-          <p className="text-[14px] text-ink">
-            {rows.length} row{rows.length === 1 ? "" : "s"} · <span className="text-success">{rows.length - errors - dupes} ready</span>
-            {dupes > 0 && <span className="text-warning"> · {dupes} possible duplicate{dupes === 1 ? "" : "s"}</span>}
-            {errors > 0 && <span className="text-danger"> · {errors} with errors (won&apos;t be imported)</span>}
+          <p className="text-base text-fg">
+            {rows.length} row{rows.length === 1 ? "" : "s"} · <span className="text-success-text">{rows.length - errors - dupes} ready</span>
+            {dupes > 0 && <span className="text-warning-text"> · {dupes} possible duplicate{dupes === 1 ? "" : "s"}</span>}
+            {errors > 0 && <span className="text-error-text"> · {errors} with errors (won&apos;t be imported)</span>}
           </p>
-          <div className="max-h-[420px] overflow-auto rounded-[var(--radius-card)] border border-line">
-            <table className="w-full min-w-[760px] text-left text-[12px]">
-              <thead className="sticky top-0 bg-sunken text-muted">
+          <div className="max-h-105 overflow-auto rounded-md border border-line">
+            <table aria-label="Import preview" className="w-full min-w-190 border-separate border-spacing-0 text-base">
+              <thead className="sticky top-0 z-10 bg-subtle">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Line</th>
-                  <th className="px-3 py-2 font-medium">Business</th>
-                  <th className="px-3 py-2 font-medium">State</th>
-                  <th className="px-3 py-2 font-medium">Contact</th>
-                  <th className="px-3 py-2 font-medium">Check</th>
+                  <th scope="col" className={th}>Line</th>
+                  <th scope="col" className={th}>Business</th>
+                  <th scope="col" className={th}>State</th>
+                  <th scope="col" className={th}>Contact</th>
+                  <th scope="col" className={th}>Check</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody>
                 {rows.map((r) => (
-                  <tr key={r.line} className={cx(r.errors.length > 0 && "bg-danger-soft")}>
-                    <td className="tabular px-3 py-1.5 text-muted">{r.line}</td>
-                    <td className="px-3 py-1.5 text-ink">{r.businessName || "—"}</td>
-                    <td className="px-3 py-1.5">{r.jurisdiction}</td>
-                    <td className="px-3 py-1.5 text-ink-2">{[r.contactName, r.contactEmail].filter(Boolean).join(" · ")}</td>
-                    <td className="px-3 py-1.5">{r.errors.length ? <span className="text-danger">{r.errors.join("; ")}</span> : r.duplicateOf ? <span className="text-warning">Similar to {r.duplicateOf}</span> : <span className="text-success">OK</span>}</td>
+                  <tr key={r.line} className={cx("[&:last-child>td]:border-0", r.errors.length > 0 && "bg-error-soft")}>
+                    <td className={cx(td, "tabular text-fg-muted")}>{r.line}</td>
+                    <td className={cx(td, "text-fg")}>{r.businessName || "—"}</td>
+                    <td className={cx(td, "text-fg")}>{r.jurisdiction}</td>
+                    <td className={cx(td, "text-fg-secondary")}>{[r.contactName, r.contactEmail].filter(Boolean).join(" · ")}</td>
+                    <td className={td}>{r.errors.length ? <span className="text-error-text">{r.errors.join("; ")}</span> : r.duplicateOf ? <span className="text-warning-text">Similar to {r.duplicateOf}</span> : <span className="text-success-text">OK</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           {dupes > 0 && (
-            <label className="flex items-center gap-2 text-[13px] text-ink-2">
-              <input type="checkbox" name="skipDuplicates" defaultChecked /> Skip possible duplicates
-            </label>
+            <Checkbox name="skipDuplicates" defaultSelected>
+              Skip possible duplicates
+            </Checkbox>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <SubmitButton pendingLabel="Importing…">Import {rows.length - errors} client{rows.length - errors === 1 ? "" : "s"}</SubmitButton>
-            <button type="button" className={buttonClass("ghost")} onClick={() => window.location.reload()}>
+            <Button variant="ghost" onPress={() => window.location.reload()}>
               Start again
-            </button>
+            </Button>
           </div>
         </form>
       )}

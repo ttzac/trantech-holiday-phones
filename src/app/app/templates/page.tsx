@@ -1,10 +1,17 @@
+import { PhoneIncoming, Tag } from "lucide-react";
+import { zodFail } from "@/lib/forms";
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionForm } from "@/components/staff/action-form";
-import { Field, PageHeader, Panel } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { asStaff, assertStaff, audit, can, PermissionError, requireStaff } from "@/lib/auth/staff";
 import { GREETING_VARIABLES, renderTemplate } from "@/lib/greeting";
 import { logError } from "@/lib/http";
@@ -26,7 +33,7 @@ async function saveTemplate(_: State, form: FormData): Promise<State> {
   "use server";
   const id = String(form.get("id") ?? "") || null;
   const p = schema.safeParse({ ...Object.fromEntries(form), isDefault: form.get("isDefault") === "on", isActive: form.get("isActive") !== "off" && (form.get("isActive") === "on" || !id) });
-  if (!p.success) return { error: p.error.issues[0].message };
+  if (!p.success) return zodFail(p.error);
   try {
     const staff = await assertStaff("operate");
     await asStaff(staff, async (tx) => {
@@ -56,28 +63,22 @@ export default async function TemplatesPage() {
     select id, name, call_option, body, is_default, is_active from app.greeting_templates order by is_active desc, sort_order, name`);
 
   const form = (t?: (typeof templates)[number]) => (
-    <ActionForm action={saveTemplate} className="space-y-3" resetOnSuccess={!t}>
+    <ActionForm action={saveTemplate} className="space-y-6" resetOnSuccess={!t}>
       {t && <input type="hidden" name="id" value={t.id} />}
-      <fieldset disabled={!operate} className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Name" htmlFor={`n-${t?.id ?? "new"}`}>
-            <input id={`n-${t?.id ?? "new"}`} name="name" required defaultValue={t?.name} className="control" />
-          </Field>
-          <Field label="For" htmlFor={`o-${t?.id ?? "new"}`}>
-            <Select id={`o-${t?.id ?? "new"}`} name="callOption" defaultValue={t?.callOption ?? "greeting_voicemail"} options={OPTIONS.map((o) => ({ value: o, label: o === "any" ? "Any call option" : CALL_OPTION_LABELS[o] }))} />
-          </Field>
+      <fieldset disabled={!operate} className="space-y-6">
+        <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
+          <Input icon={<Tag aria-hidden />} label="Name" name="name" isRequired defaultValue={t?.name} />
+          <Select icon={<PhoneIncoming aria-hidden />} label="For" name="callOption" defaultValue={t?.callOption ?? "greeting_voicemail"} options={OPTIONS.map((o) => ({ value: o, label: o === "any" ? "Any call option" : CALL_OPTION_LABELS[o] }))} />
         </div>
-        <Field label="Wording" htmlFor={`b-${t?.id ?? "new"}`}>
-          <textarea id={`b-${t?.id ?? "new"}`} name="body" required defaultValue={t?.body} className="control min-h-[110px]" />
-        </Field>
-        <div className="flex flex-wrap gap-4 text-[13px] text-ink-2">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" name="isDefault" defaultChecked={t?.isDefault} /> Default for this option
-          </label>
+        <Textarea label="Wording" name="body" isRequired defaultValue={t?.body} rows={5} />
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
+          <Checkbox name="isDefault" value="on" defaultSelected={t?.isDefault}>
+            Default for this option
+          </Checkbox>
           {t && (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="isActive" defaultChecked={t.isActive} /> Offered to clients
-            </label>
+            <Switch name="isActive" value="on" defaultSelected={t.isActive}>
+              Offered to clients
+            </Switch>
           )}
         </div>
         {operate && (
@@ -93,12 +94,12 @@ export default async function TemplatesPage() {
     <>
       <PageHeader title="Greeting templates" description="Recommended wording clients can use as-is or edit. Variables fill in automatically from each client's answers." />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
+        <div className="space-y-6">
           {templates.map((t) => (
             <Panel key={t.id} title={t.name} description={`${t.callOption === "any" ? "Any call option" : CALL_OPTION_LABELS[t.callOption as keyof typeof CALL_OPTION_LABELS]}${t.isDefault ? " · default" : ""}${t.isActive ? "" : " · retired"}`}>
-              <p className="mb-4 rounded-[var(--radius-card)] bg-sunken px-4 py-3 text-[14px] leading-relaxed text-ink">{renderTemplate(t.body, SAMPLE)}</p>
+              <p className="mb-4 rounded-md bg-subtle px-4 py-3 text-base leading-relaxed text-fg">{renderTemplate(t.body, SAMPLE)}</p>
               <details>
-                <summary className="cursor-pointer text-[13px] text-accent-ink">Edit</summary>
+                <summary className="cursor-pointer rounded-xs text-base font-medium text-accent-text outline-none hover:underline focus-visible:shadow-focus">Edit</summary>
                 <div className="mt-3">{form(t)}</div>
               </details>
             </Panel>
@@ -106,15 +107,15 @@ export default async function TemplatesPage() {
           {operate && <Panel title="New template">{form()}</Panel>}
         </div>
         <Panel title="Variables">
-          <ul className="space-y-2 text-[13px]">
+          <ul className="space-y-3 text-base">
             {GREETING_VARIABLES.map((v) => (
               <li key={v.key}>
-                <code className="font-mono text-[12px] text-ink">{`{{${v.key}}}`}</code>
-                <span className="block text-muted">{v.label}</span>
+                <code className="font-mono text-sm text-fg">{`{{${v.key}}}`}</code>
+                <span className="block text-fg-secondary">{v.label}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-[12px] text-muted">Previews use sample details. Keep greetings under about 30 seconds read aloud.</p>
+          <p className="mt-4 text-sm text-fg-muted">Previews use sample details. Keep greetings under about 30 seconds read aloud.</p>
         </Panel>
       </div>
     </>

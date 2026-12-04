@@ -1,17 +1,31 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
-import { buttonClass, DescriptionList, Empty, LinkButton, Notice, PageHeader, Panel, Stat, Status } from "@/components/ui";
+import { Alert } from "@/components/ui/alert";
+import { buttonClass } from "@/components/ui/button-styles";
+import { ButtonLink } from "@/components/ui/button-link";
+import { Card, CardBody } from "@/components/ui/card";
+import { DescriptionList } from "@/components/ui/description-list";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LinkButton } from "@/components/ui/link-button";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
+import { Stat } from "@/components/ui/stat";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { TableContainer } from "@/components/ui/table";
 import { asStaff, can, requireStaff } from "@/lib/auth/staff";
 import { emailConfigured } from "@/lib/env";
 import { CAMPAIGN_KIND, CAMPAIGN_STATUS, IMPLEMENTATION_STATUS, INVITATION_STATUS, RESPONSE_STATUS } from "@/lib/labels";
 import { campaignStats, getCampaign } from "@/lib/staff/campaigns";
 import { formatDate, formatInstant, formatShortDate, todayIn } from "@/lib/time";
+import { cx } from "@/utils/cx";
 import { duplicateAction, launchAction, statusAction } from "../actions";
 import { AddClients, CampaignAction, ParticipantMenu } from "./client-parts";
 
 export const metadata: Metadata = { title: "Campaign" };
+
+const th = "h-10 px-3 text-left text-sm font-normal text-fg-muted first:rounded-l-[10px] last:rounded-r-[10px]";
+const td = "border-b border-line-subtle px-3 py-3 align-top text-fg";
 
 export default async function CampaignPage({ params }: PageProps<"/app/campaigns/[id]">) {
   const { id } = await params;
@@ -52,13 +66,18 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
         }
         actions={
           <>
-            <Status tone={CAMPAIGN_STATUS[c.status].tone} className="mr-2">
+            <StatusBadge tone={CAMPAIGN_STATUS[c.status].tone} className="mr-2">
               {CAMPAIGN_STATUS[c.status].label}
-            </Status>
-            <a href={`/api/export/requests?campaign=${c.id}`} className={buttonClass("secondary", "sm")}>
-              <Download size={14} aria-hidden /> CSV
+            </StatusBadge>
+            {/* A plain anchor: this is a file download, not a page, so it must not go through the client router. */}
+            <a href={`/api/export/requests?campaign=${c.id}`} className={buttonClass({ variant: "secondary", size: "sm", leadingIcon: <Download aria-hidden /> })}>
+              <Download aria-hidden /> CSV
             </a>
-            {operate && c.status !== "archived" && <LinkButton href={`/app/campaigns/${c.id}/edit`} size="sm">Edit</LinkButton>}
+            {operate && c.status !== "archived" && (
+              <ButtonLink href={`/app/campaigns/${c.id}/edit`} size="sm">
+                Edit
+              </ButtonLink>
+            )}
             {operate && <CampaignAction action={duplicateAction} campaignId={c.id} label="Duplicate" />}
             {operate && c.status === "active" && <CampaignAction action={statusAction} campaignId={c.id} value="pause" label="Pause reminders" />}
             {operate && c.status === "paused" && <CampaignAction action={statusAction} campaignId={c.id} value="resume" label="Resume reminders" />}
@@ -71,59 +90,65 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
       />
 
       {c.status === "draft" && (
-        <Notice tone="info" className="mb-6" title="Draft">
+        <Alert tone="info" className="mb-6" title="Draft">
           Add clients and check the dates. Launching issues each client a personal link{c.sendAt ? ` and emails it on ${formatInstant(c.sendAt, tz)}` : " and emails it straight away"}.
-        </Notice>
+        </Alert>
       )}
       {live && !emailConfigured() && (
-        <Notice tone="warning" className="mb-6" title="Email isn't set up">
+        <Alert tone="warning" className="mb-6" title="Email isn't set up">
           Invitations are not being emailed. Use “Copy link” to send each client their personal link yourself, or configure Resend in Settings.
-        </Notice>
+        </Alert>
       )}
 
       {c.status !== "draft" && (
-        <div className="mb-6 grid grid-cols-2 gap-1 rounded-[var(--radius-panel)] border border-line bg-surface p-1 shadow-[var(--shadow-hairline)] sm:grid-cols-4 xl:grid-cols-8">
-          <Stat label="Clients" value={s.total} />
-          <Stat label="Invites sent" value={s.sent} hint={s.failedDeliveries ? `${s.failedDeliveries} failed` : undefined} />
-          <Stat label="Opened" value={s.interacted} hint={s.passiveOnly ? `${s.passiveOnly} link scans only` : undefined} />
-          <Stat label="Outstanding" value={s.outstanding} hint={s.overdue ? `${s.overdue} overdue` : s.drafts ? `${s.drafts} in progress` : undefined} />
-          <Stat label="Responded" value={s.responded} hint={s.normal ? `${s.normal} open as normal` : undefined} />
-          <Stat label="To review" value={s.awaitingReview} href={`/app/requests?view=review&campaign=${c.id}`} hint={s.awaitingClarification ? `${s.awaitingClarification} need client` : undefined} />
-          <Stat label="To configure" value={s.readyToConfigure} href={`/app/requests?view=ready&campaign=${c.id}`} hint={s.configured ? `${s.configured} awaiting verify` : undefined} />
-          <Stat label="Done" value={s.completed + s.verified} hint={s.verified ? `${s.verified} verified, not closed` : undefined} />
-        </div>
+        <Card className="mb-6">
+          <CardBody>
+            <div className="grid grid-cols-2 sm:grid-cols-4">
+              <Stat label="Clients" value={s.total} />
+              <Stat label="Invites sent" value={s.sent} hint={s.failedDeliveries ? `${s.failedDeliveries} failed` : undefined} />
+              <Stat label="Opened" value={s.interacted} hint={s.passiveOnly ? `${s.passiveOnly} link scans only` : undefined} />
+              <Stat label="Outstanding" value={s.outstanding} hint={s.overdue ? `${s.overdue} overdue` : s.drafts ? `${s.drafts} in progress` : undefined} />
+              <Stat label="Responded" value={s.responded} hint={s.normal ? `${s.normal} open as normal` : undefined} />
+              <Stat label="To review" value={s.awaitingReview} href={`/app/requests?view=review&campaign=${c.id}`} hint={s.awaitingClarification ? `${s.awaitingClarification} need client` : undefined} />
+              <Stat label="To configure" value={s.readyToConfigure} href={`/app/requests?view=ready&campaign=${c.id}`} hint={s.configured ? `${s.configured} awaiting verify` : undefined} />
+              <Stat label="Done" value={s.completed + s.verified} hint={s.verified ? `${s.verified} verified, not closed` : undefined} />
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Panel title="Clients" description={`${s.total} in this campaign`} flush>
           {participants.length === 0 ? (
-            <Empty title="No clients yet">Add clients from the panel {operate ? "alongside" : ""}.</Empty>
+            <EmptyState title="No clients yet" description={`Add clients from the panel ${operate ? "alongside" : ""}.`} />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-[13px]">
-                <thead>
-                  <tr className="border-b border-line text-[12px] text-muted">
-                    <th className="px-4 py-2.5 font-medium">Client</th>
-                    <th className="px-4 py-2.5 font-medium">Invitation</th>
-                    <th className="px-4 py-2.5 font-medium">Client response</th>
-                    <th className="px-4 py-2.5 font-medium">Setup</th>
-                    <th className="px-4 py-2.5" />
+            <TableContainer className="p-1">
+              <table className="w-full min-w-[820px] border-separate border-spacing-0 text-base">
+                <thead className="bg-subtle">
+                  <tr>
+                    <th className={th}>Client</th>
+                    <th className={th}>Invitation</th>
+                    <th className={th}>Client response</th>
+                    <th className={th}>Setup</th>
+                    <th className={th}>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody>
                   {participants.map((p) => {
                     const inv = p.invitationStatus ? INVITATION_STATUS[p.invitationStatus] : null;
                     return (
-                      <tr key={p.participantId} className={p.isExcluded ? "opacity-50" : ""}>
-                        <td className="px-4 py-2.5">
-                          <Link href={`/app/clients/${p.clientId}`} className="font-medium text-ink hover:underline">
+                      <tr key={p.participantId} className={cx("hover:bg-subtle [&:last-child>td]:border-0", p.isExcluded && "opacity-50")}>
+                        <td className={td}>
+                          <LinkButton href={`/app/clients/${p.clientId}`} tone="black">
                             {p.businessName}
-                          </Link>
-                          <div className="text-[12px] text-muted">{p.isExcluded ? "Removed from campaign" : p.contactEmail ? `${p.contactName ?? ""} · ${p.contactEmail}` : <span className="text-warning">No contact email — copy link to share</span>}</div>
+                          </LinkButton>
+                          <div className="text-sm text-fg-muted">{p.isExcluded ? "Removed from campaign" : p.contactEmail ? `${p.contactName ?? ""} · ${p.contactEmail}` : <span className="text-warning-text">No contact email — copy link to share</span>}</div>
                         </td>
-                        <td className="px-4 py-2.5">
-                          {inv ? <Status tone={p.emailFailed ? "danger" : inv.tone}>{p.emailFailed && p.invitationStatus !== "delivery_failed" ? "Email failed" : inv.label}</Status> : <span className="text-subtle">{c.status === "draft" ? "Issued on launch" : "—"}</span>}
-                          <div className="text-[12px] text-muted">
+                        <td className={td}>
+                          {inv ? <StatusBadge tone={p.emailFailed ? "danger" : inv.tone}>{p.emailFailed && p.invitationStatus !== "delivery_failed" ? "Email failed" : inv.label}</StatusBadge> : <span className="text-fg-muted">{c.status === "draft" ? "Issued on launch" : "—"}</span>}
+                          <div className="mt-1 text-sm text-fg-muted">
                             {p.firstInteractionAt
                               ? `Opened ${formatInstant(p.firstInteractionAt, tz)}`
                               : (p.passiveCount ?? 0) > 0
@@ -134,20 +159,20 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
                             {(p.remindersSent ?? 0) > 0 && ` · ${p.remindersSent} reminder${p.remindersSent === 1 ? "" : "s"}`}
                           </div>
                         </td>
-                        <td className="px-4 py-2.5">
-                          {p.responseStatus ? <Status tone={RESPONSE_STATUS[p.responseStatus].tone}>{RESPONSE_STATUS[p.responseStatus].label}</Status> : <span className="text-subtle">Not started</span>}
-                          {p.operation === "normal" && <div className="text-[12px] text-muted">Open as normal</div>}
+                        <td className={td}>
+                          {p.responseStatus ? <StatusBadge tone={RESPONSE_STATUS[p.responseStatus].tone}>{RESPONSE_STATUS[p.responseStatus].label}</StatusBadge> : <span className="text-fg-muted">Not started</span>}
+                          {p.operation === "normal" && <div className="mt-1 text-sm text-fg-muted">Open as normal</div>}
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td className={td}>
                           {p.requestId && p.lastSubmittedAt ? (
-                            <Link href={`/app/requests/${p.requestId}`} className="hover:underline">
-                              <Status tone={IMPLEMENTATION_STATUS[p.implementationStatus ?? "not_started"].tone}>{IMPLEMENTATION_STATUS[p.implementationStatus ?? "not_started"].label}</Status>
-                            </Link>
+                            <LinkButton href={`/app/requests/${p.requestId}`} tone="black">
+                              <StatusBadge tone={IMPLEMENTATION_STATUS[p.implementationStatus ?? "not_started"].tone}>{IMPLEMENTATION_STATUS[p.implementationStatus ?? "not_started"].label}</StatusBadge>
+                            </LinkButton>
                           ) : (
-                            <span className="text-subtle">—</span>
+                            <span className="text-fg-muted">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td className={cx(td, "text-right")}>
                           {operate && c.status !== "archived" && (
                             <ParticipantMenu campaignId={c.id} participantId={p.participantId} invitationId={p.invitationId} excluded={p.isExcluded} live={live && !p.isExcluded && p.invitationStatus !== "expired"} canRemind={!p.lastSubmittedAt && Boolean(p.contactEmail)} />
                           )}
@@ -157,7 +182,7 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableContainer>
           )}
         </Panel>
 
@@ -169,7 +194,7 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
           )}
           <Panel title="Settings">
             <DescriptionList
-              className="sm:grid-cols-[120px_1fr]"
+              className="grid-cols-[120px_1fr]"
               items={[
                 { label: "Links expire", value: formatInstant(c.invitationExpiresAt, tz, false) },
                 { label: "Invitations", value: c.sendAt ? formatInstant(c.sendAt, tz) : c.launchedAt ? `Sent on launch, ${formatInstant(c.launchedAt, tz)}` : "Sent on launch" },

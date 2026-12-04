@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
-import { DescriptionList, LinkButton, Notice, PageHeader, Panel } from "@/components/ui";
-import { CopyButton } from "@/components/ui/client";
+import { Alert } from "@/components/ui/alert";
+import { ButtonLink } from "@/components/ui/button-link";
+import { CopyButton } from "@/components/ui/copy-button";
+import { DescriptionList } from "@/components/ui/description-list";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { asStaff, requireStaff } from "@/lib/auth/staff";
 import { directoryStatus } from "@/lib/staff/directory";
 import { formatInstant } from "@/lib/time";
 import { DirectoryUploadForm } from "./upload-form";
 
 export const metadata: Metadata = { title: "Autotask directory" };
+
+const code = "rounded-xs bg-subtle px-1.5 py-0.5 font-mono text-sm text-fg";
 
 export default async function DirectoryPage() {
   const staff = await requireStaff("admin");
@@ -23,16 +29,16 @@ export default async function DirectoryPage() {
         description="Companies and contacts from Autotask, kept encrypted. They aren't clients until you add one."
         actions={
           status.configured && status.companies > 0 ? (
-            <LinkButton href="/app/clients/new" variant="primary" size="sm">
+            <ButtonLink href="/app/clients/new" variant="primary" size="sm">
               Add a client from the directory
-            </LinkButton>
+            </ButtonLink>
           ) : undefined
         }
       />
       {!status.configured ? (
-        <Notice tone="warning" title="The directory isn't set up on this server" className="max-w-3xl">
-          Set <code className="font-mono text-[12px]">DIRECTORY_ENCRYPTION_KEY</code> in the server environment (generate one with <code className="font-mono text-[12px]">npm run secrets</code>), then reload this page.
-        </Notice>
+        <Alert tone="warning" title="The directory isn't set up on this server" className="max-w-3xl">
+          Set <code className={code}>DIRECTORY_ENCRYPTION_KEY</code> in the server environment (generate one with <code className={code}>npm run secrets</code>), then reload this page.
+        </Alert>
       ) : (
         <div className="max-w-3xl space-y-6">
           <Panel title="Current directory">
@@ -46,27 +52,28 @@ export default async function DirectoryPage() {
                 ]}
               />
             ) : (
-              <p className="text-[14px] text-ink-2">Nothing has been imported yet.</p>
+              <p className="text-base text-fg-secondary">Nothing has been imported yet.</p>
             )}
           </Panel>
 
           <Panel title="Refresh from Autotask" description="Uploading a new export replaces the directory. Companies you've already added as clients stay linked.">
-            <ol className="list-decimal space-y-4 pl-5 text-[14px] text-ink-2">
+            <ol className="list-decimal space-y-5 pl-5 text-base text-fg-secondary marker:text-fg-muted">
               <li>
                 <p>Copy this server&apos;s encryption key. It can only lock files for this server, so it&apos;s safe to copy.</p>
                 <div className="mt-2 flex items-center gap-2">
-                  <code className="min-w-0 flex-1 truncate rounded-[var(--radius-control)] bg-sunken px-2.5 py-1.5 font-mono text-[12px] text-ink">{status.publicKey}</code>
+                  <code className="min-w-0 flex-1 truncate rounded-sm bg-subtle px-2.5 py-2 font-mono text-sm text-fg">{status.publicKey}</code>
                   <CopyButton text={status.publicKey} label="Copy key" />
                 </div>
               </li>
               <li>
                 <p>
-                  On a TranTech computer with Node.js, open the <code className="font-mono text-[12px]">tools/autotask-export</code> folder from this project and double-click{" "}
-                  <strong className="font-medium text-ink">Start Autotask Export</strong>. Paste the key, enter the Autotask API user&apos;s details and click Export and encrypt. The credentials are never saved.
+                  On a TranTech computer with Node.js, open the <code className={code}>tools/autotask-export</code> folder from this project and double-click <strong className="font-medium text-fg">Start Autotask Export</strong>. Paste the key, enter the Autotask API user&apos;s details and click Export and encrypt. The credentials are never saved.
                 </p>
               </li>
               <li>
-                <p>Upload the <code className="font-mono text-[12px]">.ttdir</code> file it creates, then delete the file.</p>
+                <p>
+                  Upload the <code className={code}>.ttdir</code> file it creates, then delete the file.
+                </p>
                 <DirectoryUploadForm />
               </li>
             </ol>

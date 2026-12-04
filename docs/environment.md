@@ -11,6 +11,8 @@ Validated at first use by `src/lib/env.ts`; a missing or malformed value fails l
 | `TOKEN_ENCRYPTION_KEY` | yes | server | 32 bytes base64. AES-256-GCM key for re-copyable invitation links. Changing it means links must be reissued. |
 | `CRON_SECRET` | yes | server | ≥ 32 chars. Bearer token for `/api/jobs/tick`. |
 | `DIRECTORY_ENCRYPTION_KEY` | optional | server | 32 bytes base64. Encrypts the Autotask directory at rest and opens uploaded exports. Unset = directory hidden. Changing it means re-importing. See [autotask-directory.md](autotask-directory.md). |
+| `TURNSTILE_SITE_KEY` | prod | server | Cloudflare Turnstile site key for the invitation page's bot check. Public by nature, but served from the server so it needs no `NEXT_PUBLIC_` variable. |
+| `TURNSTILE_SECRET_KEY` | prod | server | Turnstile secret key, used to verify each response. **If either Turnstile key is missing in production the client portal refuses to open** (fails closed). Local developer runs and tests skip the check. |
 | `NEXT_PUBLIC_SUPABASE_URL` | prod | public | Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | prod | public | Publishable (anon) key. Safe to expose; RLS and the private schema protect data. |
 | `SUPABASE_SECRET_KEY` | prod | server | Secret/service key. Only used to invite, ban and unban staff. |

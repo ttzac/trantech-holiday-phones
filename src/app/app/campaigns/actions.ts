@@ -1,5 +1,6 @@
 "use server";
 
+import { zodFail, type FormState } from "@/lib/forms";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -22,7 +23,7 @@ import {
 } from "@/lib/staff/campaigns";
 import { isValidDate } from "@/lib/time";
 
-export type ActionState = { ok?: boolean; error?: string; message?: string; link?: string } | undefined;
+export type ActionState = FormState;
 
 const date = z.string().refine(isValidDate, "Enter a valid date");
 const schema = z
@@ -45,9 +46,9 @@ const schema = z
   .refine((v) => !v.responseDeadline || v.responseDeadline <= v.periodEnd, { message: "The reply-by date must be before the period ends", path: ["responseDeadline"] })
   .refine((v) => v.invitationExpiresOn >= v.periodStart, { message: "Links should stay valid at least until the period starts", path: ["invitationExpiresOn"] });
 
-function parse(form: FormData): { data: CampaignInput } | { error: string } {
+function parse(form: FormData): { data: CampaignInput } | { fail: NonNullable<FormState> } {
   const parsed = schema.safeParse({ ...Object.fromEntries(form), holidayIds: form.getAll("holidayIds") });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form" };
+  if (!parsed.success) return { fail: zodFail(parsed.error) };
   return { data: parsed.data };
 }
 
@@ -60,7 +61,7 @@ function fail(e: unknown, scope: string): ActionState {
 
 export async function createCampaignAction(_: ActionState, form: FormData): Promise<ActionState> {
   const p = parse(form);
-  if ("error" in p) return { error: p.error };
+  if ("fail" in p) return p.fail;
   let id: string;
   try {
     id = await createCampaign(await assertStaff("operate"), p.data);
@@ -73,7 +74,7 @@ export async function createCampaignAction(_: ActionState, form: FormData): Prom
 export async function updateCampaignAction(_: ActionState, form: FormData): Promise<ActionState> {
   const id = String(form.get("id"));
   const p = parse(form);
-  if ("error" in p) return { error: p.error };
+  if ("fail" in p) return p.fail;
   try {
     await updateCampaign(await assertStaff("operate"), id, p.data);
   } catch (e) {

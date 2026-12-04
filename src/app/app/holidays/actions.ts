@@ -1,12 +1,13 @@
 "use server";
 
+import { zodFail, type FormState } from "@/lib/forms";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { asStaff, assertStaff, audit, PermissionError } from "@/lib/auth/staff";
 import { logError } from "@/lib/http";
 import { isValidDate } from "@/lib/time";
 
-export type ActionState = { ok?: boolean; error?: string; message?: string } | undefined;
+export type ActionState = FormState;
 
 const schema = z.object({
   jurisdictions: z.array(z.enum(["QLD", "NSW", "ACT", "VIC", "TAS", "SA", "NT", "WA"])).min(1, "Choose at least one state"),
@@ -21,7 +22,7 @@ const schema = z.object({
 
 export async function addHolidayAction(_: ActionState, form: FormData): Promise<ActionState> {
   const p = schema.safeParse({ ...Object.fromEntries(form), jurisdictions: form.getAll("jurisdictions") });
-  if (!p.success) return { error: p.error.issues[0].message };
+  if (!p.success) return zodFail(p.error);
   try {
     const staff = await assertStaff("operate");
     await asStaff(staff, async (tx) => {

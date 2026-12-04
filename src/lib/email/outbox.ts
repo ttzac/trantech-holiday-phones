@@ -12,7 +12,8 @@ export type EmailKind =
   | "completion_confirmation"
   | "restoration_reminder"
   | "daily_summary"
-  | "staff_invite";
+  | "staff_invite"
+  | "verification_code";
 
 export type EnqueueEmail = {
   kind: EmailKind;

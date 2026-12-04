@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { PageHeader, Panel } from "@/components/ui";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { requireStaff } from "@/lib/auth/staff";
 import { addDays, todayIn } from "@/lib/time";
 import { createCampaignAction } from "../actions";

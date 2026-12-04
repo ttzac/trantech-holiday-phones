@@ -1,9 +1,13 @@
+import { KeyRound, Mail, ShieldCheck, User } from "lucide-react";
+import { zodFail } from "@/lib/forms";
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
 import { ActionForm } from "@/components/staff/action-form";
-import { Field, Panel, Status } from "@/components/ui";
-import { SubmitButton } from "@/components/ui/client";
+import { Input } from "@/components/ui/input";
+import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { asStaff, assertStaff, PermissionError, requireStaff } from "@/lib/auth/staff";
 import { ssoEnabled } from "@/lib/auth/sso";
 import { localDevAuthEnabled } from "@/lib/env";
@@ -18,7 +22,7 @@ type State = { ok?: boolean; error?: string; message?: string } | undefined;
 async function inviteAction(_: State, form: FormData): Promise<State> {
   "use server";
   const p = inviteSchema.safeParse(Object.fromEntries(form));
-  if (!p.success) return { error: p.error.issues[0].message };
+  if (!p.success) return zodFail(p.error);
   try {
     await inviteStaff(await assertStaff("admin"), p.data);
     revalidatePath("/app/settings/staff");
@@ -55,29 +59,26 @@ export default async function StaffPage() {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <Panel title="Team" flush>
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-line-subtle">
           {team.map((t) => (
             <li key={t.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 text-[13px]">
-                <p className="font-medium text-ink">
+              <div className="min-w-0 text-base">
+                <p className="font-medium text-fg">
                   {t.fullName}
-                  {t.id === me.id && <span className="font-normal text-muted"> (you)</span>}
+                  {t.id === me.id && <span className="font-normal text-fg-muted"> (you)</span>}
                 </p>
-                <p className="text-muted">
+                <p className="text-fg-secondary">
                   {t.email} · {t.lastSeenAt ? `last active ${formatInstant(t.lastSeenAt, "Australia/Brisbane")}` : "not signed in yet"}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {!t.isActive && <Status tone="neutral">Deactivated</Status>}
+                {!t.isActive && <StatusBadge tone="neutral">Deactivated</StatusBadge>}
                 <ActionForm action={updateAction} className="flex items-center gap-2">
                   <input type="hidden" name="id" value={t.id} />
                   <input type="hidden" name="op" value="role" />
-                  <label htmlFor={`role-${t.id}`} className="sr-only">
-                    Role
-                  </label>
-                  <Select id={`role-${t.id}`} name="role" size="sm" className="w-40" defaultValue={t.role} disabled={!t.isActive} options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))} />
+                  <Select aria-label="Role" name="role" size="sm" className="w-40" defaultValue={t.role} isDisabled={!t.isActive} options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))} />
                   {t.isActive && (
-                    <SubmitButton variant="secondary" size="sm">
+                    <SubmitButton variant="secondary" size="xs">
                       Save
                     </SubmitButton>
                   )}
@@ -85,7 +86,7 @@ export default async function StaffPage() {
                 <ActionForm action={updateAction} confirm={t.isActive ? `Deactivate ${t.fullName}? They lose access immediately.` : undefined}>
                   <input type="hidden" name="id" value={t.id} />
                   <input type="hidden" name="op" value={t.isActive ? "deactivate" : "activate"} />
-                  <SubmitButton variant={t.isActive ? "danger" : "secondary"} size="sm">
+                  <SubmitButton variant={t.isActive ? "danger-soft" : "secondary"} size="xs">
                     {t.isActive ? "Deactivate" : "Reactivate"}
                   </SubmitButton>
                 </ActionForm>
@@ -95,21 +96,11 @@ export default async function StaffPage() {
         </ul>
       </Panel>
       <Panel title="Add a staff member" description="Everyone must set up an authenticator app after their first sign-in.">
-        <ActionForm action={inviteAction} className="space-y-3" resetOnSuccess>
-          <Field label="Name" htmlFor="fullName">
-            <input id="fullName" name="fullName" required className="control" />
-          </Field>
-          <Field label="Work email" htmlFor="email">
-            <input id="email" name="email" type="email" required className="control" />
-          </Field>
-          {sso && (
-            <Field label="Sign-in method" htmlFor="method" hint="Microsoft needs no email: add them here and they sign in with their work account.">
-              <Select id="method" name="method" defaultValue="microsoft" options={[{ value: "microsoft", label: "Microsoft 365 (recommended)" }, { value: "email", label: "Email and password" }]} />
-            </Field>
-          )}
-          <Field label="Role" htmlFor="role" hint="Technicians run campaigns and requests. Read-only can view everything but change nothing.">
-            <Select id="role" name="role" defaultValue="technician" options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))} />
-          </Field>
+        <ActionForm action={inviteAction} className="space-y-6" resetOnSuccess>
+          <Input icon={<User aria-hidden />} label="Name" name="fullName" isRequired />
+          <Input icon={<Mail aria-hidden />} label="Work email" name="email" type="email" isRequired />
+          {sso && <Select icon={<KeyRound aria-hidden />} label="Sign-in method" description="Microsoft needs no email: add them here and they sign in with their work account." name="method" defaultValue="microsoft" options={[{ value: "microsoft", label: "Microsoft 365 (recommended)" }, { value: "email", label: "Email and password" }]} />}
+          <Select icon={<ShieldCheck aria-hidden />} label="Role" description="Technicians run campaigns and requests. Read-only can view everything but change nothing." name="role" defaultValue="technician" options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))} />
           <SubmitButton pendingLabel="Adding…">Add staff member</SubmitButton>
         </ActionForm>
       </Panel>

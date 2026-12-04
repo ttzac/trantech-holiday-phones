@@ -17,7 +17,7 @@ No Docker or Supabase account is needed. Integration and E2E tests start an in-m
 
 **Integration** (`tests/integration`, real Postgres)
 - Opening a link (×3, like a scanner) changes nothing; no request row is created.
-- Continue → session → refresh ×3 → still `awaiting_response`.
+- Email code → enter code → session → refresh ×3 → still `awaiting_response`.
 - The portal only returns the session's own client's data.
 - Autosave moves to `in_progress` without submitting; a stale tab gets a conflict instead of overwriting.
 - Server rejects invalid submissions.
@@ -32,7 +32,7 @@ No Docker or Supabase account is needed. Integration and E2E tests start an in-m
 - Staff pages and exports reject anonymous users; the job endpoint rejects requests without the secret.
 - Invalid link → branded error, token stripped from the address bar.
 - Admin creates a campaign, adds a client, launches, copies the personal link (email not configured → honest notice).
-- Client on a 390 px phone: opens link, Continue, chooses Closed (preset fills Thu 23 Dec 5 pm → Mon 3 Jan 8:30 am), autosave, **reloads mid-way and resumes**, picks voicemail, sees the generated greeting, is told what's missing, **double-clicks Send**, gets a reference; reload shows status, not a second submission.
+- Client on a 390 px phone: opens link, requests and enters the emailed code (wrong code refused first), chooses Closed (preset fills Thu 23 Dec 5 pm → Mon 3 Jan 8:30 am), autosave, **reloads mid-way and resumes**, picks voicemail, sees the generated greeting, is told what's missing, **double-clicks Send**, gets a reference; reload shows status, not a second submission.
 - Technician accepts, starts configuring, is blocked until the checklist is done, configures, verifies, completes.
 - Read-only staff can view but get no action buttons and are redirected away from admin pages.
 
