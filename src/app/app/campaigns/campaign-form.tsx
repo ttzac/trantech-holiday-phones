@@ -55,7 +55,7 @@ export function CampaignForm({ action, values, holidays, templates, submitLabel,
   return (
     <Form
       validationErrors={state?.fieldErrors}
-      className="space-y-10"
+      className="flex flex-col gap-section"
       onSubmit={(e) => {
         // Not `action=`: React would reset every field after the reply and lose what was typed.
         e.preventDefault();

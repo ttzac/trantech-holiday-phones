@@ -129,7 +129,7 @@ export default async function ClientPage({ params }: PageProps<"/app/clients/[id
       )}
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <div className="space-y-6">
+        <div className="flex flex-col gap-group">
           <Panel title="Details">
             <ActionForm action={updateClientAction}>
               <input type="hidden" name="id" value={c.id} />
@@ -140,7 +140,7 @@ export default async function ClientPage({ params }: PageProps<"/app/clients/[id
           <Panel title="Normal trading hours" description="Used to pre-fill closing and reopening times for this client.">
             <ActionForm action={hoursAction}>
               <input type="hidden" name="clientId" value={c.id} />
-              <fieldset disabled={!admin} className="space-y-3">
+              <fieldset disabled={!admin} className="flex flex-col gap-item">
                 {DAYS.map((day, i) => {
                   const h = data.hours.find((x) => x.weekday === i);
                   return (
@@ -166,7 +166,7 @@ export default async function ClientPage({ params }: PageProps<"/app/clients/[id
           </Panel>
         </div>
 
-        <div className="space-y-6">
+        <div className="flex flex-col gap-group">
           <Panel title="Contacts" description="Invitations go to the primary contact who receives invitations.">
             <ul className="divide-y divide-line-subtle">
               {data.contacts.map((ct) => (

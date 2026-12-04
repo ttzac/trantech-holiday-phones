@@ -24,6 +24,19 @@ Note the Vantu names: `bg-muted` is a **background** (old `text-muted` meant gre
 
 Rules from Vantu: body text is `text-base`; card titles are `text-lg font-medium`; page titles `text-xl font-semibold`; metrics use `text-metric`. React Aria components style their states with data attributes (`data-hovered:`, `data-pressed:`, `data-focus-visible:`, `data-selected:`, `data-invalid:`, `data-disabled:`). Focus is always a 3 px `shadow-focus` ring or an accent border — never remove it. Weights 400/500/600 only. Spacing on the 4 px grid. `cx` from `@/utils/cx` merges class names (tailwind-merge aware).
 
+### Spacing
+
+Gaps encode relationship (Gestalt proximity), so use the semantic spacing tokens (`gap-related`, `mt-item`, `p-group`, …) instead of arbitrary numbers:
+
+| Token | px | Use |
+|---|---|---|
+| `related` | 4 | a label, its value and its supporting text |
+| `item` | 12 | siblings inside one group (fields, rows, buttons) |
+| `group` | 24 | distinct groups inside one section; a card header to its body |
+| `section` | 48 | independent functional sections |
+
+Separate sections with space, not rules or nested cards. A card is one surface with one border and no shadow; only flush tables/lists get a header divider. Optional content sits behind a disclosure (see `StepReview` in `portal/flow.tsx`), animated with `motion` and instant under `prefers-reduced-motion`.
+
 ## Components (`src/components/ui`)
 
 Import from the file, e.g. `import { Button } from "@/components/ui/button"`. There is no barrel file.

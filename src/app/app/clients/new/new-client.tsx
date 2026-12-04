@@ -23,7 +23,7 @@ export function NewClientForm({ directory, groups, templates, defaults }: { dire
   const values: Values = pick ? { ...defaults, businessName: pick.name, jurisdiction: pick.jurisdiction ?? defaults.jurisdiction, timezone: pick.timezone ?? defaults.timezone } : defaults;
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-3xl flex flex-col gap-group">
       {directory === "ready" && (
         <Panel bodyClassName="overflow-visible" title="Find the company in Autotask" description="Fills in the business and its contacts. You'll confirm the invitation email before saving.">
           {pick ? (
@@ -271,7 +271,7 @@ function DirectoryContacts({ pick }: { pick: DirectoryPick }) {
   const td = "border-b border-line-subtle px-3 py-3 align-top";
 
   return (
-    <fieldset className="space-y-4">
+    <fieldset className="flex flex-col gap-item">
       <legend className="mb-2 text-sm font-medium text-fg">Contacts from Autotask</legend>
       <RadioGroup
         aria-label="Primary contact"
@@ -332,7 +332,7 @@ function DirectoryContacts({ pick }: { pick: DirectoryPick }) {
       </RadioGroup>
 
       {primary ? (
-        <div className="space-y-4 rounded-md bg-subtle p-4">
+        <div className="flex flex-col gap-item border-l-2 border-line pl-item">
           <p className="text-base text-fg">
             Invitations for this client will be emailed to <strong className="font-semibold">{primary.name}</strong>. Is this the right email?
           </p>

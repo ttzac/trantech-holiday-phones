@@ -14,7 +14,7 @@ type Values = { businessName: string; jurisdiction: string; holidayRegion: strin
 /** Shared fields for creating and editing a client. Rendered inside an ActionForm. */
 export function ClientFields({ values, groups, groupIds, templates, disabled, withContact, contactSection, submitLabel }: { values: Values; groups: { id: string; name: string }[]; groupIds: string[]; templates: { id: string; name: string }[]; disabled?: boolean; withContact?: boolean; contactSection?: ReactNode; submitLabel: string }) {
   return (
-    <fieldset disabled={disabled} className="space-y-10">
+    <fieldset disabled={disabled} className="flex flex-col gap-section">
       <FormSection icon={<Building2 aria-hidden />} title="Business" description="Where they are and how they are set up.">
       <Input icon={<Building2 aria-hidden />} label="Business name" name="businessName" isRequired maxLength={160} defaultValue={values.businessName} isDisabled={disabled} className="sm:col-span-2" />
       <Select icon={<MapPin aria-hidden />} label="State or territory" name="jurisdiction" description="Sets which public holidays are suggested." defaultValue={values.jurisdiction} isDisabled={disabled} options={JURISDICTIONS.map((j) => ({ value: j, label: JURISDICTION_NAME[j] }))} />

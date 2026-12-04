@@ -155,7 +155,7 @@ export default async function HolidaysPage({ searchParams }: PageProps<"/app/hol
 
         {operate && (
           <Panel title="Add a holiday" description="Regional show days, new public holidays or company-wide closures.">
-            <ActionForm action={addHolidayAction} className="space-y-6" resetOnSuccess>
+            <ActionForm action={addHolidayAction} className="flex flex-col gap-group" resetOnSuccess>
               <Input icon={<Tag aria-hidden />} label="Name" name="name" isRequired placeholder="Royal Queensland Show" />
               <DatePicker label="Date" name="holidayDate" isRequired marks={Object.fromEntries(holidays.map((h) => [h.holidayDate, h.name]))} />
               <fieldset>

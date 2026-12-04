@@ -85,9 +85,9 @@ export default async function SettingsPage() {
     <Input icon={<Hash aria-hidden />} label={label} name={name} type="number" inputMode="numeric" description={hint} isRequired defaultValue={String(s[name])} inputClassName="tabular" />
   );
   return (
-    <div className="max-w-3xl space-y-8">
-      <ActionForm action={saveSettings} className="space-y-8">
-        <fieldset disabled={!admin} className="space-y-8">
+    <div className="max-w-3xl flex flex-col gap-section">
+      <ActionForm action={saveSettings} className="flex flex-col gap-section">
+        <fieldset disabled={!admin} className="flex flex-col gap-section">
           <Panel title="Company and support" description="Shown to clients on every page and email.">
             <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
               <Input icon={<Building2 aria-hidden />} label="Company name" name="companyName" isRequired defaultValue={String(s.companyName)} />

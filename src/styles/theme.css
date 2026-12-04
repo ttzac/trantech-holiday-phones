@@ -169,6 +169,16 @@
   --spacing-sidebar: 288px;
   --spacing-topbar: 60px;
 
+  /* Semantic spacing: the gap says how closely two things are related (4 px grid).
+     related  label, value and supporting text
+     item     siblings inside one group (fields, list rows)
+     group    distinct groups inside one section
+     section  independent functional sections */
+  --spacing-related: 4px;
+  --spacing-item: 12px;
+  --spacing-group: 24px;
+  --spacing-section: 48px;
+
   --animate-spin: spin 0.8s linear infinite;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   @keyframes shimmer {

@@ -9,8 +9,8 @@ import { Card, CardBody, CardHeader } from "./card";
 export function Panel({ title, description, actions, children, className, bodyClassName, flush }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string; flush?: boolean }) {
   return (
     <Card className={className}>
-      {(title || actions) && <CardHeader title={title} description={description} actions={actions} />}
-      <CardBody className={cx(!flush && "p-5", bodyClassName)}>{children}</CardBody>
+      {(title || actions) && <CardHeader title={title} description={description} actions={actions} divided={flush} />}
+      <CardBody className={cx(!flush && (title || actions ? "px-5 pb-5 pt-group" : "p-5"), bodyClassName)}>{children}</CardBody>
     </Card>
   );
 }

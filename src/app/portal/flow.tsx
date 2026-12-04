@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, CircleAlert, CloudOff, DoorClosed, DoorOpen, Clock, CalendarRange, LoaderCircle, MessageSquareText, Mic, PhoneForwarded, PhoneIncoming, PhoneOff, PenLine, Plus, Sparkles, Voicemail, History, Wand2, Smartphone, Lightbulb, Settings2, Layers, PhoneCall, ListChecks } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, CloudOff, DoorClosed, DoorOpen, Clock, CalendarRange, LoaderCircle, MessageSquareText, Mic, PhoneForwarded, PhoneIncoming, PhoneOff, PenLine, Plus, Sparkles, Voicemail, History, Wand2, Smartphone, Lightbulb, Settings2, Layers, PhoneCall, ListChecks, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { RequestSummary } from "@/components/portal/summary";
@@ -289,7 +290,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
     const status = IMPLEMENTATION_STATUS[statusKey] ?? IMPLEMENTATION_STATUS.awaiting_review;
     const shown = submitted?.draft ?? draft;
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-section">
         <div>
           {mode === "done" ? (
             <>
@@ -299,7 +300,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
               <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold text-fg outline-none sm:text-3xl">
                 {doneInfo && doneInfo.revisionNumber > 1 ? "Your changes have been sent" : "Thanks — we've got it"}
               </h1>
-              <p className="mt-3 max-w-[54ch] text-lg text-fg-secondary">
+              <p className="mt-item max-w-[54ch] text-lg text-fg-secondary">
                 We haven&apos;t changed your phone system yet. A TranTech technician will review your request, set it up and let you know once it&apos;s been checked.
               </p>
             </>
@@ -320,29 +321,27 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
           </Alert>
         )}
 
-        <Panel>
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <div>
-              <dt className="text-sm text-fg-muted">Reference</dt>
-              <dd className="tabular mt-0.5 font-mono text-base font-medium text-fg">{reference}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-fg-muted">Sent</dt>
-              <dd className="mt-0.5 text-base text-fg">{submitted ? formatInstant(submitted.submittedAt, ctx.timezone) : "—"}</dd>
-            </div>
-            <div className="col-span-2 sm:col-span-1">
-              <dt className="text-sm text-fg-muted">Status</dt>
-              <dd className="mt-0.5 text-base text-fg">{status.clientLabel}</dd>
-            </div>
-          </dl>
-        </Panel>
+        <dl className="grid grid-cols-2 gap-item sm:grid-cols-3">
+          <div className="flex flex-col gap-related">
+            <dt className="text-sm text-fg-muted">Reference</dt>
+            <dd className="tabular font-mono text-base font-medium text-fg">{reference}</dd>
+          </div>
+          <div className="flex flex-col gap-related">
+            <dt className="text-sm text-fg-muted">Sent</dt>
+            <dd className="text-base text-fg">{submitted ? formatInstant(submitted.submittedAt, ctx.timezone) : "—"}</dd>
+          </div>
+          <div className="col-span-2 flex flex-col gap-related sm:col-span-1">
+            <dt className="text-sm text-fg-muted">Status</dt>
+            <dd className="text-base text-fg">{status.clientLabel}</dd>
+          </div>
+        </dl>
 
         <Panel>
           <RequestSummary draft={shown} ctx={ctx} audioSrc={shown.greetingAudio ? portalAudioUrl(shown.greetingAudio.id) : undefined} />
         </Panel>
 
         {mode === "done" && (
-          <ol className="space-y-3 text-base text-fg-secondary">
+          <ol className="flex flex-col gap-item text-base text-fg-secondary">
             {[
               ctx.emailEnabled ? `We're sending a copy to ${ctx.confirmEmail || shown.contactEmail || "you"}.` : `Keep your reference. We'll confirm with you at ${ctx.confirmEmail || shown.contactEmail || "your contact details"}.`,
               "A technician reviews it and sets it up in your phone system.",
@@ -356,8 +355,8 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
           </ol>
         )}
 
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex flex-col gap-item">
+          <div className="flex flex-col gap-item sm:flex-row">
             <Button
               variant="secondary"
               size="lg"
@@ -380,7 +379,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
   // ── editing screens ────────────────────────────────────────────────────────
   return (
     <div>
-      <div className="mb-6 flex flex-col gap-4">
+      <div className="mb-group flex flex-col gap-item">
         <div>
           <div className="flex items-start justify-between gap-4">
             <p className="text-base font-medium text-fg-secondary">{ctx.campaign.name}</p>
@@ -460,7 +459,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
 
       <OverlapDialog isOpen={overlapOpen && step === 1} onOpenChange={setOverlapOpen} periods={draft.periods} timezone={ctx.timezone} onApply={(periods) => setDraft((d) => ({ ...d, periods }))} />
 
-      <div className="mt-8 flex flex-col-reverse gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-section flex flex-col-reverse gap-item sm:flex-row sm:items-center sm:justify-between">
         {stepIndex > 0 ? (
           <Button variant="ghost" size="lg" className="w-full sm:w-auto" leadingIcon={<ArrowLeft aria-hidden />} onPress={() => goTo(steps[stepIndex - 1])}>
             Back
@@ -549,7 +548,7 @@ function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith, onFixOverl
   const holidayMarks = useMemo(() => Object.fromEntries(ctx.holidays.map((h) => [h.holidayDate, h.regionalNote ? `${h.name} (${h.regionalNote})` : h.name])), [ctx.holidays]);
 
   return (
-    <div className="space-y-10">
+    <div className="flex flex-col gap-section">
       <Question icon={<DoorOpen aria-hidden />} title={`How will ${ctx.businessName} be operating?`} error={issueFor("operation")}>
         {(labelledBy) => (
           <ChoiceCardGroup aria-labelledby={labelledBy} value={draft.operation ?? null} onChange={(v) => setOperation(v as Draft["operation"])} isInvalid={Boolean(issueFor("operation"))}>
@@ -712,7 +711,7 @@ function StepCalls({ draft, setDraft, issueFor }: { draft: Draft; setDraft: SetD
   const forward = draft.forwardNumber.trim() ? checkForwardingNumber(draft.forwardNumber) : null;
   const options: CallOption[] = ["greeting_voicemail", "greeting_only", "forward", "message_disconnect", "existing", "recommend", "custom"];
   return (
-    <div className="space-y-10">
+    <div className="flex flex-col gap-section">
       <Question icon={<PhoneIncoming aria-hidden />} title="When someone calls while you're closed…" error={issueFor("callOption")}>
         {(labelledBy) => (
           <ChoiceCardGroup
@@ -778,7 +777,7 @@ function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, rende
   const words = draft.greetingText.trim().split(/\s+/).filter(Boolean).length;
   const seconds = Math.max(1, Math.round((words / 150) * 60));
   return (
-    <div className="space-y-10">
+    <div className="flex flex-col gap-section">
       <Question icon={<MessageSquareText aria-hidden />} title="What should callers hear?">
         {(labelledBy) => (
           <ChoiceCardGroup
@@ -836,20 +835,55 @@ function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, rende
 }
 
 function StepReview({ draft, setDraft, ctx, onEdit, changing }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; onEdit: (s: Step) => void; changing: boolean }) {
+  const reduce = useReducedMotion();
+  const [noteOpen, setNoteOpen] = useState(() => draft.notes.trim().length > 0);
+  const noteId = useId();
+  const ease = [0.32, 0.72, 0, 1] as const;
+  const t = { duration: reduce ? 0 : 0.22, ease };
   return (
-    <div className="space-y-10">
+    <motion.div layout="position" transition={t} className="flex flex-col gap-section">
       <Panel>
         <RequestSummary draft={{ ...draft, contactName: "", contactEmail: "", contactPhone: "", notes: "" }} ctx={ctx} onEdit={onEdit} audioSrc={draft.greetingAudio ? portalAudioUrl(draft.greetingAudio.id) : undefined} />
       </Panel>
 
-      <Panel title="Anything else?" description={ctx.confirmEmail ? `We'll send confirmation to ${ctx.confirmEmail}, the address you verified.` : "We'll confirm with you once it's set up."}>
-        <Textarea label="Anything else for our team? (optional)" value={draft.notes} onChange={(v) => setDraft((d) => ({ ...d, notes: v }))} />
-      </Panel>
+      <section className="flex flex-col gap-item">
+        <div className="flex flex-col items-start gap-related">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={noteOpen}
+            aria-controls={noteId}
+            leadingIcon={<ChevronDown aria-hidden className={cx("transition-transform duration-200 motion-reduce:transition-none", noteOpen && "rotate-180")} />}
+            onPress={() => setNoteOpen((o) => !o)}
+          >
+            {draft.notes.trim() ? "Note for our team" : "Add a note for our team"}
+            <span className="font-normal text-fg-muted">&nbsp;(optional)</span>
+          </Button>
+          <p className="text-sm text-fg-muted">{ctx.confirmEmail ? `We'll send confirmation to ${ctx.confirmEmail}, the address you verified.` : "We'll confirm with you once it's set up."}</p>
+        </div>
+        <AnimatePresence initial={false}>
+          {noteOpen && (
+            <motion.div
+              id={noteId}
+              key="note"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={t}
+              className="-mx-1 overflow-hidden px-1"
+            >
+              <div className="pb-1 pt-related">
+                <Textarea aria-label="Note for our team" autoFocus={!draft.notes} value={draft.notes} onChange={(v) => setDraft((d) => ({ ...d, notes: v }))} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
 
       <p className="text-base text-fg-secondary">
         {changing ? "Sending this doesn't change your phones straight away. " : ""}A TranTech technician will review your request{changing ? ", set it up" : ""} and let you know once it&apos;s done.
         {ctx.campaign.responseDeadline && ` Please send it by ${formatShortDate(ctx.campaign.responseDeadline)}.`}
       </p>
-    </div>
+    </motion.div>
   );
 }

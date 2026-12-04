@@ -8,15 +8,15 @@ import { IconTile } from "./card";
  */
 export function FormSection({ icon, title, description, children, className, columns = 2 }: { icon?: ReactNode; title: string; description?: string; children: ReactNode; className?: string; columns?: 1 | 2 }) {
   return (
-    <section className={cx("flex flex-col gap-5", className)}>
-      <header className="flex items-start gap-3">
+    <section className={cx("flex flex-col gap-group", className)}>
+      <header className="flex items-start gap-item">
         {icon && <IconTile tone="accent" className="size-9 [&_svg]:size-[18px]">{icon}</IconTile>}
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-fg">{title}</h2>
-          {description && <p className="mt-0.5 text-base text-fg-secondary">{description}</p>}
+          {description && <p className="mt-related text-base text-fg-secondary">{description}</p>}
         </div>
       </header>
-      <div className={cx("grid gap-x-6 gap-y-6", columns === 2 && "sm:grid-cols-2")}>{children}</div>
+      <div className={cx("grid gap-x-group gap-y-group", columns === 2 && "sm:grid-cols-2")}>{children}</div>
     </section>
   );
 }

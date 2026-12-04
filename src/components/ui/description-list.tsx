@@ -9,7 +9,7 @@ export interface DescriptionListProps {
 /** Key/value rows for detail panels: muted label column, primary value. */
 export function DescriptionList({ items, className }: DescriptionListProps) {
   return (
-    <dl className={cx("grid grid-cols-[minmax(96px,auto)_1fr] gap-x-6 gap-y-3 text-base", className)}>
+    <dl className={cx("grid grid-cols-[minmax(96px,auto)_1fr] gap-x-group gap-y-item text-base", className)}>
       {items.map((it, i) => (
         <div key={i} className="contents">
           <dt className="text-fg-muted">{it.label}</dt>
@@ -25,7 +25,7 @@ export function PlainCard({ title, actions, className, children }: { title?: Rea
   return (
     <section className={cx("rounded-lg border border-line bg-surface p-5", className)}>
       {(title || actions) && (
-        <header className="mb-4 flex items-center justify-between gap-3">
+        <header className="mb-group flex items-center justify-between gap-3">
           <h3 className="text-base font-medium text-fg">{title}</h3>
           {actions}
         </header>

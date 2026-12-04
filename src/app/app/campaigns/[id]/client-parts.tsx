@@ -114,7 +114,7 @@ export function AddClients({ campaignId, clients, groups }: { campaignId: string
   const shownSelected = shown.filter((c) => selected.has(c.id)).length;
   const allShown = shown.length > 0 && shownSelected === shown.length;
   return (
-    <form action={action} className="space-y-3">
+    <form action={action} className="flex flex-col gap-item">
       <input type="hidden" name="id" value={campaignId} />
       <div className="space-y-2">
         <Input aria-label="Search clients" placeholder="Search clients" icon={<Search aria-hidden />} value={q} onChange={setQ} />

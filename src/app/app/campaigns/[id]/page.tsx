@@ -186,7 +186,7 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
           )}
         </Panel>
 
-        <div className="space-y-6">
+        <div className="flex flex-col gap-group">
           {operate && c.status !== "archived" && c.status !== "closed" && (
             <Panel title="Add clients">
               <AddClients campaignId={c.id} clients={available} groups={groups} />

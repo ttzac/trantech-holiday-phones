@@ -10,7 +10,7 @@ const n = (v: number) => v.toLocaleString("en-AU");
 export function DirectoryUploadForm() {
   const [state, action] = useActionState(importDirectoryAction, undefined as DirectoryImportState);
   return (
-    <form action={action} className="mt-3 space-y-3">
+    <form action={action} className="mt-3 flex flex-col gap-item">
       <input
         type="file"
         name="file"

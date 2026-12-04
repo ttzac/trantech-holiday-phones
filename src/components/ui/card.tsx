@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { cx } from "@/utils/cx";
 
 /**
- * Workspace cards are a single white surface: one border, a header divided from the body.
- * (No card inside a card; nested groups use dividers, not another border.)
+ * Workspace cards are a single white surface: one border, no shadow. The header is set apart
+ * from the body by space; a divider appears only when the body is flush (tables, lists).
+ * (No card inside a card; nested groups are separated by space, not another border.)
  */
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <section className={cx("flex flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card", className)}>
+    <section className={cx("flex flex-col overflow-hidden rounded-lg border border-line bg-surface", className)}>
       {children}
     </section>
   );
@@ -19,16 +20,18 @@ export interface CardHeaderProps {
   /** An <IconTile> or similar mark. */
   icon?: ReactNode;
   actions?: ReactNode;
+  /** Draw a rule under the header (for flush tables and lists). */
+  divided?: boolean;
   className?: string;
 }
 
-export function CardHeader({ title, description, icon, actions, className }: CardHeaderProps) {
+export function CardHeader({ title, description, icon, actions, divided, className }: CardHeaderProps) {
   return (
-    <header className={cx("flex items-center gap-3 border-b border-line-subtle px-5 py-3.5", className)}>
+    <header className={cx("flex items-center gap-item px-5", divided ? "border-b border-line-subtle py-3.5" : "pt-5", className)}>
       {icon}
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-lg font-medium text-fg">{title}</h3>
-        {description && <p className="truncate text-sm text-fg-muted">{description}</p>}
+        {description && <p className="mt-related truncate text-sm text-fg-muted">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </header>

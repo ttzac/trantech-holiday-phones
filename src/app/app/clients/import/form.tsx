@@ -38,10 +38,10 @@ export function ImportForm() {
   const dupes = rows.filter((r) => !r.errors.length && r.duplicateOf).length;
 
   return (
-    <div className="mt-6 space-y-6">
+    <div className="mt-6 flex flex-col gap-group">
       {state?.error && <Alert tone="error" title={state.error} />}
       {!rows.length ? (
-        <form action={action} className="space-y-4">
+        <form action={action} className="flex flex-col gap-item">
           <input type="hidden" name="op" value="preview" />
           <input
             type="file"
@@ -57,7 +57,7 @@ export function ImportForm() {
           </div>
         </form>
       ) : (
-        <form action={action} className="space-y-4">
+        <form action={action} className="flex flex-col gap-item">
           <input type="hidden" name="op" value="commit" />
           <input type="hidden" name="csv" value={state?.csv ?? ""} />
           <p className="text-base text-fg">

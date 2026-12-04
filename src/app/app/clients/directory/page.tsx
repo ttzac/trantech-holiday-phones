@@ -40,7 +40,7 @@ export default async function DirectoryPage() {
           Set <code className={code}>DIRECTORY_ENCRYPTION_KEY</code> in the server environment (generate one with <code className={code}>npm run secrets</code>), then reload this page.
         </Alert>
       ) : (
-        <div className="max-w-3xl space-y-6">
+        <div className="max-w-3xl flex flex-col gap-group">
           <Panel title="Current directory">
             {status.lastImport ? (
               <DescriptionList
@@ -57,7 +57,7 @@ export default async function DirectoryPage() {
           </Panel>
 
           <Panel title="Refresh from Autotask" description="Uploading a new export replaces the directory. Companies you've already added as clients stay linked.">
-            <ol className="list-decimal space-y-5 pl-5 text-base text-fg-secondary marker:text-fg-muted">
+            <ol className="list-decimal flex flex-col gap-item pl-5 text-base text-fg-secondary marker:text-fg-muted">
               <li>
                 <p>Copy this server&apos;s encryption key. It can only lock files for this server, so it&apos;s safe to copy.</p>
                 <div className="mt-2 flex items-center gap-2">

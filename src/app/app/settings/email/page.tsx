@@ -39,7 +39,7 @@ export default async function EmailPage() {
   const th = "h-10 px-3 text-left text-sm font-normal text-fg-muted first:rounded-l-[10px] last:rounded-r-[10px]";
   const domain = "trantech.com.au";
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-group">
       {configured ? (
         <Alert tone="success" title="Email is configured">
           Sending through Resend.{env().RESEND_WEBHOOK_SECRET ? " Delivery webhooks are verified, so “Delivered” means the provider confirmed it." : " Add RESEND_WEBHOOK_SECRET to record deliveries and bounces."}
@@ -50,7 +50,7 @@ export default async function EmailPage() {
         </Alert>
       )}
       <Panel title="Sending domain setup" description={`Add these in DNS for ${domain}, using the exact values shown in Resend → Domains.`}>
-        <ul className="space-y-3 text-base text-fg-secondary">
+        <ul className="flex flex-col gap-item text-base text-fg-secondary">
           <li>
             <strong className="font-medium text-fg">SPF</strong> — TXT record on the sending subdomain including Resend&apos;s <code className="font-mono">include:</code> value.
           </li>

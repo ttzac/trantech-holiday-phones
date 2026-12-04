@@ -94,7 +94,7 @@ export default async function StaffPage() {
         </ul>
       </Panel>
       <Panel title="Add a staff member" description="They sign in with Microsoft 365, then set up an authenticator app on first sign-in.">
-        <ActionForm action={inviteAction} className="space-y-6" resetOnSuccess>
+        <ActionForm action={inviteAction} className="flex flex-col gap-group" resetOnSuccess>
           <Input icon={<User aria-hidden />} label="Name" name="fullName" isRequired />
           <Input icon={<Mail aria-hidden />} label="Work email" name="email" type="email" isRequired />
           <Select icon={<ShieldCheck aria-hidden />} label="Role" description="Technicians run campaigns and requests. Read-only can view everything but change nothing." name="role" defaultValue="technician" options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))} />

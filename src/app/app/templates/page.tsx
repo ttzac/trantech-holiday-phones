@@ -63,9 +63,9 @@ export default async function TemplatesPage() {
     select id, name, call_option, body, is_default, is_active from app.greeting_templates order by is_active desc, sort_order, name`);
 
   const form = (t?: (typeof templates)[number]) => (
-    <ActionForm action={saveTemplate} className="space-y-6" resetOnSuccess={!t}>
+    <ActionForm action={saveTemplate} className="flex flex-col gap-group" resetOnSuccess={!t}>
       {t && <input type="hidden" name="id" value={t.id} />}
-      <fieldset disabled={!operate} className="space-y-6">
+      <fieldset disabled={!operate} className="flex flex-col gap-group">
         <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
           <Input icon={<Tag aria-hidden />} label="Name" name="name" isRequired defaultValue={t?.name} />
           <Select icon={<PhoneIncoming aria-hidden />} label="For" name="callOption" defaultValue={t?.callOption ?? "greeting_voicemail"} options={OPTIONS.map((o) => ({ value: o, label: o === "any" ? "Any call option" : CALL_OPTION_LABELS[o] }))} />
@@ -94,7 +94,7 @@ export default async function TemplatesPage() {
     <>
       <PageHeader title="Greeting templates" description="Recommended wording clients can use as-is or edit. Variables fill in automatically from each client's answers." />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-6">
+        <div className="flex flex-col gap-group">
           {templates.map((t) => (
             <Panel key={t.id} title={t.name} description={`${t.callOption === "any" ? "Any call option" : CALL_OPTION_LABELS[t.callOption as keyof typeof CALL_OPTION_LABELS]}${t.isDefault ? " · default" : ""}${t.isActive ? "" : " · retired"}`}>
               <p className="mb-4 rounded-md bg-subtle px-4 py-3 text-base leading-relaxed text-fg">{renderTemplate(t.body, SAMPLE)}</p>
@@ -107,7 +107,7 @@ export default async function TemplatesPage() {
           {operate && <Panel title="New template">{form()}</Panel>}
         </div>
         <Panel title="Variables">
-          <ul className="space-y-3 text-base">
+          <ul className="flex flex-col gap-item text-base">
             {GREETING_VARIABLES.map((v) => (
               <li key={v.key}>
                 <code className="font-mono text-sm text-fg">{`{{${v.key}}}`}</code>
