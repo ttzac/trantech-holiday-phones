@@ -123,6 +123,15 @@ test("client completes the request on a phone, with a refresh in the middle", as
   // Refresh: the draft is still there and nothing has been submitted.
   await page.reload();
   await expect(page.getByRole("radiogroup", { name: /be operating/ }).getByRole("radio", { name: /^Closed/ })).toBeChecked();
+
+  // Adding dates that clash with existing ones offers a one-click fix.
+  await page.getByRole("button", { name: "Add closed dates" }).click();
+  const overlap = page.getByRole("dialog", { name: "Two of your dates overlap" });
+  await expect(overlap).toBeVisible();
+  await overlap.getByRole("button", { name: "Fix it", exact: true }).click();
+  await expect(overlap).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(1);
+  await expect(page.getByText("Some of these dates overlap")).toHaveCount(0);
   await page.getByRole("button", { name: "Continue" }).click();
 
   // Step 2

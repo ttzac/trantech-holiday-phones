@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Check, CircleAlert, CloudOff, DoorClosed, DoorOp
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { RequestSummary } from "@/components/portal/summary";
+import { OverlapDialog } from "./overlap-dialog";
 import { PeriodEditor } from "./period-editor";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -19,9 +20,10 @@ import { GreetingAudioInput, portalAudioUrl } from "./greeting-audio";
 import { greetingVarsFromDraft, renderTemplate } from "@/lib/greeting";
 import { IMPLEMENTATION_STATUS } from "@/lib/labels";
 import { checkForwardingNumber } from "@/lib/phone";
+import { findOverlap, overlappingIds } from "@/lib/portal/overlap";
 import { holidayPeriod, shutdownPeriod, type HolidayOption, type TradingDay } from "@/lib/portal/presets";
 import { CALL_OPTION_LABELS, needsGreeting, validateForSubmit, type CallOption, type Draft, type Period, type ValidationIssue } from "@/lib/portal/schema";
-import { formatDate, formatInstant, formatShortDate, timezoneAbbreviation, timezoneLabel } from "@/lib/time";
+import { addDays, formatDate, formatInstant, formatShortDate, timezoneAbbreviation, timezoneLabel } from "@/lib/time";
 import { cx } from "@/utils/cx";
 
 type Template = { id: string; name: string; callOption: string; body: string; isDefault: boolean };
@@ -67,6 +69,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [doneInfo, setDoneInfo] = useState<{ submittedAt: string; revisionNumber: number } | null>(null);
+  const [overlapOpen, setOverlapOpen] = useState(false);
 
   const versionRef = useRef(initial.version);
   const dirtyRef = useRef(false);
@@ -211,7 +214,8 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
     const found = validateForSubmit(draft, validationCtx).issues.filter((i) => i.step === step && i.step !== 4);
     if (found.length) {
       setIssues(found);
-      requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid='true'], [data-issue]")?.focus());
+      if (step === 1 && findOverlap(draft.periods, ctx.timezone)) setOverlapOpen(true);
+      else requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid='true'], [data-issue]")?.focus());
       return;
     }
     goTo(steps[stepIndex + 1] ?? 4);
@@ -225,6 +229,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
       const firstStep = Math.min(...found.map((i) => i.step)) as Step;
       if (firstStep !== 4) goTo(firstStep);
       setIssues(found);
+      if (firstStep === 1 && findOverlap(draft.periods, ctx.timezone)) setOverlapOpen(true);
       return;
     }
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -268,8 +273,14 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
     }
   }
 
-  const issueFor = (path: string) => issues.find((i) => i.path === path)?.message ?? null;
-  const issueStartsWith = (prefix: string) => issues.filter((i) => i.path.startsWith(prefix));
+  // Once errors are showing, each one disappears as soon as it's fixed (new ones only appear on Continue).
+  const shownIssues = useMemo(() => {
+    if (issues.length === 0 || step === 4) return issues;
+    const still = new Set(validateForSubmit(draft, validationCtx).issues.map((i) => `${i.path}|${i.message}`));
+    return issues.filter((i) => still.has(`${i.path}|${i.message}`));
+  }, [issues, draft, validationCtx, step]);
+  const issueFor = (path: string) => shownIssues.find((i) => i.path === path)?.message ?? null;
+  const issueStartsWith = (prefix: string) => shownIssues.filter((i) => i.path.startsWith(prefix));
 
   // ── status & confirmation screens ─────────────────────────────────────────
   if (mode === "done" || mode === "status") {
@@ -419,7 +430,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
       )}
 
       <div key={step}>
-        {step === 1 && <StepHours draft={draft} setDraft={setDraft} ctx={ctx} issueFor={issueFor} issueStartsWith={issueStartsWith} />}
+        {step === 1 && <StepHours draft={draft} setDraft={setDraft} ctx={ctx} issueFor={issueFor} issueStartsWith={issueStartsWith} onFixOverlap={() => setOverlapOpen(true)} />}
         {step === 2 && <StepCalls draft={draft} setDraft={setDraft} issueFor={issueFor} />}
         {step === 3 && (
           <StepGreeting
@@ -438,12 +449,14 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
         )}
       </div>
 
-      {issues.length > 0 && step !== 4 && (
+      {shownIssues.length > 0 && step !== 4 && (
         <p role="alert" data-issue tabIndex={-1} className="mt-6 flex items-center gap-2 text-base font-medium text-error-text outline-none">
-          <CircleAlert size={16} strokeWidth={1.75} aria-hidden /> {issues.length === 1 ? issues[0].message : `Check the ${issues.length} highlighted answers.`}
+          <CircleAlert size={16} strokeWidth={1.75} aria-hidden /> {shownIssues.length === 1 ? shownIssues[0].message : `Check the ${shownIssues.length} highlighted answers.`}
         </p>
       )}
       {submitError && <Alert tone="error" title={submitError} className="mt-6" />}
+
+      <OverlapDialog isOpen={overlapOpen && step === 1} onOpenChange={setOverlapOpen} periods={draft.periods} timezone={ctx.timezone} onApply={(periods) => setDraft((d) => ({ ...d, periods }))} />
 
       <div className="mt-8 flex flex-col-reverse gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
         {stepIndex > 0 ? (
@@ -507,7 +520,7 @@ function Question({ title, hint, error, icon, children }: { title: string; hint?
   );
 }
 
-function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; issueFor: (p: string) => string | null; issueStartsWith: (p: string) => ValidationIssue[] }) {
+function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith, onFixOverlap }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; issueFor: (p: string) => string | null; issueStartsWith: (p: string) => ValidationIssue[]; onFixOverlap: () => void }) {
   const tz = `${timezoneLabel(ctx.timezone)} time (${timezoneAbbreviation(ctx.timezone, new Date(`${ctx.campaign.periodStart}T12:00:00Z`))})`;
   const setOperation = (operation: Draft["operation"]) =>
     setDraft((d) => {
@@ -522,7 +535,12 @@ function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith }: { draft:
     });
   const updatePeriod = (id: string, patch: Partial<Period>) => setDraft((d) => ({ ...d, periods: d.periods.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
   const removePeriod = (id: string) => setDraft((d) => ({ ...d, periods: d.periods.filter((p) => p.id !== id) }));
-  const addPeriod = (p: Period) => setDraft((d) => ({ ...d, periods: [...d.periods, p] }));
+  const addPeriod = (p: Period) => {
+    setDraft((d) => ({ ...d, periods: [...d.periods, p] }));
+    // Adding a range is a finished choice, so offer the fix straight away if it clashes.
+    if (findOverlap([...draft.periods, p], ctx.timezone)) onFixOverlap();
+  };
+  const clashing = useMemo(() => overlappingIds(draft.periods, ctx.timezone), [draft.periods, ctx.timezone]);
   const addedHolidayIds = new Set(draft.periods.map((p) => p.holidayId).filter(Boolean));
   const upcoming = ctx.holidays.filter((h) => h.holidayDate >= ctx.today);
   const multiSite = ctx.locations.length + ctx.phoneSystems.length > 1;
@@ -550,11 +568,26 @@ function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith }: { draft:
             </div>
             <div className="space-y-4">
               {draft.periods.map((p, i) => (
-                <PeriodEditor key={p.id} period={p} index={i} timezone={ctx.timezone} today={ctx.today} marks={holidayMarks} onChange={(patch) => updatePeriod(p.id, patch)} onRemove={() => removePeriod(p.id)} issues={issueStartsWith(`periods.${i}`)} />
+                <PeriodEditor key={p.id} period={p} index={i} timezone={ctx.timezone} today={ctx.today} marks={holidayMarks} onChange={(patch) => updatePeriod(p.id, patch)} onRemove={() => removePeriod(p.id)} issues={issueStartsWith(`periods.${i}`)} overlaps={clashing.has(p.id)} />
               ))}
               {draft.periods.length === 0 && <p className="rounded-md border border-dashed border-line-strong px-4 py-6 text-center text-base text-fg-muted">No dates added yet.</p>}
             </div>
-            {issueFor("periods") && <p className="mt-2 text-sm font-medium text-error-text">{issueFor("periods")}</p>}
+            {clashing.size > 0 ? (
+              <Alert
+                tone={issueFor("periods") ? "error" : "warning"}
+                className="mt-4"
+                title="Some of these dates overlap"
+                actions={
+                  <Button variant="secondary" size="sm" onPress={onFixOverlap}>
+                    Fix it for me
+                  </Button>
+                }
+              >
+                Each day can only be covered once. We can sort it out in one click.
+              </Alert>
+            ) : (
+              issueFor("periods") && <p className="mt-2 text-sm font-medium text-error-text">{issueFor("periods")}</p>
+            )}
             <div className="mt-4 flex flex-wrap gap-3">
               <Button variant="secondary" size="md" leadingIcon={<Plus aria-hidden />} onPress={() => addPeriod(closedPeriod(ctx.campaign.periodStart))}>
                 Add closed dates
@@ -635,7 +668,8 @@ function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith }: { draft:
 }
 
 function closedPeriod(start: string): Period {
-  return { id: newId(), kind: "closed", label: "", holidayId: null, startDate: start, startTime: "17:00", endDate: start, endTime: "08:30", dailyOpen: "", dailyClose: "" };
+  // Closes at the end of the day and reopens the next morning, so a new range is valid as soon as it's added.
+  return { id: newId(), kind: "closed", label: "", holidayId: null, startDate: start, startTime: "17:00", endDate: start ? addDays(start, 1) : start, endTime: "08:30", dailyOpen: "", dailyClose: "" };
 }
 function reducedPeriod(start: string, end: string): Period {
   return { id: newId(), kind: "reduced_hours", label: "", holidayId: null, startDate: start, startTime: "", endDate: end, endTime: "", dailyOpen: "09:00", dailyClose: "13:00" };

@@ -31,10 +31,10 @@ function TimeField({ label, value, onChange, isInvalid }: { label: string; value
   return <Input aria-label={label} icon={<Clock aria-hidden />} type="time" inputClassName={TIME_INPUT} value={value} onChange={onChange} isInvalid={isInvalid} />;
 }
 
-export function PeriodEditor({ period: p, index, timezone, today, marks, onChange, onRemove, issues }: { period: Period; index: number; timezone: string; today: string; marks: Record<string, string>; onChange: (patch: Partial<Period>) => void; onRemove: () => void; issues: ValidationIssue[] }) {
+export function PeriodEditor({ period: p, index, timezone, today, marks, onChange, onRemove, issues, overlaps = false }: { period: Period; index: number; timezone: string; today: string; marks: Record<string, string>; onChange: (patch: Partial<Period>) => void; onRemove: () => void; issues: ValidationIssue[]; overlaps?: boolean }) {
   const err = (field: string) => issues.find((i) => i.path === `periods.${index}.${field}`)?.message ?? null;
   return (
-    <div className={cx("rounded-md border bg-surface p-4 sm:p-5", issues.length ? "border-error-border" : "border-line")}>
+    <div className={cx("rounded-md border bg-surface p-4 sm:p-5", issues.length ? "border-error-border" : overlaps ? "border-warning" : "border-line")}>
       <div className="mb-5 flex items-center justify-between gap-3">
         <SegmentedControl
           aria-label="Type of change"
@@ -79,7 +79,14 @@ export function PeriodEditor({ period: p, index, timezone, today, marks, onChang
         </div>
       )}
 
-      {issues.length > 0 ? <p className="mt-4 text-base font-medium text-error-text">{issues[0].message}</p> : <p className="mt-4 text-base text-fg-secondary">{describePeriod(p, timezone)}</p>}
+      {issues.length > 0 ? (
+        <p className="mt-4 text-base font-medium text-error-text">{issues[0].message}</p>
+      ) : (
+        <>
+          <p className="mt-4 text-base text-fg-secondary">{describePeriod(p, timezone)}</p>
+          {overlaps && <p className="mt-1 text-sm font-medium text-warning-text">Overlaps another date range</p>}
+        </>
+      )}
     </div>
   );
 }
