@@ -25,7 +25,7 @@ export function NewClientForm({ directory, groups, templates, defaults }: { dire
   return (
     <div className="max-w-3xl flex flex-col gap-group">
       {directory === "ready" && (
-        <Panel bodyClassName="overflow-visible" title="Find the company in Autotask" description="Fills in the business and its contacts. You'll confirm the invitation email before saving.">
+        <Panel className="overflow-visible" bodyClassName="overflow-visible" title="Find the company in Autotask" description="Fills in the business and its contacts. You'll confirm the invitation email before saving.">
           {pick ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
