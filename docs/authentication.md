@@ -16,6 +16,7 @@
 | View everything operational | ✓ | ✓ | ✓ |
 | Campaigns, invitations, requests, checklist, notes, holidays, templates | ✓ | ✓ | |
 | Client directory (create/edit/import/archive) | ✓ | | |
+| Delete a campaign no client has responded to | ✓ | | |
 | Settings, staff, email outbox, audit log, jobs | ✓ | | |
 
 Enforced twice: in server actions (`assertStaff("operate" | "admin")`) and in Postgres RLS (`app.is_operator()`, `app.is_admin()`).

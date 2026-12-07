@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarRange, Megaphone, CheckCircle2, Clock, Inbox, Plus } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button-link";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -18,7 +19,9 @@ export const metadata: Metadata = { title: "Campaigns" };
 
 export default async function CampaignsPage({ searchParams }: PageProps<"/app/campaigns">) {
   const staff = await requireStaff();
-  const archived = (await searchParams).archived === "1";
+  const query = await searchParams;
+  const archived = query.archived === "1";
+  const deleted = query.deleted === "1";
   const campaigns = await listCampaigns(staff, { archived });
   return (
     <>
@@ -59,6 +62,7 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/app/ca
           </Link>
         ))}
       </nav>
+      {deleted && <Alert tone="success" className="mb-6" title="Campaign deleted" />}
       {campaigns.length === 0 ? (
         <Panel flush>
           <EmptyState

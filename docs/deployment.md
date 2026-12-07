@@ -65,7 +65,7 @@ They sign in with Microsoft and enrol an authenticator, then invite everyone els
 - [ ] Settings → company details, support phone, staff notification email
 - [ ] Clients imported; spot-check contacts and timezones
 - [ ] Test campaign against a TranTech-owned test client: invite email received, link works on a phone, submission appears, checklist → complete, completion email received, Settings → Scheduled jobs shows successful runs
-- [ ] Delete or archive the test client and campaign
+- [ ] Archive the test client; delete the test campaign (admin, only if no client has responded) or archive it
 - [ ] Supabase backups confirmed (see operations.md)
 
 ## Preview deployments

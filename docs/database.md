@@ -10,6 +10,7 @@ All application tables are in the `app` schema. Migrations in `supabase/migratio
 | `…0400_greeting_templates.sql` | Default greeting wording |
 | `…0500_job_locks.sql` | Lease lock for the scheduled job |
 | `20261203000100_greeting_audio.sql` | `greeting_audio`: private `bytea` store for recorded/uploaded greetings (staff read-only via RLS) |
+| `20261207000100_campaign_delete.sql` | Admin-only `DELETE` on `campaigns` + `campaigns_before_delete` trigger (refuses when any request exists; cancels queued emails; removes invitations) |
 
 ## Tables
 
@@ -50,3 +51,15 @@ A client can record in the browser or upload a file instead of typing a greeting
 - A recording referenced by a submitted revision is never deleted or replaced. Unreferenced takes for the request are removed when a new one is uploaded or discarded.
 - Staff: `GET /api/export/greeting-audio/[id]` (`?download=1` to download) checks the staff session, reads under RLS and writes an audit event per listen/download.
 - The page's CSP allows `media-src 'self' blob:` and the Permissions-Policy allows `microphone=(self)`; the microphone is only requested when the client presses Record.
+
+## Deleting a campaign
+
+Administrators can delete a campaign from its page (typing its name to confirm) as long as **no client has a request in it**. That covers drafts and launched campaigns nobody has started. Enforced in three places: `assertStaff("admin")` in the action, the `admin_delete` RLS policy on `campaigns` (technicians and read-only staff see no row to delete), and the `campaigns_before_delete` trigger.
+
+| What | On delete |
+|---|---|
+| Holidays, participants | Deleted (FK cascade) |
+| Invitations, invitation events, client sessions, sign-in codes | Deleted by the trigger and the existing cascades. Invitations have no delete policy, so they only go with their campaign. Old links then show the invalid-link page. |
+| Email outbox | Queued emails are cancelled; all rows stay as history with `campaign_id`/`invitation_id` cleared |
+| Audit log | Kept. `campaign.deleted` records who deleted it, with the name, status and counts |
+| Requests, revisions, checklists | Can't exist: if any request exists the delete is refused. Revisions are immutable, so those campaigns are closed and archived instead |

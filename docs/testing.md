@@ -25,6 +25,7 @@ No Docker or Supabase account is needed. Integration and E2E tests start an in-m
 - Unchanged resubmission refused; a change becomes revision 2 (`amended`).
 - Rotating/revoking a link kills existing sessions; expired links rejected; tokens never stored in plaintext or in the email outbox.
 - RLS: read-only can't write; technicians can't edit clients/settings/staff; aal1, deactivated and non-staff users see nothing; client sessions/rate limits unreachable; audit log admin-only and append-only; last admin can't be removed.
+- Campaign delete: admin only (service and RLS); typed name required; removes participants, holidays and invitations, cancels queued emails, writes an audit entry; refused once any client has a request.
 - Workflow: can't skip steps; read-only can't transition; clients can't set staff statuses; checklist required for configured/verified; full history with actor; completion email queued once; reopen needs a reason; amendment after completion → back to review with a fresh checklist and `needs_reverification`; contact-only amendment keeps progress.
 - Email outbox dedupes; parallel workers don't double-process; overlapping job runs are skipped; repeated job runs create no duplicate reminders.
 

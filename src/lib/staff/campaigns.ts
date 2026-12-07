@@ -3,7 +3,7 @@ import { decryptToken, encryptToken, generateToken, hashToken } from "../crypto"
 import type { Tx } from "../db";
 import { invitationLink } from "../email/dispatch";
 import { enqueueEmail } from "../email/outbox";
-import { asStaff, audit, type Staff } from "../auth/staff";
+import { asStaff, audit, can, PermissionError, type Staff } from "../auth/staff";
 import { formatDate, todayIn } from "../time";
 
 export type CampaignInput = {
@@ -286,6 +286,38 @@ export async function setCampaignStatus(staff: Staff, campaignId: string, action
     }
     const verb = { pause: "paused", resume: "resumed", close: "closed", archive: "archived", reopen: "reopened" }[action];
     await audit(tx, `campaign.${verb}`, { type: "campaign", id: campaignId }, `${verb[0].toUpperCase() + verb.slice(1)} “${c.name}”`);
+  });
+}
+
+/**
+ * Permanently deletes a campaign that no client has started a request in. Admin only, enforced by
+ * RLS and the `campaigns_before_delete` trigger, which also removes invitations and cancels queued
+ * emails. Campaigns with client requests must be closed and archived instead. The audit log keeps a record.
+ */
+export async function deleteCampaign(staff: Staff, campaignId: string, confirmName: string) {
+  if (!can(staff, "admin")) throw new PermissionError("Only administrators can delete campaigns.");
+  return asStaff(staff, async (tx) => {
+    const [c] = await tx<{ name: string; status: string; participants: number; invitations: number; sentInvitations: number; requests: number }[]>`
+      select c.name, c.status,
+             (select count(*)::int from app.campaign_participants p where p.campaign_id = c.id) as participants,
+             (select count(*)::int from app.invitations i where i.campaign_id = c.id) as invitations,
+             (select count(*)::int from app.invitations i where i.campaign_id = c.id and i.sent_at is not null) as sent_invitations,
+             (select count(*)::int from app.requests r where r.campaign_id = c.id) as requests
+        from app.campaigns c where c.id = ${campaignId} for update`;
+    if (!c) throw new Error("Campaign not found");
+    if (c.requests > 0) throw new Error("Clients have already responded to this campaign, so it can't be deleted. Close and archive it instead.");
+    if (confirmName.trim() !== c.name.trim()) throw new Error("Type the campaign name exactly to confirm.");
+    await audit(tx, "campaign.deleted", { type: "campaign", id: campaignId }, `Deleted campaign “${c.name}”`, {
+      name: c.name,
+      status: c.status,
+      participants: c.participants,
+      invitations: c.invitations,
+      sentInvitations: c.sentInvitations,
+    });
+    const deleted = await tx`delete from app.campaigns where id = ${campaignId} returning id`;
+    // RLS hides the row from anyone who isn't an administrator, so nothing is deleted for them.
+    if (deleted.length === 0) throw new PermissionError("Only administrators can delete campaigns.");
+    return c.name;
   });
 }
 

@@ -1,16 +1,17 @@
 "use client";
 
-import { Link2, MoreHorizontal, Search } from "lucide-react";
+import { Link2, MoreHorizontal, Search, Trash2 } from "lucide-react";
 import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button, type ButtonVariant } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cx } from "@/utils/cx";
-import { addClientsAction, participantAction, type ActionState } from "../actions";
+import { addClientsAction, deleteCampaignAction, participantAction, type ActionState } from "../actions";
 
 type MenuOp = { key: string; op: string; label: string; extra?: Record<string, string>; danger?: boolean };
 
@@ -176,6 +177,83 @@ export function AddClients({ campaignId, clients, groups }: { campaignId: string
         Add {selected.size || ""} selected
       </SubmitButton>
     </form>
+  );
+}
+
+/**
+ * Admin-only permanent delete, with the campaign name typed to confirm. Campaigns that clients have
+ * already responded to can't be deleted (the server and database refuse too); the dialog says so.
+ */
+export function DeleteCampaign({ campaignId, name, clients, sentInvitations, hasRequests }: { campaignId: string; name: string; clients: number; sentInvitations: number; hasRequests: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [state, action, pending] = useActionState(deleteCampaignAction, undefined);
+  const matches = typed.trim() === name.trim();
+
+  function submit() {
+    if (!matches || pending) return;
+    const fd = new FormData();
+    fd.set("id", campaignId);
+    fd.set("confirmName", typed);
+    startTransition(() => action(fd));
+  }
+
+  return (
+    <>
+      <Button variant="danger-soft" size="sm" leadingIcon={<Trash2 aria-hidden />} onPress={() => setOpen(true)}>
+        Delete
+      </Button>
+      <Modal
+        isOpen={open}
+        onOpenChange={(o) => {
+          if (pending) return;
+          if (!o) setTyped("");
+          setOpen(o);
+        }}
+        isKeyboardDismissDisabled={pending}
+        title={hasRequests ? "This campaign can't be deleted" : "Delete this campaign?"}
+        footer={(close) =>
+          hasRequests ? (
+            <Button variant="secondary" onPress={close}>
+              Close
+            </Button>
+          ) : (
+            <>
+              <Button variant="secondary" onPress={close} isDisabled={pending}>
+                Cancel
+              </Button>
+              <Button variant="danger" isPending={pending} isDisabled={!matches} onPress={submit}>
+                Delete campaign
+              </Button>
+            </>
+          )
+        }
+      >
+        {hasRequests ? (
+          <p className="text-base text-fg-secondary">Clients have already responded to this campaign, and their requests are kept as a permanent record. Close the campaign and archive it instead.</p>
+        ) : (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <p className="text-base text-fg-secondary">
+              This permanently deletes <strong className="font-medium text-fg">{name}</strong>
+              {clients > 0 ? `, its ${clients} client${clients === 1 ? "" : "s"} and their personal links` : ""}. It can&rsquo;t be undone. The activity log keeps a record.
+            </p>
+            {sentInvitations > 0 && (
+              <Alert tone="warning" size="sm" title={`${sentInvitations} invitation${sentInvitations === 1 ? " has" : "s have"} already been sent`}>
+                Those links will stop working. Clients who open one will be told it is no longer valid.
+              </Alert>
+            )}
+            <Input label={`Type “${name}” to confirm`} value={typed} onChange={setTyped} autoComplete="off" autoFocus isDisabled={pending} />
+            {state?.error && <Alert tone="error" size="sm" title={state.error} />}
+          </form>
+        )}
+      </Modal>
+    </>
   );
 }
 

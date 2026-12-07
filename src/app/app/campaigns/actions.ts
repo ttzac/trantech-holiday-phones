@@ -10,6 +10,7 @@ import { logError } from "@/lib/http";
 import {
   addParticipants,
   createCampaign,
+  deleteCampaign,
   duplicateCampaign,
   launchCampaign,
   revealInvitationLink,
@@ -129,6 +130,18 @@ export async function duplicateAction(_: ActionState, form: FormData): Promise<A
     return fail(e, "campaign.duplicate");
   }
   redirect(`/app/campaigns/${newId}/edit?duplicated=1`);
+}
+
+export async function deleteCampaignAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const id = String(form.get("id"));
+  if (!/^[0-9a-f-]{36}$/.test(id)) return { error: "Campaign not found" };
+  try {
+    await deleteCampaign(await assertStaff("admin"), id, String(form.get("confirmName") ?? ""));
+  } catch (e) {
+    return fail(e, "campaign.delete");
+  }
+  revalidatePath("/app/campaigns");
+  redirect("/app/campaigns?deleted=1");
 }
 
 export async function participantAction(_: ActionState, form: FormData): Promise<ActionState> {

@@ -20,7 +20,7 @@ import { campaignStats, getCampaign } from "@/lib/staff/campaigns";
 import { formatDate, formatInstant, formatShortDate, todayIn } from "@/lib/time";
 import { cx } from "@/utils/cx";
 import { duplicateAction, launchAction, statusAction } from "../actions";
-import { AddClients, CampaignAction, ParticipantMenu } from "./client-parts";
+import { AddClients, CampaignAction, DeleteCampaign, ParticipantMenu } from "./client-parts";
 
 export const metadata: Metadata = { title: "Campaign" };
 
@@ -35,6 +35,7 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
   if (!data) notFound();
   const { campaign: c, participants, holidays } = data;
   const operate = can(staff, "operate");
+  const isAdmin = can(staff, "admin");
   const today = todayIn("Australia/Brisbane");
   const s = campaignStats(participants, c.responseDeadline, today);
   const live = ["scheduled", "active", "paused"].includes(c.status);
@@ -85,6 +86,9 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
             {operate && c.status === "closed" && <CampaignAction action={statusAction} campaignId={c.id} value="reopen" label="Reopen" />}
             {operate && (c.status === "closed" || c.status === "draft") && <CampaignAction action={statusAction} campaignId={c.id} value="archive" label="Archive" confirm="Archive this campaign? It will be hidden from day-to-day views." />}
             {operate && c.status === "draft" && <CampaignAction action={launchAction} campaignId={c.id} label={c.sendAt && c.sendAt > new Date() ? "Schedule launch" : "Launch"} variant="primary" confirm={`Launch and ${c.sendAt && c.sendAt > new Date() ? "schedule" : "send"} invitations to ${s.total} client(s)?`} />}
+            {isAdmin && (
+              <DeleteCampaign campaignId={c.id} name={c.name} clients={participants.length} sentInvitations={participants.filter((p) => p.sentAt).length} hasRequests={participants.some((p) => p.requestId)} />
+            )}
           </>
         }
       />

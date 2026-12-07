@@ -238,3 +238,35 @@ test("read-only staff see requests but can't act on them", async ({ page }) => {
   await page.goto("/app/settings/staff");
   await expect(page).toHaveURL(/\/app\?denied=1/);
 });
+
+test("only admins can delete a campaign, and only before clients respond", async ({ page }) => {
+  await signInAs(page, "Taylor Tech");
+  await page.goto(campaignUrl);
+  await expect(page.getByRole("button", { name: "Duplicate" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+  await page.context().clearCookies(); // sign out
+  await signInAs(page, "Alex Admin");
+  await page.goto(campaignUrl);
+  // The client has responded: the request is a permanent record, so the dialog explains why not.
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("heading", { name: "This campaign can't be deleted" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete campaign" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // A duplicate is a fresh draft nobody has seen: that one can go.
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page).toHaveURL(/\/edit\?duplicated=1/);
+  await page.goto(page.url().replace(/\/edit\?duplicated=1$/, ""));
+  const name = (await page.getByRole("heading", { level: 1 }).textContent())!.trim();
+  await page.getByRole("button", { name: "Delete" }).click();
+  const confirm = page.getByRole("button", { name: "Delete campaign" });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel(/to confirm/).fill("wrong name");
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel(/to confirm/).fill(name);
+  await confirm.click();
+  await expect(page).toHaveURL(/\/app\/campaigns\?deleted=1$/);
+  await expect(page.getByText("Campaign deleted")).toBeVisible();
+  await expect(page.getByRole("heading", { name })).toHaveCount(0);
+});
