@@ -56,6 +56,14 @@ export default async function DirectoryPage() {
             )}
           </Panel>
 
+          {status.companies > 0 && (
+            <Panel title="Fill missing client emails" description="Look up the primary contact's email in Autotask for clients that don't have one. You review each match before anything is saved.">
+              <ButtonLink href="/app/clients/directory/emails" variant="secondary" size="sm">
+                Review missing emails
+              </ButtonLink>
+            </Panel>
+          )}
+
           <Panel title="Refresh from Autotask" description="Uploading a new export replaces the directory. Companies you've already added as clients stay linked.">
             <ol className="list-decimal flex flex-col gap-item pl-5 text-base text-fg-secondary marker:text-fg-muted">
               <li>

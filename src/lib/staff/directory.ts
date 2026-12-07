@@ -153,6 +153,141 @@ export async function getDirectoryCompany(staff: Staff, id: string): Promise<Dir
   };
 }
 
+// ─── Fill missing client emails from the directory ───────────────────────────
+
+export type EmailCandidate = {
+  directoryId: string;
+  companyName: string;
+  active: boolean;
+  /** `exact`: same name once punctuation is ignored. `similar`: shares most of its words, so check it by eye. */
+  match: "exact" | "similar";
+  /** The company's primary Autotask contact, if it has one. Only a valid email can be applied. */
+  primary: { name: string; email: string | null } | null;
+};
+
+export type EmailProposal = {
+  clientId: string;
+  businessName: string;
+  contactName: string;
+  candidates: EmailCandidate[];
+  /** Safe to tick by default: one active exact match whose primary contact has a valid email. */
+  recommended: string | null;
+};
+
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+const WEAK_WORDS = new Set(["pty", "ltd", "the", "and", "of", "t", "a", "qld", "mackay", "group", "services", "service"]);
+const words = (s: string) => new Set(s.toLowerCase().replace(/&/g, " and ").split(/[^a-z0-9]+/).filter((w) => w && !WEAK_WORDS.has(w)));
+
+function primaryOf(c: DirectoryCompany): EmailCandidate["primary"] {
+  const p = c.contacts.find((x) => x.primary && x.active) ?? c.contacts.find((x) => x.primary);
+  if (!p) return null;
+  const email = p.email?.toLowerCase() ?? null;
+  return { name: contactName(p), email: email && EMAIL_RE.test(email) ? email : null };
+}
+
+/**
+ * For every active client whose primary contact has no email, finds Autotask companies of the same
+ * or a similar name and reads their primary contact's email. Nothing is saved here.
+ */
+export async function proposeMissingEmails(staff: Staff): Promise<{ proposals: EmailProposal[]; unmatched: { clientId: string; businessName: string }[]; directorySize: number }> {
+  if (!directoryConfigured()) return { proposals: [], unmatched: [], directorySize: 0 };
+  const [clients, rows] = await Promise.all([
+    asStaff(staff, (tx) => tx<{ id: string; businessName: string; normalizedName: string; contactName: string }[]>`
+      select cl.id, cl.business_name, cl.normalized_name, c.full_name as contact_name
+        from app.clients cl
+        join app.client_contacts c on c.client_id = cl.id and c.is_primary
+       where not cl.is_archived and c.email is null
+       order by cl.business_name`),
+    asStaff(staff, (tx) => tx<{ id: string; sourceHash: Buffer; summaryCiphertext: string }[]>`select id, source_hash, summary_ciphertext from app.directory_companies`),
+  ]);
+  const index: { id: string; hash: Buffer; name: string; key: string; words: Set<string>; active: boolean }[] = [];
+  for (const r of rows) {
+    try {
+      const s = openValue<DirectorySummary>(r.summaryCiphertext, ctx(r.sourceHash, "summary"));
+      index.push({ id: r.id, hash: r.sourceHash, name: s.name, key: squash(s.name), words: words(s.name), active: s.active });
+    } catch {
+      continue; // written under a different key
+    }
+  }
+  const byKey = new Map<string, typeof index>();
+  for (const e of index) byKey.set(e.key, [...(byKey.get(e.key) ?? []), e]);
+
+  type Hit = { e: (typeof index)[number]; match: EmailCandidate["match"] };
+  const hitsByClient = clients.map((cl) => {
+    let hits: Hit[] = (byKey.get(cl.normalizedName) ?? []).map((e) => ({ e, match: "exact" }));
+    if (hits.length === 0) {
+      const mine = words(cl.businessName);
+      hits = index
+        .map((e) => {
+          const shared = [...mine].filter((w) => e.words.has(w)).length;
+          return { e, match: "similar" as const, score: mine.size && e.words.size ? shared / Math.max(mine.size, e.words.size) : 0 };
+        })
+        .filter((h) => h.score >= 0.6)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+    }
+    return { cl, hits: hits.slice(0, 5) };
+  });
+  // One query for every candidate's detail, instead of one per client.
+  const wanted = [...new Set(hitsByClient.flatMap((h) => h.hits.map((x) => x.e.id)))];
+  const detailRows = wanted.length
+    ? await asStaff(staff, (tx) => tx<{ id: string; sourceHash: Buffer; detailCiphertext: string }[]>`select id, source_hash, detail_ciphertext from app.directory_companies where id in ${tx(wanted)}`)
+    : [];
+  const details = new Map<string, DirectoryCompany>();
+  for (const r of detailRows) {
+    try {
+      details.set(r.id, openValue<DirectoryCompany>(r.detailCiphertext, ctx(r.sourceHash, "detail")));
+    } catch {
+      continue;
+    }
+  }
+
+  const proposals: EmailProposal[] = [];
+  const unmatched: { clientId: string; businessName: string }[] = [];
+  for (const { cl, hits } of hitsByClient) {
+    const candidates: EmailCandidate[] = [];
+    for (const h of hits) {
+      const company = details.get(h.e.id);
+      if (company) candidates.push({ directoryId: h.e.id, companyName: company.name, active: company.active, match: h.match, primary: primaryOf(company) });
+    }
+    if (candidates.length === 0) {
+      unmatched.push({ clientId: cl.id, businessName: cl.businessName });
+      continue;
+    }
+    const activeExact = candidates.filter((c) => c.match === "exact" && c.active);
+    const sure = activeExact.filter((c) => c.primary?.email);
+    proposals.push({ clientId: cl.id, businessName: cl.businessName, contactName: cl.contactName, candidates, recommended: activeExact.length === 1 && sure.length === 1 ? sure[0].directoryId : null });
+  }
+  return { proposals, unmatched, directorySize: index.length };
+}
+
+/**
+ * Saves the primary contact's email from the chosen Autotask company onto each client. The email is read
+ * again on the server from the stored record; the browser only says which pairs to apply. A contact that
+ * already has an email is never overwritten.
+ */
+export async function applyDirectoryEmails(staff: Staff, pairs: { clientId: string; directoryId: string }[]): Promise<{ updated: number; skipped: number }> {
+  const byClient = new Map(pairs.map((p) => [p.clientId, p.directoryId]));
+  let updated = 0;
+  for (const [clientId, directoryId] of byClient) {
+    const found = await loadDetail(staff, directoryId);
+    const email = found ? primaryOf(found.company)?.email : null;
+    if (!email) continue;
+    const done = await asStaff(staff, async (tx) => {
+      const rows = await tx<{ id: string }[]>`
+        update app.client_contacts set email = ${email}
+         where client_id = ${clientId} and is_primary and email is null
+           and exists (select 1 from app.clients where id = ${clientId} and not is_archived)
+        returning id`;
+      if (rows.length === 0) return false;
+      await audit(tx, "client.contact_saved", { type: "client", id: clientId, clientId }, "Filled the primary contact's email from the Autotask directory", { fromDirectory: true });
+      return true;
+    });
+    if (done) updated++;
+  }
+  return { updated, skipped: byClient.size - updated };
+}
+
 export type NewClientContact = { fullName: string; email: string | null; phone: string | null; roleTitle: string | null; isPrimary: boolean; receivesInvitations: boolean };
 
 /**

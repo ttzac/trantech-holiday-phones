@@ -78,3 +78,36 @@ test("admin imports the Autotask directory and adds a client from it", async ({ 
   await page.getByRole("combobox", { name: "Company name or Autotask number" }).fill("pelican");
   await expect(page.getByRole("option", { name: /Pelican Bay Veterinary.*Already a client/ })).toHaveAttribute("aria-disabled", "true");
 });
+
+test("admin fills a client's missing email from Autotask after reviewing the match", async ({ page }) => {
+  const { sealDirectory } = await loadTool();
+  const company = { id: 601, name: "Quokka Corner Cafe", number: null, type: "Customer", active: true, phone: null, address1: null, address2: null, city: "Perth", state: "WA", postcode: "6000", website: null };
+  const withPrimary = { ...company, contacts: [{ id: 8001, firstName: "Ivy", lastName: "Stone", email: "ivy@quokka.example", phone: null, mobile: null, title: null, primary: true, active: true }] };
+  await page.goto("/staff/sign-in");
+  await page.getByLabel(/Alex Admin/).check({ force: true });
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+
+  await page.goto("/app/clients/directory");
+  const key = (await page.locator("code", { hasText: /^ttdk1_/ }).first().textContent())!.trim();
+  await page.getByLabel("Directory export file").setInputFiles({ name: "d.ttdir", mimeType: "application/octet-stream", buffer: sealDirectory({ format: "trantech-directory", version: 1, source: "autotask", exportedAt: new Date().toISOString(), companies: [withPrimary] }, key) });
+  await page.getByRole("button", { name: "Upload directory" }).click();
+  await expect(page.getByText("Imported 1 companies and 1 contacts")).toBeVisible();
+
+  // A client brought in by CSV with a contact but no email.
+  await page.goto("/app/clients/import");
+  await page.getByLabel("CSV text").fill("business_name,contact_name\nQuokka Corner Cafe,Sam Quokka");
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await page.getByRole("button", { name: "Import 1 client" }).click();
+  await page.goto("/app/clients?q=Quokka");
+  await expect(page.getByText("Quokka Corner Cafe").first()).toBeVisible();
+
+  await page.goto("/app/clients/directory");
+  await page.getByRole("link", { name: "Review missing emails" }).click();
+  await expect(page.getByRole("heading", { name: "Fill missing emails from Autotask" })).toBeVisible();
+  const row = page.getByRole("row", { name: /Quokka Corner Cafe/ });
+  await expect(row.getByText("ivy@quokka.example")).toBeVisible();
+  await expect(row.getByRole("checkbox", { name: /Use Quokka Corner Cafe/ })).toBeChecked();
+  await page.getByRole("button", { name: "Add ticked emails" }).click();
+  await expect(page.getByText(/Added \d+ email/)).toBeVisible();
+});

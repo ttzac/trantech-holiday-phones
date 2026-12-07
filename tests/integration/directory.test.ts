@@ -4,7 +4,7 @@ import { sql } from "@/lib/db";
 import { directoryPublicKey, DirectoryFileError } from "@/lib/directory/crypto";
 import { directoryFileSchema, guessJurisdiction } from "@/lib/directory/schema";
 import { createClient, DirectoryAlreadyAdded } from "@/lib/staff/clients";
-import { directoryContactsForClient, getDirectoryCompany, importDirectory, searchDirectory } from "@/lib/staff/directory";
+import { applyDirectoryEmails, directoryContactsForClient, getDirectoryCompany, importDirectory, proposeMissingEmails, searchDirectory } from "@/lib/staff/directory";
 import { autotaskClient, exportDirectory, sealDirectory } from "../../tools/autotask-export/export.mjs";
 import { admin, tech, viewer } from "../support/fixtures";
 
@@ -146,6 +146,35 @@ describe("Autotask directory", () => {
   it("rejects an invalid invitation email", async () => {
     const [match] = await searchDirectory(admin, "wattle");
     expect(await directoryContactsForClient(admin, match.id, { contactIds: [], primaryContactId: 9004, primaryEmail: "nope" })).toEqual({ error: expect.stringMatching(/valid invitation email/) });
+  });
+
+  it("fills missing primary emails from matching Autotask companies, after review", async () => {
+    const base = { jurisdiction: "QLD" as const, holidayRegion: null, timezone: "Australia/Brisbane", maxoReference: null, preferredTemplateId: null, internalNotes: "", groupIds: [] };
+    const noEmail = (fullName: string) => [{ fullName, email: null, phone: null, roleTitle: null, isPrimary: true, receivesInvitations: true }];
+    const wattle = await createClient(admin, { ...base, businessName: "Wattle  Grove Physio" }, noEmail("Mia C"));
+    const bright = await createClient(admin, { ...base, businessName: "Brightwater Legal Pty Ltd" }, noEmail("B Owner"));
+    const none = await createClient(admin, { ...base, businessName: "Zephyr Unmatched Traders" }, noEmail("Z Person"));
+
+    const { proposals, unmatched } = await proposeMissingEmails(admin);
+    const wattleProposal = proposals.find((p) => p.clientId === wattle)!;
+    expect(wattleProposal.candidates).toMatchObject([{ companyName: "Wattle Grove Physio", match: "exact", active: true, primary: { email: "mia@wattle.example" } }]);
+    expect(wattleProposal.recommended).toBe(wattleProposal.candidates[0].directoryId); // ticked by default
+    const brightProposal = proposals.find((p) => p.clientId === bright)!;
+    expect(brightProposal.candidates[0]).toMatchObject({ companyName: "Brightwater Legal", match: "similar", primary: null });
+    expect(brightProposal.recommended).toBeNull(); // similar names are never ticked for you
+    expect(unmatched.map((u) => u.clientId)).toContain(none);
+    expect((await proposeMissingEmails(tech)).proposals).toEqual([]); // the directory is admin-only
+
+    // Only the chosen pair is applied, and the email comes from the stored record.
+    expect(await applyDirectoryEmails(tech, [{ clientId: wattle, directoryId: wattleProposal.candidates[0].directoryId }])).toEqual({ updated: 0, skipped: 1 });
+    expect(await applyDirectoryEmails(admin, [{ clientId: wattle, directoryId: wattleProposal.candidates[0].directoryId }, { clientId: bright, directoryId: brightProposal.candidates[0].directoryId }])).toEqual({ updated: 1, skipped: 1 });
+    const emails = await sql()<{ clientId: string; email: string | null }[]>`select client_id, email from app.client_contacts where client_id in ${sql()([wattle, bright, none])} and is_primary`;
+    expect(Object.fromEntries(emails.map((e) => [e.clientId, e.email]))).toEqual({ [wattle]: "mia@wattle.example", [bright]: null, [none]: null });
+
+    // Never overwrites an email someone already has, and the client drops off the list.
+    expect(await applyDirectoryEmails(admin, [{ clientId: wattle, directoryId: wattleProposal.candidates[0].directoryId }])).toEqual({ updated: 0, skipped: 1 });
+    expect((await proposeMissingEmails(admin)).proposals.some((p) => p.clientId === wattle)).toBe(false);
+    expect((await sql()`select 1 from app.audit_events where client_id = ${wattle} and summary like '%Autotask directory%'`).length).toBe(1);
   });
 
   it("re-importing updates companies, drops ones gone from Autotask and keeps linked ones", async () => {
