@@ -22,6 +22,8 @@ type Layout = {
   heading: string;
   paragraphs: string[]; // already-escaped HTML fragments
   button?: { label: string; href: string };
+  /** Two or more equal answers, each a button with a short line under it, for when the reader must answer one way or the other. */
+  choices?: { label: string; href: string; hint: string; style: "solid" | "outline" }[];
   footnote?: string; // escaped HTML
   company: { name: string; email: string; phone: string };
 };
@@ -45,6 +47,13 @@ ${
 <a href="${esc(l.button.href)}" style="display:inline-block;padding:13px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">${esc(l.button.label)}</a></td></tr></table>`
     : ""
 }
+${(l.choices ?? [])
+  .map(
+    (c) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 0;"><tr><td align="center" style="border-radius:10px;${c.style === "solid" ? "background:#171b60;" : "background:#ffffff;border:2px solid #171b60;"}">
+<a href="${esc(c.href)}" style="display:block;padding:14px 18px;font-size:16px;font-weight:600;color:${c.style === "solid" ? "#ffffff" : "#171b60"};text-decoration:none;border-radius:10px;">${esc(c.label)}</a></td></tr>
+<tr><td align="center" style="padding:6px 4px 0;font-size:13px;line-height:1.5;color:#5a5f83;">${esc(c.hint)}</td></tr></table>`,
+  )
+  .join("\n")}
 ${l.footnote ? `<p style="margin:18px 0 0;font-size:13px;line-height:1.55;color:#5a5f83;">${l.footnote}</p>` : ""}
 </td></tr>
 <tr><td style="padding:18px 4px 0;font-size:12px;line-height:1.6;color:#868baa;">
@@ -65,7 +74,7 @@ function strip(html: string) {
 }
 
 export function toText(l: Layout): string {
-  return [l.heading, "", ...l.paragraphs.map(strip), l.button ? `${l.button.label}: ${l.button.href}` : "", l.footnote ? strip(l.footnote) : "", "", `${l.company.name} · ${l.company.email}`]
+  return [l.heading, "", ...l.paragraphs.map(strip), l.button ? `${l.button.label}: ${l.button.href}` : "", ...(l.choices ?? []).flatMap((c) => ["", `${c.label}\n${c.hint}\n${c.href}`]), l.footnote ? strip(l.footnote) : "", "", `${l.company.name} · ${l.company.email}`]
     .filter((x, i, a) => !(x === "" && a[i - 1] === ""))
     .join("\n");
 }
@@ -87,20 +96,25 @@ export function renderEmail(input: RenderInput): EmailContent | null {
     case "invitation":
     case "reminder": {
       if (!input.link) return null;
-      const deadline = p.deadline ? ` Please reply by <strong>${esc(p.deadline)}</strong>.` : "";
+      // Both answers open the same personal link. The portal reads the choice from the end of the link, which stays in the URL fragment and never reaches our servers.
+      const answer = (a: "normal" | "change") => `${input.link}&a=${a}`;
+      const deadline = p.deadline ? ` Please let us know by <strong>${esc(p.deadline)}</strong>.` : "";
       l = {
         ...common,
-        preheader: `Tell us how ${p.businessName}'s phones should work over ${p.campaignName}.`,
-        heading: input.kind === "reminder" ? `A reminder about ${String(p.campaignName)}` : String(p.campaignName),
+        preheader: `Quick question: do ${p.businessName}'s phones need to change for ${p.campaignName}? Tap one button to answer.`,
+        heading: `${input.kind === "reminder" ? "Reminder: do" : "Do"} your phones need to change for ${String(p.campaignName)}?`,
         paragraphs: [
           `Hi ${esc(p.contactName || "there")},`,
           p.introMessage
             ? esc(p.introMessage)
-            : `Let us know how the phones for <strong>${esc(p.businessName)}</strong> should work over ${esc(p.campaignName)}: when you're closed, what callers should hear, and where calls should go.`,
-          `It takes about a minute.${deadline}`,
+            : `We're getting ready for ${esc(p.campaignName)} and want to make sure the phones for <strong>${esc(p.businessName)}</strong> do what you need. We'd just like to know if anything needs to change, for example if you'll be closed or have different hours.`,
+          `Please tap <strong>one</strong> of the buttons below. Either way, it lets us know.${deadline}`,
         ],
-        button: { label: "Set your holiday arrangements", href: input.link },
-        footnote: `This link is personal to ${esc(p.businessName)}, so please don't forward it. No password is needed. TranTech reviews every request before changing your phone system.`,
+        choices: [
+          { label: "No changes: we're open as normal", href: answer("normal"), hint: "One tap to confirm. Your phones stay exactly as they are.", style: "solid" },
+          { label: "Yes, I need to make a change", href: answer("change"), hint: "Tell us your dates and how calls should be handled. About a minute.", style: "outline" },
+        ],
+        footnote: `This link is personal to ${esc(p.businessName)}, so please don't forward it. No password is needed. TranTech never changes your phone system without a request from you, and checks every change before it goes live.`,
       };
       break;
     }

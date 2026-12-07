@@ -17,7 +17,7 @@ type Preview =
   | { state: "ok"; businessName: string; campaignName: string; responseDeadline: string | null; support: Support; captchaSiteKey: string | null; verificationAvailable: boolean }
   | { state: ClosedState; support: Support; replaced?: boolean };
 
-type View = { kind: "loading" } | { kind: "no-token" } | { kind: "error" } | { kind: "preview"; preview: Preview; token: string };
+type View = { kind: "loading" } | { kind: "no-token" } | { kind: "error" } | { kind: "preview"; preview: Preview; token: string; intent: "normal" | "change" | null };
 type Phase = { kind: "gate" } | { kind: "code"; challengeId: string; sentTo: string } | { kind: "no-email" };
 
 type SendReply = { ok?: boolean; reason?: string; state?: ClosedState; challengeId?: string; sentTo?: string; retryAfterSeconds?: number; resendInSeconds?: number };
@@ -47,6 +47,9 @@ export function Landing() {
     once.current = true;
     const params = new URLSearchParams(window.location.hash.slice(1));
     const token = params.get("k") ?? "";
+    // Which button in the email they pressed. Only a hint for the next screen; nothing is saved by it.
+    const answer = params.get("a");
+    const intent = answer === "normal" || answer === "change" ? answer : null;
     // Remove the token from the address bar and history straight away.
     if (window.location.hash) history.replaceState(null, "", window.location.pathname);
     if (!token) {
@@ -59,7 +62,7 @@ export function Landing() {
     fetch("/api/portal/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }), cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
-        setView({ kind: "preview", preview: (await r.json()) as Preview, token });
+        setView({ kind: "preview", preview: (await r.json()) as Preview, token, intent });
       })
       .catch(() => setView({ kind: "error" }));
   }, [router]);
@@ -130,7 +133,8 @@ export function Landing() {
       const r = await post("/api/portal/verify/confirm", { token, challengeId, code });
       const body = (await r.json().catch(() => ({}))) as ConfirmReply;
       if (r.ok && body.ok) {
-        router.replace("/portal");
+        const answered = view.kind === "preview" ? view.intent : null;
+        router.replace(answered ? `/portal?intent=${answered}` : "/portal");
         return; // stay busy while the portal loads
       }
       if (body.reason === "wrong") {
@@ -171,7 +175,7 @@ export function Landing() {
     return <Message title="We couldn't check your link" body="This is usually a connection problem. Check you're online, then reload the page from your email link." />;
   }
 
-  const { preview, token } = view;
+  const { preview, token, intent } = view;
   if (preview.state !== "ok") {
     const copy = {
       invalid: { title: "This link isn't valid", body: "It may have been copied incompletely. Open the link straight from your email, or contact us for a new one." },
@@ -203,7 +207,9 @@ export function Landing() {
       <p className="text-base font-medium text-fg-secondary">{preview.businessName}</p>
       <h1 className="mt-2 text-2xl font-semibold text-fg sm:text-3xl">{preview.campaignName}</h1>
       <p className="mt-4 max-w-[52ch] text-lg text-fg-secondary">
-        Tell us when you&apos;re closed, what callers should hear, and where calls should go. It takes about a minute, and your progress saves as you go.
+        {intent === "normal"
+          ? "You're letting us know nothing needs to change. We'll check it's you, then you can confirm with one more tap."
+          : "Tell us when you're closed, what callers should hear, and where calls should go. It takes about a minute, and your progress saves as you go."}
       </p>
       {preview.responseDeadline && (
         <p className="mt-3 text-base text-fg-secondary">

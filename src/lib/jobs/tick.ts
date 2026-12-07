@@ -102,7 +102,7 @@ async function queueReminders() {
         dedupeKey: `reminder:${r.invitationId}:${r.remindersSent + 1}`,
         to: r.contactEmail!,
         toName: r.contactName,
-        subject: `Reminder: ${r.campaignName}`,
+        subject: `Reminder: do your phones need to change for ${r.campaignName}?`,
         params: { businessName: r.businessName, contactName: r.contactName, campaignName: r.campaignName, deadline: r.deadline ? formatDate(r.deadline) : null },
         campaignId: r.campaignId,
         invitationId: r.invitationId,

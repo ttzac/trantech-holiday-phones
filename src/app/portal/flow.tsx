@@ -58,11 +58,16 @@ type Step = 1 | 2 | 3 | 4;
 const STEP_TITLES: Record<Step, string> = { 1: "Opening hours", 2: "Incoming calls", 3: "Greeting", 4: "Review and send" };
 const newId = () => crypto.randomUUID();
 
-export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
+export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; ctx: Ctx; intent?: "normal" | "change" | null }) {
   const router = useRouter();
   const hasSubmitted = Boolean(initial.submitted);
   const [mode, setMode] = useState<"edit" | "status" | "done">(hasSubmitted ? "status" : "edit");
-  const [draft, setDraftState] = useState<Draft>(() => ({ ...initial.draft, step: hasSubmitted ? 1 : initial.draft.step }));
+  // "No changes" from the email opens straight on the confirm step. It is only shown, not saved or sent, until they press the button.
+  const confirmingNoChange = intent === "normal" && !hasSubmitted && !initial.draft.operation;
+  const [draft, setDraftState] = useState<Draft>(() => {
+    const base = { ...initial.draft, step: hasSubmitted ? 1 : initial.draft.step };
+    return confirmingNoChange ? { ...base, operation: "normal", step: 4 } : base;
+  });
   const [submitted, setSubmitted] = useState(initial.submitted);
   const [reference] = useState(initial.reference);
   const [statusKey, setStatusKey] = useState(initial.implementationStatus);
@@ -469,7 +474,7 @@ export function PortalFlow({ initial, ctx }: { initial: Initial; ctx: Ctx }) {
         )}
         {step === 4 ? (
           <Button variant="primary" size="lg" className="w-full sm:w-auto" isDisabled={submitting || Boolean(conflict)} onPress={submit} leadingIcon={submitting ? <LoaderCircle className="animate-spin" aria-hidden /> : undefined}>
-            {submitting ? "Sending…" : hasSubmitted ? "Send changes to TranTech" : "Send to TranTech"}
+            {submitting ? "Sending…" : hasSubmitted ? "Send changes to TranTech" : draft.operation === "normal" ? "Confirm: no changes needed" : "Send to TranTech"}
           </Button>
         ) : (
           <Button variant="primary" size="lg" className="w-full sm:w-auto" onPress={next} isDisabled={Boolean(conflict)} trailingIcon={<ArrowRight aria-hidden />}>
@@ -842,6 +847,11 @@ function StepReview({ draft, setDraft, ctx, onEdit, changing }: { draft: Draft; 
   const t = { duration: reduce ? 0 : 0.22, ease };
   return (
     <motion.div layout="position" transition={t} className="flex flex-col gap-section">
+      {!changing && (
+        <Alert tone="info" title={`You're telling us ${ctx.businessName} doesn't need any changes`}>
+          Tap “Confirm: no changes needed” to let us know. Your phones stay exactly as they are. If something does need to change, press Back and choose how you&apos;ll be operating.
+        </Alert>
+      )}
       <Panel>
         <RequestSummary draft={{ ...draft, contactName: "", contactEmail: "", contactPhone: "", notes: "" }} ctx={ctx} onEdit={onEdit} audioSrc={draft.greetingAudio ? portalAudioUrl(draft.greetingAudio.id) : undefined} />
       </Panel>
@@ -881,7 +891,7 @@ function StepReview({ draft, setDraft, ctx, onEdit, changing }: { draft: Draft; 
       </section>
 
       <p className="text-base text-fg-secondary">
-        {changing ? "Sending this doesn't change your phones straight away. " : ""}A TranTech technician will review your request{changing ? ", set it up" : ""} and let you know once it&apos;s done.
+        {changing ? "Sending this doesn't change your phones straight away. A TranTech technician will review your request, set it up and let you know once it's done." : "We'll note your answer and leave your phones as they are."}
         {ctx.campaign.responseDeadline && ` Please send it by ${formatShortDate(ctx.campaign.responseDeadline)}.`}
       </p>
     </motion.div>

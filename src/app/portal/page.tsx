@@ -9,7 +9,10 @@ import { PortalFlow } from "./flow";
 
 export const metadata: Metadata = { title: "Your holiday phone arrangements" };
 
-export default async function PortalPage() {
+export default async function PortalPage({ searchParams }: { searchParams: Promise<{ intent?: string }> }) {
+  const { intent: rawIntent } = await searchParams;
+  // Which button in the invitation email they pressed. It only shapes what the page shows first.
+  const intent = rawIntent === "normal" || rawIntent === "change" ? rawIntent : null;
   const session = await resolveSession((await cookies()).get(PORTAL_SESSION_COOKIE)?.value);
   if (!session) {
     const [support] = await sql()<{ companyName: string; supportEmail: string; supportPhone: string }[]>`
@@ -27,6 +30,7 @@ export default async function PortalPage() {
   return (
     <PortalShell businessName={ctx.client.businessName} support={ctx.support}>
       <PortalFlow
+        intent={intent}
         initial={{
           draft: ctx.draft,
           version: ctx.request.draftVersion,

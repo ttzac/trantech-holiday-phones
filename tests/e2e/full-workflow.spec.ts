@@ -96,7 +96,8 @@ test("client completes the request on a phone, with a refresh in the middle", as
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
 
-  await page.goto(inviteLink);
+  // The email's "No changes" button opens the same link with an answer on the end.
+  await page.goto(`${inviteLink}&a=normal`);
   await expect(page.getByRole("heading", { name: `Christmas and New Year ${year} (e2e)` })).toBeVisible();
   await expect(page.getByText("Harbourside Dental (example)", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/r$/);
@@ -112,7 +113,14 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(page).toHaveURL(/\/r$/);
   await page.getByLabel("Verification code").fill(code);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/portal$/);
+  await expect(page).toHaveURL(/\/portal\?intent=normal$/);
+
+  // It opens on a one-tap confirmation, but nothing is sent or saved until they press it.
+  await expect(page.getByRole("heading", { name: "Review and send" })).toBeVisible();
+  await expect(page.getByText(/doesn't need any changes/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm: no changes needed" })).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click(); // they actually need a change
+  await expect(page.getByRole("radiogroup", { name: /be operating/ }).getByRole("radio", { name: /^Open as normal/ })).toBeChecked();
 
   // Step 1
   await expect(page.getByRole("heading", { name: "Opening hours" })).toBeVisible();
