@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Montserrat } from "next/font/google";
+import { Geist_Mono, Inter, Montserrat } from "next/font/google";
 import { headers } from "next/headers";
 import { Providers } from "@/components/providers";
 import "@/styles/globals.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
+// UI typeface (design/STACK-DECISION.md); the optical-size axis gives large text its tighter display cut.
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", axes: ["opsz"] });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 // Brand typeface, used only by the TranTech logo.
 const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["400", "800"] });
@@ -27,7 +28,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Every page is rendered per request so Next.js can apply the CSP nonce set in proxy.ts.
   await headers();
   return (
-    <html lang="en-AU" className={`${geist.variable} ${geistMono.variable} ${montserrat.variable} h-full`}>
+    <html lang="en-AU" className={`${inter.variable} ${geistMono.variable} ${montserrat.variable} h-full`}>
       <body className="min-h-full">
         <Providers>{children}</Providers>
       </body>

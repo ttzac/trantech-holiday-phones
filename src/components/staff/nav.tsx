@@ -7,12 +7,13 @@ import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import { TranTechLogo } from "@/components/brand/logo";
 import { IconButton } from "@/components/ui/icon-button";
 import { cx } from "@/utils/cx";
-import { isActive, NAV_ITEMS, NavigationSidebar, NavList, SidebarProfile } from "./navigation-sidebar";
+import { isActive, LocalModeNotice, NAV_ITEMS, NavigationSidebar, NavList, SidebarProfile } from "./navigation-sidebar";
 
 const STORAGE_KEY = "ttpp.nav.collapsed";
 
 /**
- * The staff application frame: dark navigation + content. The Requests workspace runs full-bleed
+ * The staff application frame: dark ink navigation + content on the workspace background
+ * (`bg-workspace`, a quiet wash at the top of the page). The Requests workspace runs full-bleed
  * (it has its own panels); every other page keeps the padded page layout.
  */
 export function StaffShell({ name, role, counts, signOutAction, localMode, children }: { name: string; role: string; counts: { review: number }; signOutAction: () => Promise<void>; localMode: boolean; children: ReactNode }) {
@@ -56,8 +57,9 @@ export function StaffShell({ name, role, counts, signOutAction, localMode, child
     <div className="flex min-h-dvh bg-app">
       <NavigationSidebar pathname={pathname} reviewCount={counts.review} collapsed={collapsed} onToggle={toggle} name={name} role={role} signOutAction={signOutAction} localMode={localMode} />
 
-      <div className={cx("flex min-w-0 flex-1 flex-col", workspace && "h-dvh")}>
-        <header className={cx("sticky top-0 z-30 flex h-topbar shrink-0 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6", workspace && "lg:hidden")}>
+      <div className={cx("bg-workspace flex min-w-0 flex-1 flex-col", workspace && "h-dvh")}>
+        {/* Translucent over the workspace background; content scrolls under the blur. */}
+        <header className={cx("sticky top-0 z-30 flex h-topbar shrink-0 items-center gap-3 border-b border-line/70 bg-app/75 px-4 backdrop-blur-xl backdrop-saturate-150 sm:px-6", workspace && "lg:hidden")}>
           <IconButton variant="ghost" aria-label="Open menu" aria-expanded={open} className="lg:hidden" onPress={() => setOpen(true)}>
             <MenuIcon />
           </IconButton>
@@ -81,19 +83,25 @@ export function StaffShell({ name, role, counts, signOutAction, localMode, child
         )}
       </div>
 
-      <ModalOverlay isOpen={open} onOpenChange={setOpen} isDismissable className="overlay-motion fixed inset-0 z-50 bg-inverse/40 backdrop-blur-[1px] lg:hidden">
-        <Modal className="drawer-motion absolute inset-y-0 left-0 flex w-[288px] max-w-[85vw] flex-col bg-sidebar text-sidebar-fg shadow-popover outline-none">
+      <ModalOverlay isOpen={open} onOpenChange={setOpen} isDismissable className="overlay-motion fixed inset-0 z-50 bg-inverse/40 backdrop-blur-sm lg:hidden">
+        <Modal className="nav-drawer-motion bg-sidebar-surface absolute inset-y-0 left-0 flex w-sidebar max-w-[85vw] flex-col overflow-hidden rounded-r-2xl text-sidebar-fg shadow-popover outline-none">
           <Dialog aria-label="Menu" className="flex h-full flex-col outline-none">
-            <div className="flex h-topbar shrink-0 items-center justify-between border-b border-sidebar-line px-4">
+            <div className="relative flex h-topbar shrink-0 items-center justify-between px-4">
               <TranTechLogo tone="dark" className="h-7 w-auto" />
-              <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="inline-flex size-8 items-center justify-center rounded-sm text-sidebar-fg-muted hover:bg-sidebar-raised hover:text-fg-inverse focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan">
+              <button
+                type="button"
+                aria-label="Close menu"
+                onClick={() => setOpen(false)}
+                className="inline-flex size-8 items-center justify-center rounded-sm text-sidebar-fg-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-accent"
+              >
                 <X aria-hidden className="size-4" />
               </button>
+              <span aria-hidden className="absolute inset-x-3 bottom-0 h-px bg-sidebar-line" />
             </div>
-            <div className="flex-1 overflow-y-auto px-3 py-3">
+            <div className="flex-1 overflow-y-auto px-3 py-4">
               <NavList pathname={pathname} reviewCount={counts.review} collapsed={false} />
             </div>
-            {localMode && <p className="mx-4 mb-3 rounded-sm bg-warning-soft px-2 py-1.5 text-sm font-medium text-warning-text">Local developer sign-in</p>}
+            {localMode && <LocalModeNotice collapsed={false} />}
             <SidebarProfile name={name} role={role} signOutAction={signOutAction} collapsed={false} />
           </Dialog>
         </Modal>

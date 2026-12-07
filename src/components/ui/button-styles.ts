@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cx } from "@/utils/cx";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "neutral" | "soft" | "outline" | "danger-soft";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "neutral" | "soft" | "outline" | "danger-soft" | "inverse";
 export type ButtonSize = "2xs" | "xs" | "sm" | "md" | "lg";
 
 export interface ButtonStyleProps {
@@ -18,7 +18,7 @@ export interface ButtonStyleProps {
 }
 
 const base =
-  "group relative inline-flex shrink-0 cursor-default select-none items-center justify-center gap-2 whitespace-nowrap rounded-md text-base font-medium outline-none transition-[background,box-shadow,color] duration-150 " +
+  "group relative inline-flex shrink-0 cursor-default select-none items-center justify-center gap-2 whitespace-nowrap rounded-md text-base font-medium outline-none transition-[background,box-shadow,color,opacity] duration-150 " +
   "data-focus-visible:ring-3 data-focus-visible:ring-accent/25 " +
   "data-disabled:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0";
 
@@ -28,7 +28,7 @@ const variants: Record<ButtonVariant, string> = {
     "data-hovered:from-accent data-hovered:to-accent-hover data-pressed:from-accent-pressed data-pressed:to-accent-pressed " +
     "data-disabled:bg-none data-disabled:bg-muted data-disabled:text-fg-disabled data-disabled:shadow-none",
   secondary:
-    "bg-surface text-fg shadow-button data-hovered:bg-subtle data-pressed:bg-active " +
+    "bg-surface text-fg shadow-button data-hovered:bg-muted data-pressed:bg-active " +
     "data-disabled:bg-muted data-disabled:text-fg-disabled data-disabled:shadow-none [&_svg]:text-fg-secondary",
   ghost:
     "text-fg data-hovered:bg-muted data-pressed:bg-active data-disabled:text-fg-disabled [&_svg]:text-fg-secondary",
@@ -47,6 +47,11 @@ const variants: Record<ButtonVariant, string> = {
   outline:
     "bg-surface text-accent-text shadow-[inset_0_0_0_1px_var(--color-accent-soft-border)] data-hovered:bg-accent-soft data-pressed:bg-accent-soft-border " +
     "data-disabled:bg-muted data-disabled:text-fg-disabled data-disabled:shadow-none",
+  // White on dark or gradient surfaces (hero cards). Trailing arrow nudges forward on hover.
+  inverse:
+    "bg-fg-inverse text-fg shadow-[0_1px_2px_rgb(0_0_0/0.25),0_8px_24px_-8px_rgb(0_0_0/0.4)] data-hovered:bg-fg-inverse/85 data-pressed:bg-fg-inverse/75 " +
+    "data-focus-visible:ring-fg-inverse/40 [&_svg]:text-fg [&_svg]:transition-transform [&_svg]:duration-200 data-hovered:[&_svg:last-child]:translate-x-0.5 " +
+    "data-disabled:bg-fg-inverse/40 data-disabled:text-fg-secondary",
   "danger-soft":
     "bg-error-soft text-error-text data-hovered:bg-error-border data-pressed:bg-error-border " +
     "data-disabled:bg-muted data-disabled:text-fg-disabled",

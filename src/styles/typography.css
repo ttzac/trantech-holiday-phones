@@ -1,21 +1,28 @@
-/* Composite type utilities that mirror the Figma text styles. */
+/* Composite type utilities (Apple-style: sentence-case labels, tight display numbers). */
 
-/* Section label — 12 Medium, uppercase, +0.6px tracking */
+/* Section label — 12 Medium, sentence case */
 @utility text-label {
   font-size: var(--text-sm);
-  line-height: 1;
+  line-height: 1.2;
   font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: 0em;
 }
 
-/* Metric value — 32 SemiBold, tabular figures */
+/* Metric value — 36 SemiBold, tight tracking, tabular figures */
 @utility text-metric {
-  font-size: var(--text-4xl);
+  font-size: var(--text-5xl);
   line-height: 1;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+}
+
+/* Large title — page headings (Apple "Large Title" proportions) */
+@utility text-title {
+  font-size: var(--text-3xl);
+  line-height: var(--text-3xl--line-height);
+  font-weight: 600;
+  letter-spacing: var(--text-3xl--letter-spacing);
 }
 
 @utility tabular {

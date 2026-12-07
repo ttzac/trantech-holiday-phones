@@ -30,7 +30,7 @@ export function CardHeader({ title, description, icon, actions, divided, classNa
     <header className={cx("flex items-center gap-item px-5", divided ? "border-b border-line-subtle py-3.5" : "pt-5", className)}>
       {icon}
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-lg font-medium text-fg">{title}</h3>
+        <h3 className="truncate text-lg font-semibold text-fg">{title}</h3>
         {description && <p className="mt-related truncate text-sm text-fg-muted">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

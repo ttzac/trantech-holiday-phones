@@ -26,10 +26,10 @@ export interface NavItemProps {
  */
 export function navItemClass({ active, collapsed, size = "md", className }: { active?: boolean; collapsed?: boolean; size?: "sm" | "md"; className?: string } = {}) {
   return cx(
-    "relative flex items-center text-base text-fg outline-none transition-colors",
+    "relative flex items-center text-base text-fg outline-none transition-[color,background-color,box-shadow] duration-150 ease-out",
     // md: 40px product sidebar · sm: 32px compact lists (docs sidebar)
     size === "sm" ? "h-8 gap-2.5 rounded-sm" : "h-10 gap-3 rounded-md",
-    "hover:bg-active focus-visible:shadow-focus [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-secondary",
+    "hover:bg-active focus-visible:shadow-focus [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-secondary [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-fg",
     collapsed ? "justify-center px-0" : size === "sm" ? "px-2.5" : "px-3",
     active && "bg-surface font-medium shadow-button hover:bg-surface [&_svg]:text-fg",
     className,
@@ -65,10 +65,10 @@ export function NavItem({ icon, label, href = "#", active, count, badge, classNa
   );
 }
 
-/** The section label look (uppercase 12 Medium +0.6 tracking), shared with the docs sidebar headings. */
+/** The section label look (12 Medium, sentence case), shared with the docs sidebar headings. */
 export const sectionLabelClass = "px-3 pb-1.5 pt-3 text-label text-fg-muted";
 
-/** Uppercase 12 Medium +0.6 tracking section label. A short divider inside a collapsed sidebar. */
+/** Sentence-case 12 Medium section label. A short divider inside a collapsed sidebar. */
 export function SectionLabel({ className, children }: { className?: string; children: ReactNode }) {
   const collapsed = useContext(NavCollapsedContext);
   if (collapsed) return <div role="separator" className={cx("mx-3 my-3 border-t border-line", className)} />;

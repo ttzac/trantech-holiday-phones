@@ -17,12 +17,16 @@ The TranTech logo (`src/components/brand/logo.tsx`) is the only brand asset; it 
 | Status | `success` `warning` `error` `info` — each with `-soft`, `-border`, `-text` (error also `-hover`); `neutral-soft`, `neutral-text` |
 | Radius | `rounded-xs` 4, `-sm` 8, `-md` 12, `-lg` 16, `-xl` 20, `-2xl` 24 |
 | Shadow | `shadow-button`, `shadow-button-primary`, `shadow-card`, `shadow-popover`, `shadow-focus`, `shadow-focus-error` |
-| Type | `text-xs` 10 · `text-sm` 12 · `text-base` 14 (body) · `text-lg` 16 · `text-xl` 20 · `text-2xl` 24 · `text-3xl` 28 … `text-8xl` 48; `text-label` (12 uppercase, section labels), `text-metric` (32 numbers), `tabular` |
+| Type | Inter (variable, optical sizes). `text-xs` 10 · `text-sm` 12 · `text-base` 14 (body, 150% leading) · `text-lg` 16 · `text-xl` 20 · `text-2xl` 24 · `text-3xl` 28 … `text-8xl` 48 — each size carries its own tracking, tighter as it grows; `text-title` (28 semibold, page titles), `text-label` (12 medium, sentence case), `text-metric` (36 numbers), `tabular` |
 | Size | `h-topbar` / `w-sidebar` (60 / 288) |
 
 Note the Vantu names: `bg-muted` is a **background** (old `text-muted` meant grey text: use `text-fg-secondary` or `text-fg-muted`). `text-sm` is 12 px and `text-base` is 14 px.
 
-Rules from Vantu: body text is `text-base`; card titles are `text-lg font-medium`; page titles `text-xl font-semibold`; metrics use `text-metric`. React Aria components style their states with data attributes (`data-hovered:`, `data-pressed:`, `data-focus-visible:`, `data-selected:`, `data-invalid:`, `data-disabled:`). Focus is always a 3 px `shadow-focus` ring or an accent border — never remove it. Weights 400/500/600 only. Spacing on the 4 px grid. `cx` from `@/utils/cx` merges class names (tailwind-merge aware).
+### Typography
+
+The look is Apple / OpenAI: one sans family, quiet hierarchy from size and weight rather than colour or capitals, tight tracking on large text and generous leading on body text. Inter stands in for SF Pro and OpenAI Sans, which can't be licensed for the web (decision in `design/STACK-DECISION.md`). Tracking lives in the `--text-*--letter-spacing` tokens, so never add `tracking-*` classes by hand. Labels are sentence case; don't uppercase text.
+
+Body text is `text-base`; card and list section titles are `text-lg font-semibold` (inside a card) or `text-xl font-semibold` (above a grouped card); page titles use `text-title` (via `PageHeader`); metrics use `text-metric`. React Aria components style their states with data attributes (`data-hovered:`, `data-pressed:`, `data-focus-visible:`, `data-selected:`, `data-invalid:`, `data-disabled:`). Focus is always a 3 px `shadow-focus` ring or an accent border — never remove it. Weights 400/500/600 only. Spacing on the 4 px grid. `cx` from `@/utils/cx` merges class names (tailwind-merge aware).
 
 ### Spacing
 
@@ -43,7 +47,7 @@ Import from the file, e.g. `import { Button } from "@/components/ui/button"`. Th
 
 | File | Exports | Notes |
 |---|---|---|
-| `button.tsx` | `Button` | RAC button. `variant` primary / secondary / ghost / danger / neutral / soft / outline / danger-soft; `size` 2xs 28 · xs 32 · sm 36 · md 40 · lg 44; `leadingIcon`, `trailingIcon`, `iconOnly` (+`aria-label`), `isPending`, `isDisabled`, **`onPress`** (not onClick), `type="submit"`, `form`, `name`, `value`, `formAction`. One primary action per area. |
+| `button.tsx` | `Button` | RAC button. `variant` primary / secondary / ghost / danger / neutral / soft / outline / danger-soft / inverse (white, for dark or gradient surfaces such as the overview hero); `size` 2xs 28 · xs 32 · sm 36 · md 40 · lg 44; `leadingIcon`, `trailingIcon`, `iconOnly` (+`aria-label`), `isPending`, `isDisabled`, **`onPress`** (not onClick), `type="submit"`, `form`, `name`, `value`, `formAction`. One primary action per area. |
 | `button-link.tsx` | `ButtonLink` | Same look as `Button`, renders a link (`href`). Use for navigation that looks like a button. |
 | `link-button.tsx` | `LinkButton` | Inline text link (`tone` gray / black / accent / error, `size`). Use for every in-text link and back link. |
 | `submit-button.tsx` | `SubmitButton` | `Button type="submit"` that shows `pendingLabel` while the surrounding `<form action>` runs. Default variant primary. |
@@ -60,14 +64,14 @@ Import from the file, e.g. `import { Button } from "@/components/ui/button"`. Th
 | `field.tsx` | `Label`, `Description`, `ErrorMessage`, `fieldBase` | Building blocks for custom controls. |
 | `card.tsx` | `Card`, `CardHeader`, `CardBody`, `CardFooter`, `IconTile` | Single white surface: a header divided from the body (no inner bordered box). |
 | `panel.tsx` | `Panel` | `Card` + `CardHeader` + `CardBody` in one call: `title`, `description`, `actions`, `flush` (no body padding, for tables/lists), `className`, `bodyClassName`. |
-| `page-header.tsx` | `PageHeader` | `title`, `description`, `actions`, `back={{href,label}}`. Every staff page starts with it. |
+| `page-header.tsx` | `PageHeader` | `title`, `description`, `actions`, `back={{href,label}}`, `eyebrow` (short muted line above the title, e.g. the date). Every staff page starts with it. |
 | `table.tsx` | `TableContainer`, `Table`, `TableHeader`, `Column`, `TableBody`, `Row`, `Cell` | RAC table. Needs `aria-label`; columns need `isRowHeader` on the first. For plain server-rendered data tables you may also use the same classes on a native `<table>` — see "Tables" below. |
 | `badge.tsx` | `Badge` | `tone` neutral / accent / info / success / warning / error, `variant` soft / dot / solid / outline, `size` sm / md. |
 | `status-badge.tsx` | `StatusBadge` | Takes a `Tone` from `lib/labels.ts` (`danger` → error, `progress` → accent). Replaces the old `Status`. |
 | `alert.tsx` | `Alert` | `tone` info / success / warning / error / feature, `size` sm (one line) / md, `title`, children = description, `actions`, `onDismiss`. Replaces the old `Notice` (`danger` → `error`). |
 | `empty-state.tsx` | `EmptyState` | `title`, `description` (node), `icon`, `actions`. Replaces the old `Empty`. |
 | `description-list.tsx` | `DescriptionList`, `PlainCard` | `items={[{label,value}]}`. |
-| `stat.tsx` | `Stat` | Headline number: `label`, `value`, `hint`, `href`. |
+| `stat.tsx` | `Stat` | Headline number above its label: `label`, `value`, `hint`, `href` (whole stat clickable), `icon`. |
 | `tabs.tsx` | `Tabs`, `TabList`, `Tab`, `TabPanel` | Client-side tabs. For route-based filter tabs (links), see "Link tabs". |
 | `segmented-control.tsx` | `SegmentedControl` | `options={[{id,label}]}`, `value`, `onChange`, `aria-label`, `size`. |
 | `step-indicator.tsx` | `StepIndicator`, `StepperDots` | Numbered steps, `current` zero-based. |
@@ -140,4 +144,4 @@ Every staff route has a `loading.tsx` built from `components/staff/skeletons.tsx
 
 ### Workspace tokens
 
-`theme.css` adds a few tokens beyond Vantu's set, used only by the app chrome and the closure summary: `sidebar`, `sidebar-raised`, `sidebar-hover`, `sidebar-line`, `sidebar-fg`, `sidebar-fg-muted` (navy navigation), `cyan` (highlight), and `closure-from` / `closure-to` (the navy-to-indigo gradient). The sign-in screen (`components/staff/auth-card.tsx`) uses the same gradient. Staff sign in with Microsoft 365 only; there is no email and password form.
+`theme.css` adds a few tokens beyond Vantu's set, used only by the app chrome and the closure summary: `sidebar`, `sidebar-top`, `sidebar-raised`, `sidebar-hover`, `sidebar-active`, `sidebar-edge`, `sidebar-glow`, `sidebar-line`, `sidebar-fg`, `sidebar-fg-muted`, `sidebar-accent` (ink navigation; hover/active are translucent white tints), `app-wash`, `app-wash-alt`, `app-grid` (the workspace background), `cyan` (highlight), and `closure-from` / `closure-to` (the navy-to-indigo gradient). The sign-in screen (`components/staff/auth-card.tsx`) uses the same gradient. Two utilities in `globals.css` paint the chrome: `bg-sidebar-surface` (ink gradient, top glow, 1px edge highlight; also the mobile drawer) and `bg-workspace` (staff content column only: app grey with a faint indigo/cyan wash and fading dot grid at the top; never on the client portal). The sidebar's active item is one raised pill that slides between items; the mobile drawer uses `nav-drawer-motion`. Staff sign in with Microsoft 365 only; there is no email and password form.
