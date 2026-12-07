@@ -13,7 +13,9 @@ import {
   contactSchema,
   createClient,
   createGroup,
+  ClientHasHistory,
   DirectoryAlreadyAdded,
+  deleteClient,
   deleteContact,
   locationSchema,
   previewImport,
@@ -120,6 +122,22 @@ export async function archiveClientAction(_: ActionState, form: FormData): Promi
   } catch (e) {
     return fail(e, "client.archive");
   }
+}
+
+export async function deleteClientAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const id = String(form.get("id"));
+  if (!UUID_RE.test(id)) return { error: "Client not found" };
+  try {
+    await deleteClient(await assertStaff("admin"), id, String(form.get("confirmName") ?? ""));
+  } catch (e) {
+    if (e instanceof ClientHasHistory) return { error: e.message };
+    if (e instanceof Error && !("code" in e) && !(e instanceof PermissionError)) return { error: e.message };
+    // 23503 is the database refusing because the client has history (a race with the check above).
+    if (typeof e === "object" && e && "code" in e && (e as { code: string }).code === "23503") return { error: new ClientHasHistory().message };
+    return fail(e, "client.delete");
+  }
+  revalidatePath("/app/clients");
+  redirect("/app/clients");
 }
 
 export async function contactAction(_: ActionState, form: FormData): Promise<ActionState> {

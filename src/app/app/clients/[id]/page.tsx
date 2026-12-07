@@ -21,6 +21,7 @@ import { getClient } from "@/lib/staff/clients";
 import { AU_TIMEZONES, formatInstant } from "@/lib/time";
 import { archiveClientAction, contactAction, hoursAction, locationAction, systemAction, updateClientAction } from "../actions";
 import { ClientFields } from "../client-form";
+import { DeleteClient } from "./delete-client";
 
 export const metadata: Metadata = { title: "Client" };
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -112,13 +113,16 @@ export default async function ClientPage({ params }: PageProps<"/app/clients/[id
         description={`${c.jurisdiction} · ${c.timezone.replace("Australia/", "")}${c.maxoReference ? ` · Maxo ${c.maxoReference}` : ""}`}
         actions={
           admin && (
-            <ActionForm action={archiveClientAction} confirm={c.isArchived ? undefined : "Archive this client? Their live links stop working. History is kept."}>
-              <input type="hidden" name="id" value={c.id} />
-              <input type="hidden" name="archived" value={c.isArchived ? "0" : "1"} />
-              <SubmitButton variant={c.isArchived ? "secondary" : "danger"} size="sm">
-                {c.isArchived ? "Restore client" : "Archive"}
-              </SubmitButton>
-            </ActionForm>
+            <div className="flex flex-wrap items-center gap-2">
+              <ActionForm action={archiveClientAction} confirm={c.isArchived ? undefined : "Archive this client? Their live links stop working. History is kept."}>
+                <input type="hidden" name="id" value={c.id} />
+                <input type="hidden" name="archived" value={c.isArchived ? "0" : "1"} />
+                <SubmitButton variant={c.isArchived ? "secondary" : "danger"} size="sm">
+                  {c.isArchived ? "Restore client" : "Archive"}
+                </SubmitButton>
+              </ActionForm>
+              <DeleteClient clientId={c.id} name={c.businessName} hasHistory={data.hasHistory} />
+            </div>
           )
         }
       />

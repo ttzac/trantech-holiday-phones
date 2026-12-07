@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { asStaff, audit, type Staff } from "../auth/staff";
+import { asStaff, audit, can, PermissionError, type Staff } from "../auth/staff";
 import { JURISDICTION_TIMEZONE } from "../time";
 
 export const JURISDICTION = z.enum(["QLD", "NSW", "ACT", "VIC", "TAS", "SA", "NT", "WA"]);
@@ -51,7 +51,7 @@ export async function getClient(staff: Staff, id: string) {
     const [client] = await tx<{ id: string; businessName: string; jurisdiction: string; holidayRegion: string | null; timezone: string; maxoReference: string | null; preferredTemplateId: string | null; internalNotes: string; isArchived: boolean; createdAt: Date }[]>`
       select id, business_name, jurisdiction, holiday_region, timezone, maxo_reference, preferred_template_id, internal_notes, is_archived, created_at from app.clients where id = ${id}`;
     if (!client) return null;
-    const [contacts, locations, systems, hours, groups, memberOf, requests, templates] = await Promise.all([
+    const [contacts, locations, systems, hours, groups, memberOf, requests, templates, history] = await Promise.all([
       tx<{ id: string; fullName: string; email: string | null; phone: string | null; roleTitle: string | null; isPrimary: boolean; receivesInvitations: boolean }[]>`
         select id, full_name, email, phone, role_title, is_primary, receives_invitations from app.client_contacts where client_id = ${id} order by is_primary desc, full_name`,
       tx<{ id: string; name: string; address: string | null; jurisdiction: string; holidayRegion: string | null; timezone: string; isArchived: boolean }[]>`
@@ -66,8 +66,12 @@ export async function getClient(staff: Staff, id: string) {
         select r.id, r.reference, c.name as campaign_name, r.response_status, r.implementation_status, r.last_submitted_at, c.period_start
           from app.requests r join app.campaigns c on c.id = r.campaign_id where r.client_id = ${id} order by c.period_start desc`,
       tx<{ id: string; name: string }[]>`select id, name from app.greeting_templates where is_active order by sort_order`,
+      tx<{ hasHistory: boolean }[]>`
+        select (exists (select 1 from app.campaign_participants where client_id = ${id})
+             or exists (select 1 from app.invitations where client_id = ${id})
+             or exists (select 1 from app.requests where client_id = ${id})) as has_history`,
     ]);
-    return { client, contacts, locations, systems, hours, groups, groupIds: memberOf.map((m) => m.groupId), requests, templates };
+    return { client, contacts, locations, systems, hours, groups, groupIds: memberOf.map((m) => m.groupId), requests, templates, hasHistory: history[0].hasHistory };
   });
 }
 
@@ -133,6 +137,49 @@ export async function setArchived(staff: Staff, id: string, archived: boolean) {
     }
     await audit(tx, archived ? "client.archived" : "client.restored", { type: "client", id, clientId: id }, `${archived ? "Archived" : "Restored"} ${c?.businessName}`);
   });
+}
+
+/**
+ * Permanently deletes a client with no history. Admin only, enforced by RLS and the
+ * `clients_before_delete` trigger. A client that has campaign participation, invitations or requests
+ * must be archived instead. Contacts, locations, phone systems, hours and group memberships go with it.
+ */
+export async function deleteClient(staff: Staff, clientId: string, confirmName: string) {
+  if (!can(staff, "admin")) throw new PermissionError("Only administrators can delete clients.");
+  return asStaff(staff, async (tx) => {
+    const [c] = await tx<{ businessName: string; contacts: number; locations: number; systems: number; groups: number; participants: number; invitations: number; requests: number; directoryLinks: number }[]>`
+      select c.business_name,
+             (select count(*)::int from app.client_contacts x where x.client_id = c.id) as contacts,
+             (select count(*)::int from app.client_locations x where x.client_id = c.id) as locations,
+             (select count(*)::int from app.phone_systems x where x.client_id = c.id) as systems,
+             (select count(*)::int from app.client_group_members x where x.client_id = c.id) as groups,
+             (select count(*)::int from app.campaign_participants x where x.client_id = c.id) as participants,
+             (select count(*)::int from app.invitations x where x.client_id = c.id) as invitations,
+             (select count(*)::int from app.requests x where x.client_id = c.id) as requests,
+             (select count(*)::int from app.directory_companies x where x.linked_client_id = c.id) as directory_links
+        from app.clients c where c.id = ${clientId} for update`;
+    if (!c) throw new Error("Client not found");
+    if (c.participants > 0 || c.invitations > 0 || c.requests > 0) throw new ClientHasHistory();
+    if (confirmName.trim() !== c.businessName.trim()) throw new Error("Type the client name exactly to confirm.");
+    await audit(tx, "client.deleted", { type: "client", id: clientId, clientId }, `Deleted client ${c.businessName}`, {
+      name: c.businessName,
+      contacts: c.contacts,
+      locations: c.locations,
+      systems: c.systems,
+      groups: c.groups,
+      directoryLinks: c.directoryLinks,
+    });
+    const deleted = await tx`delete from app.clients where id = ${clientId} returning id`;
+    // RLS hides the row from anyone who isn't an administrator, so nothing is deleted for them.
+    if (deleted.length === 0) throw new PermissionError("Only administrators can delete clients.");
+    return c.businessName;
+  });
+}
+
+export class ClientHasHistory extends Error {
+  constructor() {
+    super("This client has been in a campaign, so it can't be deleted. Archive it instead.");
+  }
 }
 
 export async function saveContact(staff: Staff, clientId: string, contactId: string | null, input: z.infer<typeof contactSchema>) {
