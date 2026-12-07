@@ -107,7 +107,7 @@ test("admin fills a client's missing email from Autotask after reviewing the mat
   await expect(page.getByRole("heading", { name: "Fill missing emails from Autotask" })).toBeVisible();
   const row = page.getByRole("row", { name: /Quokka Corner Cafe/ });
   await expect(row.getByText("ivy@quokka.example")).toBeVisible();
-  await expect(row.getByRole("checkbox", { name: /Use Quokka Corner Cafe/ })).toBeChecked();
-  await page.getByRole("button", { name: "Add ticked emails" }).click();
+  await expect(row.getByRole("radio", { name: /Ivy Stone, ivy@quokka.example/ })).toBeChecked(); // primary, pre-selected
+  await page.getByRole("button", { name: "Save selected emails" }).click();
   await expect(page.getByText(/Added \d+ email/)).toBeVisible();
 });

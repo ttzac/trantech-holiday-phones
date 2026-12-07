@@ -18,7 +18,7 @@ export default async function FillEmailsPage() {
       <PageHeader
         back={{ href: "/app/clients/directory", label: "Autotask directory" }}
         title="Fill missing emails from Autotask"
-        description="Clients whose primary contact has no email, matched to an Autotask company by name. Nothing is saved until you apply."
+        description="Clients whose primary contact has no email, matched to an Autotask company by name, with every contact Autotask has for it. Nothing is saved until you save."
       />
       {!directoryConfigured() || directorySize === 0 ? (
         <Alert tone="warning" title="The Autotask directory is empty or isn't set up" className="max-w-3xl">

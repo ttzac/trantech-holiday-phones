@@ -155,14 +155,17 @@ export async function getDirectoryCompany(staff: Staff, id: string): Promise<Dir
 
 // ─── Fill missing client emails from the directory ───────────────────────────
 
+export type EmailContact = { id: number; name: string; email: string | null; phone: string | null; title: string | null; primary: boolean; active: boolean };
+
 export type EmailCandidate = {
   directoryId: string;
   companyName: string;
   active: boolean;
+  location: string | null;
   /** `exact`: same name once punctuation is ignored. `similar`: shares most of its words, so check it by eye. */
   match: "exact" | "similar";
-  /** The company's primary Autotask contact, if it has one. Only a valid email can be applied. */
-  primary: { name: string; email: string | null } | null;
+  /** Every contact Autotask has for the company, primary first. Only ones with a valid email can be applied. */
+  contacts: EmailContact[];
 };
 
 export type EmailProposal = {
@@ -170,24 +173,38 @@ export type EmailProposal = {
   businessName: string;
   contactName: string;
   candidates: EmailCandidate[];
-  /** Safe to tick by default: one active exact match whose primary contact has a valid email. */
-  recommended: string | null;
+  /** Pre-selected company and contact: the best match for this client, if there is a clear one. Staff can change or skip it. */
+  suggested: { directoryId: string; contactId: number } | null;
 };
 
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 const WEAK_WORDS = new Set(["pty", "ltd", "the", "and", "of", "t", "a", "qld", "mackay", "group", "services", "service"]);
 const words = (s: string) => new Set(s.toLowerCase().replace(/&/g, " and ").split(/[^a-z0-9]+/).filter((w) => w && !WEAK_WORDS.has(w)));
+const personWords = (s: string) => new Set(s.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1));
 
-function primaryOf(c: DirectoryCompany): EmailCandidate["primary"] {
-  const p = c.contacts.find((x) => x.primary && x.active) ?? c.contacts.find((x) => x.primary);
-  if (!p) return null;
-  const email = p.email?.toLowerCase() ?? null;
-  return { name: contactName(p), email: email && EMAIL_RE.test(email) ? email : null };
+function contactsOf(c: DirectoryCompany): EmailContact[] {
+  return c.contacts
+    .map((p) => {
+      const email = p.email?.toLowerCase() ?? null;
+      return { id: p.id, name: contactName({ firstName: p.firstName, lastName: p.lastName, email: null }), email: email && EMAIL_RE.test(email) ? email : null, phone: p.phone ?? p.mobile, title: p.title, primary: p.primary, active: p.active };
+    })
+    .sort((a, b) => Number(b.primary) - Number(a.primary) || Number(b.active) - Number(a.active) || Number(Boolean(b.email)) - Number(Boolean(a.email)) || a.name.localeCompare(b.name));
+}
+
+/** Which of a company's contacts to pre-select: the same person as our contact, else the primary, else a lone contact with an email. */
+function suggestContact(contacts: EmailContact[], ourName: string): EmailContact | null {
+  const usable = contacts.filter((c) => c.email && c.active);
+  const ours = personWords(ourName);
+  const same = usable.find((c) => {
+    const theirs = personWords(c.name);
+    return theirs.size > 0 && [...theirs].filter((w) => ours.has(w)).length >= Math.min(2, theirs.size);
+  });
+  return same ?? usable.find((c) => c.primary) ?? (usable.length === 1 ? usable[0] : null);
 }
 
 /**
  * For every active client whose primary contact has no email, finds Autotask companies of the same
- * or a similar name and reads their primary contact's email. Nothing is saved here.
+ * or a similar name and lists all of their contacts. Nothing is saved here.
  */
 export async function proposeMissingEmails(staff: Staff): Promise<{ proposals: EmailProposal[]; unmatched: { clientId: string; businessName: string }[]; directorySize: number }> {
   if (!directoryConfigured()) return { proposals: [], unmatched: [], directorySize: 0 };
@@ -200,11 +217,11 @@ export async function proposeMissingEmails(staff: Staff): Promise<{ proposals: E
        order by cl.business_name`),
     asStaff(staff, (tx) => tx<{ id: string; sourceHash: Buffer; summaryCiphertext: string }[]>`select id, source_hash, summary_ciphertext from app.directory_companies`),
   ]);
-  const index: { id: string; hash: Buffer; name: string; key: string; words: Set<string>; active: boolean }[] = [];
+  const index: { id: string; name: string; key: string; words: Set<string>; active: boolean }[] = [];
   for (const r of rows) {
     try {
       const s = openValue<DirectorySummary>(r.summaryCiphertext, ctx(r.sourceHash, "summary"));
-      index.push({ id: r.id, hash: r.sourceHash, name: s.name, key: squash(s.name), words: words(s.name), active: s.active });
+      index.push({ id: r.id, name: s.name, key: squash(s.name), words: words(s.name), active: s.active });
     } catch {
       continue; // written under a different key
     }
@@ -212,15 +229,15 @@ export async function proposeMissingEmails(staff: Staff): Promise<{ proposals: E
   const byKey = new Map<string, typeof index>();
   for (const e of index) byKey.set(e.key, [...(byKey.get(e.key) ?? []), e]);
 
-  type Hit = { e: (typeof index)[number]; match: EmailCandidate["match"] };
+  type Hit = { e: (typeof index)[number]; match: EmailCandidate["match"]; score: number };
   const hitsByClient = clients.map((cl) => {
-    let hits: Hit[] = (byKey.get(cl.normalizedName) ?? []).map((e) => ({ e, match: "exact" }));
+    let hits: Hit[] = (byKey.get(cl.normalizedName) ?? []).map((e) => ({ e, match: "exact", score: 1 }));
     if (hits.length === 0) {
       const mine = words(cl.businessName);
       hits = index
-        .map((e) => {
+        .map((e): Hit => {
           const shared = [...mine].filter((w) => e.words.has(w)).length;
-          return { e, match: "similar" as const, score: mine.size && e.words.size ? shared / Math.max(mine.size, e.words.size) : 0 };
+          return { e, match: "similar", score: mine.size && e.words.size ? shared / Math.max(mine.size, e.words.size) : 0 };
         })
         .filter((h) => h.score >= 0.6)
         .sort((a, b) => b.score - a.score)
@@ -245,33 +262,42 @@ export async function proposeMissingEmails(staff: Staff): Promise<{ proposals: E
   const proposals: EmailProposal[] = [];
   const unmatched: { clientId: string; businessName: string }[] = [];
   for (const { cl, hits } of hitsByClient) {
-    const candidates: EmailCandidate[] = [];
+    const candidates: (EmailCandidate & { score: number })[] = [];
     for (const h of hits) {
       const company = details.get(h.e.id);
-      if (company) candidates.push({ directoryId: h.e.id, companyName: company.name, active: company.active, match: h.match, primary: primaryOf(company) });
+      if (company) candidates.push({ directoryId: h.e.id, companyName: company.name, active: company.active, location: [company.city, company.state].filter(Boolean).join(" ") || null, match: h.match, contacts: contactsOf(company), score: h.score });
     }
     if (candidates.length === 0) {
       unmatched.push({ clientId: cl.id, businessName: cl.businessName });
       continue;
     }
-    const activeExact = candidates.filter((c) => c.match === "exact" && c.active);
-    const sure = activeExact.filter((c) => c.primary?.email);
-    proposals.push({ clientId: cl.id, businessName: cl.businessName, contactName: cl.contactName, candidates, recommended: activeExact.length === 1 && sure.length === 1 ? sure[0].directoryId : null });
+    // Best company first: exact before similar, active before inactive, closer names first.
+    candidates.sort((a, b) => Number(b.match === "exact") - Number(a.match === "exact") || Number(b.active) - Number(a.active) || b.score - a.score);
+    const [best, second] = candidates;
+    const clear = !second || second.match !== best.match || second.active !== best.active || best.score - second.score >= 0.2;
+    const pick = clear ? suggestContact(best.contacts, cl.contactName) : null;
+    proposals.push({
+      clientId: cl.id,
+      businessName: cl.businessName,
+      contactName: cl.contactName,
+      candidates: candidates.map((c) => ({ directoryId: c.directoryId, companyName: c.companyName, active: c.active, location: c.location, match: c.match, contacts: c.contacts })),
+      suggested: pick ? { directoryId: best.directoryId, contactId: pick.id } : null,
+    });
   }
   return { proposals, unmatched, directorySize: index.length };
 }
 
 /**
- * Saves the primary contact's email from the chosen Autotask company onto each client. The email is read
- * again on the server from the stored record; the browser only says which pairs to apply. A contact that
- * already has an email is never overwritten.
+ * Saves the chosen Autotask contact's email onto each client's primary contact. The email is read again on
+ * the server from the stored record; the browser only says which company and contact. An email that's
+ * already there is never overwritten.
  */
-export async function applyDirectoryEmails(staff: Staff, pairs: { clientId: string; directoryId: string }[]): Promise<{ updated: number; skipped: number }> {
-  const byClient = new Map(pairs.map((p) => [p.clientId, p.directoryId]));
+export async function applyDirectoryEmails(staff: Staff, picks: { clientId: string; directoryId: string; contactId: number }[]): Promise<{ updated: number; skipped: number }> {
+  const byClient = new Map(picks.map((p) => [p.clientId, p]));
   let updated = 0;
-  for (const [clientId, directoryId] of byClient) {
-    const found = await loadDetail(staff, directoryId);
-    const email = found ? primaryOf(found.company)?.email : null;
+  for (const [clientId, pick] of byClient) {
+    const found = await loadDetail(staff, pick.directoryId);
+    const email = found ? contactsOf(found.company).find((c) => c.id === pick.contactId)?.email : null;
     if (!email) continue;
     const done = await asStaff(staff, async (tx) => {
       const rows = await tx<{ id: string }[]>`

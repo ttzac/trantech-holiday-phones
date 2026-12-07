@@ -148,31 +148,45 @@ describe("Autotask directory", () => {
     expect(await directoryContactsForClient(admin, match.id, { contactIds: [], primaryContactId: 9004, primaryEmail: "nope" })).toEqual({ error: expect.stringMatching(/valid invitation email/) });
   });
 
-  it("fills missing primary emails from matching Autotask companies, after review", async () => {
+  it("lists every Autotask contact for matching companies and fills the one staff choose", async () => {
     const base = { jurisdiction: "QLD" as const, holidayRegion: null, timezone: "Australia/Brisbane", maxoReference: null, preferredTemplateId: null, internalNotes: "", groupIds: [] };
     const noEmail = (fullName: string) => [{ fullName, email: null, phone: null, roleTitle: null, isPrimary: true, receivesInvitations: true }];
     const wattle = await createClient(admin, { ...base, businessName: "Wattle  Grove Physio" }, noEmail("Mia C"));
     const bright = await createClient(admin, { ...base, businessName: "Brightwater Legal Pty Ltd" }, noEmail("B Owner"));
+    const kestrel = await createClient(admin, { ...base, businessName: "Kestrel Plumbing Services Pty" }, noEmail("Liam Brooks"));
     const none = await createClient(admin, { ...base, businessName: "Zephyr Unmatched Traders" }, noEmail("Z Person"));
 
     const { proposals, unmatched } = await proposeMissingEmails(admin);
     const wattleProposal = proposals.find((p) => p.clientId === wattle)!;
-    expect(wattleProposal.candidates).toMatchObject([{ companyName: "Wattle Grove Physio", match: "exact", active: true, primary: { email: "mia@wattle.example" } }]);
-    expect(wattleProposal.recommended).toBe(wattleProposal.candidates[0].directoryId); // ticked by default
+    expect(wattleProposal.candidates).toMatchObject([{ companyName: "Wattle Grove Physio", match: "exact", active: true, contacts: [{ name: "Mia Chen", email: "mia@wattle.example", primary: true }] }]);
+    expect(wattleProposal.suggested).toEqual({ directoryId: wattleProposal.candidates[0].directoryId, contactId: 9004 }); // primary, since no one shares our contact's name
+
+    // Not just the primary: every contact is listed, and the same person as ours is pre-selected.
+    const kestrelProposal = proposals.find((p) => p.clientId === kestrel)!;
+    expect(kestrelProposal.candidates[0]).toMatchObject({ companyName: "Kestrel Plumbing Services", match: "similar" });
+    expect(kestrelProposal.candidates[0].contacts.map((c) => [c.name, c.email, c.primary])).toEqual([
+      ["Ava Nguyen", "ava@kestrel.example", true],
+      ["Liam Brooks", "liam@kestrel.example", false],
+      ["Old Contact", null, false],
+    ]);
+    expect(kestrelProposal.suggested?.contactId).toBe(9002);
+
     const brightProposal = proposals.find((p) => p.clientId === bright)!;
-    expect(brightProposal.candidates[0]).toMatchObject({ companyName: "Brightwater Legal", match: "similar", primary: null });
-    expect(brightProposal.recommended).toBeNull(); // similar names are never ticked for you
+    expect(brightProposal.candidates[0]).toMatchObject({ companyName: "Brightwater Legal", match: "similar", contacts: [] });
+    expect(brightProposal.suggested).toBeNull(); // nobody to suggest
     expect(unmatched.map((u) => u.clientId)).toContain(none);
     expect((await proposeMissingEmails(tech)).proposals).toEqual([]); // the directory is admin-only
 
-    // Only the chosen pair is applied, and the email comes from the stored record.
-    expect(await applyDirectoryEmails(tech, [{ clientId: wattle, directoryId: wattleProposal.candidates[0].directoryId }])).toEqual({ updated: 0, skipped: 1 });
-    expect(await applyDirectoryEmails(admin, [{ clientId: wattle, directoryId: wattleProposal.candidates[0].directoryId }, { clientId: bright, directoryId: brightProposal.candidates[0].directoryId }])).toEqual({ updated: 1, skipped: 1 });
-    const emails = await sql()<{ clientId: string; email: string | null }[]>`select client_id, email from app.client_contacts where client_id in ${sql()([wattle, bright, none])} and is_primary`;
-    expect(Object.fromEntries(emails.map((e) => [e.clientId, e.email]))).toEqual({ [wattle]: "mia@wattle.example", [bright]: null, [none]: null });
+    // The email comes from the stored record; the browser only names the company and contact.
+    const w = { clientId: wattle, directoryId: wattleProposal.candidates[0].directoryId, contactId: 9004 };
+    const k = { clientId: kestrel, directoryId: kestrelProposal.candidates[0].directoryId, contactId: 9002 };
+    expect(await applyDirectoryEmails(tech, [w])).toEqual({ updated: 0, skipped: 1 });
+    expect(await applyDirectoryEmails(admin, [w, k, { ...k, clientId: bright, contactId: 9003 }])).toEqual({ updated: 2, skipped: 1 }); // 9003 has no valid email
+    const emails = await sql()<{ clientId: string; email: string | null }[]>`select client_id, email from app.client_contacts where client_id in ${sql()([wattle, bright, kestrel, none])} and is_primary`;
+    expect(Object.fromEntries(emails.map((e) => [e.clientId, e.email]))).toEqual({ [wattle]: "mia@wattle.example", [kestrel]: "liam@kestrel.example", [bright]: null, [none]: null });
 
     // Never overwrites an email someone already has, and the client drops off the list.
-    expect(await applyDirectoryEmails(admin, [{ clientId: wattle, directoryId: wattleProposal.candidates[0].directoryId }])).toEqual({ updated: 0, skipped: 1 });
+    expect(await applyDirectoryEmails(admin, [{ ...w, contactId: 9004 }])).toEqual({ updated: 0, skipped: 1 });
     expect((await proposeMissingEmails(admin)).proposals.some((p) => p.clientId === wattle)).toBe(false);
     expect((await sql()`select 1 from app.audit_events where client_id = ${wattle} and summary like '%Autotask directory%'`).length).toBe(1);
   });

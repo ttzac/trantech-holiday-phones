@@ -9,19 +9,22 @@ import { applyDirectoryEmails, importDirectory, type DirectoryImportResult } fro
 
 export type FillEmailsState = { error?: string; done?: { updated: number; skipped: number } } | undefined;
 
-const pairSchema = z.array(z.object({ clientId: z.uuid(), directoryId: z.uuid() })).min(1, "Tick at least one client.").max(500);
+const pickSchema = z.array(z.object({ clientId: z.uuid(), directoryId: z.uuid(), contactId: z.coerce.number().int().positive() })).min(1, "Choose an email for at least one client.").max(500);
 
+/** Each client's radio group posts `pick:<clientId>` = `<directoryId>:<contactId>`, or `skip`. */
 export async function fillEmailsAction(_: FillEmailsState, form: FormData): Promise<FillEmailsState> {
   try {
     const staff = await assertStaff("admin");
-    const pairs = pairSchema.safeParse(
-      form.getAll("pair").map((v) => {
-        const [clientId, directoryId] = String(v).split(":");
-        return { clientId, directoryId };
-      }),
+    const picks = pickSchema.safeParse(
+      [...form.entries()]
+        .filter(([k, v]) => k.startsWith("pick:") && typeof v === "string" && v !== "skip")
+        .map(([k, v]) => {
+          const [directoryId, contactId] = String(v).split(":");
+          return { clientId: k.slice(5), directoryId, contactId };
+        }),
     );
-    if (!pairs.success) return { error: pairs.error.issues[0].message };
-    const done = await applyDirectoryEmails(staff, pairs.data);
+    if (!picks.success) return { error: picks.error.issues[0].message };
+    const done = await applyDirectoryEmails(staff, picks.data);
     revalidatePath("/app/clients/directory/emails");
     revalidatePath("/app/clients");
     return { done };
