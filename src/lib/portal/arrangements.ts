@@ -29,7 +29,7 @@ export function arrangementTitle(p: Period, holidays: HolidayOption[] = []): str
   const holiday = p.holidayId ? holidays.find((h) => h.id === p.holidayId) : undefined;
   if (holiday) return holiday.name;
   if (p.kind === "reduced_hours") return "Different opening hours";
-  if (isAllDay(p)) return daysBetween(p.startDate, p.endDate) > 1 ? "Closed" : "Closed for the day";
+  if (isAllDay(p)) return daysBetween(p.startDate, p.endDate) > 1 ? "Holiday shutdown" : "Closed for the day";
   return p.startDate && p.endDate && daysBetween(p.startDate, p.endDate) >= 2 ? "Holiday shutdown" : "Closed";
 }
 
@@ -58,35 +58,54 @@ export function describeArrangement(p: Period): { when: string; detail: string }
 export type HolidayState = { status: "selected"; period: Period } | { status: "covered"; by: Period } | { status: "open" };
 
 /** Whether a public holiday is already in the request: chosen on its own, or inside a longer closure. */
-export function holidayState(h: HolidayOption, periods: Period[], timezone: string, newId: () => string = () => "probe"): HolidayState {
+export function holidayState(h: HolidayOption, periods: Period[], timezone: string, newId: () => string = () => "probe", kept: Period[] = []): HolidayState {
   const own = periods.find((p) => p.holidayId === h.id);
   if (own) return { status: "selected", period: own };
+  const parked = kept.find((p) => p.holidayId === h.id);
+  if (parked) {
+    const by = periods.find((x) => x.kind === "closed" && !x.holidayId && coveredByClosure(parked, [x], timezone));
+    if (by) return { status: "covered", by };
+  }
   const want = periodRange(holidayPeriod(h, newId), timezone);
   if (!want) return { status: "open" };
   for (const p of periods) {
-    if (p.kind !== "closed") continue;
+    if (p.kind !== "closed" || p.holidayId) continue;
     const r = periodRange(p, timezone);
     if (r && r.startsAt <= want.startsAt && r.endsAt >= want.endsAt) return { status: "covered", by: p };
   }
   return { status: "open" };
 }
 
-/**
- * Adds or replaces `p`, then drops any public-holiday closure that `p` now covers completely: the
- * holiday stays closed, it's just part of the longer closure. Nothing else is touched.
- */
-export function upsertArrangement(periods: Period[], p: Period, timezone: string): { periods: Period[]; absorbed: Period[] } {
+/** Adds `p`, or replaces the arrangement with the same id, and keeps the list in date order. */
+export function upsertArrangement(periods: Period[], p: Period, timezone: string): Period[] {
   const exists = periods.some((x) => x.id === p.id);
-  const next = exists ? periods.map((x) => (x.id === p.id ? p : x)) : [...periods, p];
-  const outer = periodRange(p, timezone);
-  if (!outer || p.kind !== "closed") return { periods: sortArrangements(next, timezone), absorbed: [] };
-  const absorbed = next.filter((x) => {
-    if (x.id === p.id || !x.holidayId || x.kind !== "closed") return false;
+  return sortArrangements(exists ? periods.map((x) => (x.id === p.id ? p : x)) : [...periods, p], timezone);
+}
+
+function coveredByClosure(p: Period, periods: Period[], timezone: string): boolean {
+  const want = periodRange(p, timezone);
+  if (!want) return false;
+  return periods.some((x) => {
+    if (x.id === p.id || x.kind !== "closed" || x.holidayId) return false;
     const r = periodRange(x, timezone);
-    return r !== null && outer.startsAt <= r.startsAt && outer.endsAt >= r.endsAt;
+    return r !== null && r.startsAt <= want.startsAt && r.endsAt >= want.endsAt;
   });
-  const gone = new Set(absorbed.map((x) => x.id));
-  return { periods: sortArrangements(next.filter((x) => !gone.has(x.id)), timezone), absorbed };
+}
+
+/**
+ * Keeps chosen public holidays and longer closures in step. A holiday that a closure covers moves
+ * to `kept` (so the schedule has no overlap); a kept holiday comes back to the schedule as soon as
+ * no closure covers it. Nothing the client chose is dropped.
+ */
+export function reconcileHolidays(periods: Period[], kept: Period[], timezone: string): { periods: Period[]; kept: Period[] } {
+  const closures = periods.filter((p) => !p.holidayId);
+  const nextKept: Period[] = [];
+  const back: Period[] = [];
+  for (const h of [...periods.filter((p) => p.holidayId), ...kept]) {
+    if (nextKept.some((k) => k.holidayId === h.holidayId) || back.some((k) => k.holidayId === h.holidayId)) continue;
+    (coveredByClosure(h, closures, timezone) ? nextKept : back).push(h);
+  }
+  return { periods: sortArrangements([...closures, ...back], timezone), kept: nextKept };
 }
 
 /** Earliest first; incomplete ones last, in the order they were added. */
@@ -181,4 +200,53 @@ export function calendarMonths(dates: string[], max = 3): { key: string; label: 
     cursor = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
   }
   return months;
+}
+
+/** The days a shutdown covers, as the client thinks of them: first and last closed day, inclusive. */
+export type ShutdownDays = { first: string; last: string; closeAt: string | null; resumeAt: string | null };
+
+/** Builds a closure from inclusive days. Without times it runs from the start of the first day to the end of the last. */
+export function shutdownFromDays(d: ShutdownDays, base: Pick<Period, "id" | "label" | "holidayId">): Period {
+  return {
+    ...base,
+    kind: "closed",
+    startDate: d.first,
+    startTime: d.closeAt ?? "00:00",
+    endDate: d.resumeAt ? d.last : addDays(d.last, 1),
+    endTime: d.resumeAt ?? "00:00",
+    dailyOpen: "",
+    dailyClose: "",
+  };
+}
+
+/** The inverse of `shutdownFromDays`, also for closures saved before this editor existed. */
+export function daysFromShutdown(p: Period): ShutdownDays {
+  const resumesAtMidnight = !p.endTime || p.endTime === "00:00";
+  const last = resumesAtMidnight && p.endDate > p.startDate ? addDays(p.endDate, -1) : p.endDate;
+  return { first: p.startDate, last, closeAt: p.startTime && p.startTime !== "00:00" ? p.startTime : null, resumeAt: resumesAtMidnight ? null : p.endTime };
+}
+
+/** Problems with a shutdown being chosen, before it's saved. */
+export function shutdownDaysError(d: ShutdownDays | null, ctx: { timezone: string; today: string }): string | null {
+  if (!d || !d.first || !d.last) return "Choose your first and last closed days on the calendar.";
+  if (d.last < ctx.today) return "These dates have already passed.";
+  if (daysBetween(d.first, d.last) > 61) return "That's more than 62 days. Add a second shutdown for the rest.";
+  if (d.first === d.last && d.closeAt && d.resumeAt && d.resumeAt <= d.closeAt) return "Phones go back to normal before you close. Choose a later time.";
+  return null;
+}
+
+/** The client's usual hours on a date, from their trading hours (null when they don't normally open). */
+export function usualHours(date: string, hours: { weekday: number; isClosed: boolean; opens: string | null; closes: string | null }[]): { opens: string; closes: string } | null {
+  if (!date) return null;
+  const day = hours.find((h) => h.weekday === weekdayIndex(date));
+  if (!day || day.isClosed || !day.opens || !day.closes) return null;
+  return { opens: day.opens.slice(0, 5), closes: day.closes.slice(0, 5) };
+}
+
+/** The first day from `date` on that isn't fully closed by any of `periods`. */
+export function nextNormalDay(date: string, periods: Period[], timezone: string): string {
+  const states = dayStates(periods, timezone);
+  let d = date;
+  for (let i = 0; i < 400 && states.get(d) === "closed"; i++) d = addDays(d, 1);
+  return d;
 }

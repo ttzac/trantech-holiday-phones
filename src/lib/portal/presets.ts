@@ -41,6 +41,17 @@ export function shutdownPeriod(firstClosed: string, lastClosed: string, hours: T
   };
 }
 
+/**
+ * When the office next opens on or after `date`, skipping non-trading days and public holidays:
+ * used when a closure ends at the start of a day, so callers hear a real opening time.
+ */
+export function nextOpening(date: string, hours: TradingDay[], holidays: HolidayOption[]): { date: string; time: string } {
+  const holidayDates = new Set(holidays.filter((h) => !h.partDayStart && !h.regionalNote).map((h) => h.holidayDate));
+  let d = date;
+  for (let i = 0; i < 14 && !hoursFor(d, hours, holidayDates); i++) d = addDays(d, 1);
+  return { date: d, time: hoursFor(d, hours, holidayDates)?.opens ?? DEFAULT_OPEN };
+}
+
 /** A single public holiday: closed for the day (or from the part-day start), back at midnight. */
 export function holidayPeriod(h: HolidayOption, newId: () => string): Period {
   return {

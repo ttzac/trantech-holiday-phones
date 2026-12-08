@@ -63,6 +63,12 @@ export type GreetingAudio = z.infer<typeof greetingAudioSchema>;
 export const draftSchema = z.object({
   operation: z.enum(OPERATIONS).nullable().default(null),
   periods: z.array(periodSchema).max(12).default([]),
+  /**
+   * Public holidays the client chose that sit inside a longer closure right now. They aren't in
+   * `periods` (that would overlap), but come back if the closure is shortened or removed, so a
+   * selection is never silently lost. Staff and validation ignore this; `periods` is the schedule.
+   */
+  keptHolidays: z.array(periodSchema).max(30).default([]),
   customHours: shortText(1500).default(""),
   scope: z
     .object({ mode: z.enum(["all", "selected"]).default("all"), locationIds: z.array(z.string().uuid()).max(50).default([]), phoneSystemIds: z.array(z.string().uuid()).max(50).default([]) })

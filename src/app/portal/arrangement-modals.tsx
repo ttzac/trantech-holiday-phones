@@ -1,0 +1,631 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ChevronDown } from "lucide-react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ChoiceCard, ChoiceCardGroup } from "@/components/ui/choice-card";
+import { LinkButton } from "@/components/ui/link-button";
+import { Modal } from "@/components/ui/modal";
+import { RangePicker, type IsoRange } from "@/components/ui/range-picker";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
+import { daysFromShutdown, holidayState, nextNormalDay, shutdownDaysError, shutdownFromDays, timeOptions, usualHours, type ShutdownDays } from "@/lib/portal/arrangements";
+import { findOverlap, periodRange } from "@/lib/portal/overlap";
+import { holidayPeriod, type HolidayOption, type TradingDay } from "@/lib/portal/presets";
+import type { Period } from "@/lib/portal/schema";
+import { addDays, daysBetween, formatDate, formatShortDate, formatTime } from "@/lib/time";
+import { cx } from "@/utils/cx";
+
+/**
+ * The focused dialogs behind every "add" and "edit" on step 1. Each works on its own copy and
+ * only hands back a finished arrangement when the client presses the primary button, so Cancel
+ * (or closing the dialog) always leaves the saved schedule untouched.
+ */
+
+export type ModalCtx = {
+  businessName: string;
+  timezone: string;
+  today: string;
+  tzLabel: string;
+  holidays: HolidayOption[];
+  tradingHours: TradingDay[];
+};
+
+const newId = () => crypto.randomUUID();
+const EASE = [0.32, 0.72, 0, 1] as const;
+const ALL_DAY = "";
+
+const longDate = (d: string) => formatDate(d, { year: false });
+
+/** Pinned to the bottom of the dialog. On phones the buttons stack full width, primary on top. */
+function Footer({ onCancel, onRemove, primary, onPrimary, isDisabled }: { onCancel: () => void; onRemove?: () => void; primary: string; onPrimary: () => void; isDisabled?: boolean }) {
+  return (
+    <div className="sticky bottom-0 z-10 -mx-5 -mb-4 mt-related flex flex-col-reverse gap-2 border-t border-line bg-subtle px-5 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-item">
+      {onRemove && (
+        <Button variant="danger-soft" size="md" onPress={onRemove} className="max-sm:w-full sm:mr-auto">
+          Remove
+        </Button>
+      )}
+      <Button variant="ghost" size="md" onPress={onCancel} className="max-sm:w-full">
+        Cancel
+      </Button>
+      <Button variant="primary" size="md" onPress={onPrimary} isDisabled={isDisabled} className="max-sm:w-full">
+        {primary}
+      </Button>
+    </div>
+  );
+}
+
+/** Two "boxes" like a booking form, so the chosen first and last day are always visible. */
+function DayBoxes({ first, last, firstLabel, lastLabel, anchor = null }: { first: string | null; last: string | null; firstLabel: string; lastLabel: string; anchor?: string | null }) {
+  // While choosing, the tapped day is the first day and the last box asks for the next tap.
+  const shownFirst = anchor ?? first;
+  const shownLast = anchor ? null : last;
+  const box = (label: string, value: string | null, waiting: boolean) => (
+    <div
+      className={cx("min-w-0 flex-1 rounded-md px-3 py-2.5 ring-1 ring-inset sm:px-4 sm:py-3", waiting ? "bg-accent-soft ring-accent" : value ? "bg-surface ring-line" : "bg-subtle ring-line-subtle")}
+    >
+      <p className="text-sm text-fg-muted">{label}</p>
+      {value ? (
+        <p className="text-base font-medium text-fg">
+          <span className="sm:hidden">{formatShortDate(value)}</span>
+          <span className="max-sm:hidden">{longDate(value)}</span>
+        </p>
+      ) : (
+        <p className={cx("text-base font-medium", waiting ? "text-accent-text" : "text-fg-muted")}>{waiting ? "Now tap the last day" : "Choose on the calendar"}</p>
+      )}
+    </div>
+  );
+  return (
+    <div className="flex gap-item" aria-live="polite">
+      {box(firstLabel, shownFirst, false)}
+      {box(lastLabel, shownLast, Boolean(anchor))}
+    </div>
+  );
+}
+
+function Disclosure({ label, isOpen, onToggle, children }: { label: string; isOpen: boolean; onToggle: () => void; children: ReactNode }) {
+  const reduce = useReducedMotion();
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-item">
+      <LinkButton size="sm" className="self-start" aria-expanded={isOpen} aria-controls={id} onPress={onToggle}>
+        <ChevronDown aria-hidden className={cx("mr-1 size-4 transition-transform duration-200 motion-reduce:transition-none", isOpen && "rotate-180")} />
+        {label}
+      </LinkButton>
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            id={id}
+            key="body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.2, ease: EASE }}
+            className="-mx-1 overflow-hidden px-1"
+          >
+            <div className="pb-1">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+const holidayMarks = (holidays: HolidayOption[]) => Object.fromEntries(holidays.map((h) => [h.holidayDate, h.regionalNote ? `${h.name} (${h.regionalNote})` : h.name]));
+
+// ── Shutdown ─────────────────────────────────────────────────────────────────
+
+export function ShutdownModal({
+  isOpen,
+  onClose,
+  initial,
+  suggested,
+  others,
+  ctx,
+  onSave,
+  onRemove,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  initial: Period | null;
+  suggested: ShutdownDays | null;
+  others: Period[];
+  ctx: ModalCtx;
+  onSave: (p: Period, alsoClosed: Period[]) => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} size="lg" title={initial ? "Change your shutdown" : "Add a shutdown"} description="Select your first and last closed days.">
+      {isOpen && <ShutdownBody key={initial?.id ?? "new"} initial={initial} suggested={suggested} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} />}
+    </Modal>
+  );
+}
+
+function ShutdownBody({
+  initial,
+  suggested,
+  others,
+  ctx,
+  onSave,
+  onRemove,
+  onClose,
+}: {
+  initial: Period | null;
+  suggested: ShutdownDays | null;
+  others: Period[];
+  ctx: ModalCtx;
+  onSave: (p: Period, alsoClosed: Period[]) => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}) {
+  const start = initial ? daysFromShutdown(initial) : suggested;
+  const [range, setRange] = useState<IsoRange | null>(start ? { start: start.first, end: start.last } : null);
+  const [closeAt, setCloseAt] = useState(start?.closeAt ?? ALL_DAY);
+  const [resumeAt, setResumeAt] = useState(start?.resumeAt ?? ALL_DAY);
+  const [timesOpen, setTimesOpen] = useState(Boolean(start?.closeAt || start?.resumeAt));
+  const [tried, setTried] = useState(false);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const onAnchor = useCallback((a: string | null) => setAnchor(a), []);
+  const [keepDropped, setKeepDropped] = useState(true);
+  const marks = useMemo(() => holidayMarks(ctx.holidays), [ctx.holidays]);
+
+  const days: ShutdownDays | null = range
+    ? {
+        first: range.start,
+        last: range.end,
+        closeAt: closeAt || null,
+        resumeAt: resumeAt || null,
+      }
+    : null;
+  const error = shutdownDaysError(days, ctx);
+  const period =
+    days && !error
+      ? shutdownFromDays(days, {
+          id: initial?.id ?? newId(),
+          label: initial?.label ?? "",
+          holidayId: null,
+        })
+      : null;
+
+  const covered = period ? ctx.holidays.filter((h) => holidayState(h, [period], ctx.timezone).status === "covered") : [];
+  const clash = period ? findOverlap([...others.filter((o) => !(o.holidayId && covered.some((h) => h.id === o.holidayId))), period], ctx.timezone) : null;
+  const back =
+    period && days
+      ? days.resumeAt
+        ? null
+        : nextNormalDay(
+            addDays(days.last, 1),
+            others.filter((o) => o.kind === "closed"),
+            ctx.timezone,
+          )
+      : null;
+  const count = days ? daysBetween(days.first, days.last) + 1 : 0;
+  // Holidays the old dates covered that the new ones don't: never let them fall off unannounced.
+  const dropped =
+    initial && period
+      ? ctx.holidays.filter(
+          (h) =>
+            h.holidayDate >= ctx.today &&
+            holidayState(h, [initial], ctx.timezone).status === "covered" &&
+            holidayState(h, [period], ctx.timezone).status !== "covered" &&
+            !others.some((o) => o.holidayId === h.id),
+        )
+      : [];
+
+  function save() {
+    setTried(true);
+    if (period) onSave(period, keepDropped ? dropped.map((h) => holidayPeriod(h, newId)) : []);
+  }
+
+  return (
+    <div className="flex flex-col gap-group">
+      <DayBoxes first={range?.start ?? null} last={range?.end ?? null} firstLabel="First closed day" lastLabel="Last closed day" anchor={anchor} />
+
+      <div className="flex min-h-12 flex-col gap-related" aria-live="polite">
+        {anchor ? null : period && days ? (
+          <>
+            <p className="text-base font-medium text-fg">
+              {count === 1 ? `Closed on ${longDate(days.first)}` : `Closed from ${longDate(days.first)} through ${longDate(days.last)}, inclusive`}
+              {days.closeAt ? ` (from ${formatTime(days.closeAt)})` : ""}
+              {days.resumeAt ? ` (until ${formatTime(days.resumeAt)})` : ""}.
+            </p>
+            <p className="text-sm text-fg-secondary">
+              {days.resumeAt
+                ? `Phones go back to normal at ${formatTime(days.resumeAt)} on ${longDate(days.last)}.`
+                : back
+                  ? `Phones go back to normal from ${longDate(back)}${back !== addDays(days.last, 1) ? ", after your other closure" : ""}.`
+                  : null}
+            </p>
+            {covered.length > 0 && <p className="text-sm text-fg-secondary">Includes {listNames(covered.map((h) => h.name))}.</p>}
+            {clash && <p className="text-sm font-medium text-warning-text">This overlaps something already in your schedule. We&apos;ll help you sort it out after you save.</p>}
+            {dropped.length > 0 && (
+              <Checkbox isSelected={keepDropped} onChange={setKeepDropped} className="mt-related items-start rounded-md bg-warning-soft p-3 [&>span:first-child]:mt-0.5">
+                <span className="text-sm text-fg">
+                  These dates no longer include {listNames(dropped.map((h) => h.name))}. <span className="font-medium">Keep {dropped.length === 1 ? "it" : "them"} closed</span>
+                </span>
+              </Checkbox>
+            )}
+          </>
+        ) : (
+          (tried || (range && error)) && error && <p className="text-sm font-medium text-error-text">{error}</p>
+        )}
+      </div>
+
+      <RangePicker
+        aria-label="Closed days"
+        value={range}
+        onChange={setRange}
+        onAnchorChange={onAnchor}
+        minValue={ctx.today}
+        marks={marks}
+        defaultMonth={range?.start ?? suggested?.first ?? ctx.today}
+        className="self-center"
+      />
+
+      <Disclosure label="Set specific closing or reopening times" isOpen={timesOpen} onToggle={() => setTimesOpen((o) => !o)}>
+        <div className="grid gap-item sm:grid-cols-2">
+          <Select
+            label={range ? `On ${longDate(range.start)}, close` : "On your first day, close"}
+            options={[
+              { value: ALL_DAY, label: "All day" },
+              ...timeOptions(closeAt || undefined).map((o) => ({
+                value: o.value,
+                label: `From ${o.label}`,
+              })),
+            ]}
+            value={closeAt}
+            onChange={setCloseAt}
+          />
+          <Select
+            label={range ? `On ${longDate(range.end)}, phones back to normal` : "On your last day, phones back to normal"}
+            options={[
+              { value: ALL_DAY, label: "The next morning (closed all day)" },
+              ...timeOptions(resumeAt || undefined).map((o) => ({
+                value: o.value,
+                label: `At ${o.label}`,
+              })),
+            ]}
+            value={resumeAt}
+            onChange={setResumeAt}
+          />
+        </div>
+        <p className="mt-item text-sm text-fg-muted">For example, close at 12 pm on your last working day. All times are {ctx.tzLabel}.</p>
+      </Disclosure>
+      <Footer onCancel={onClose} onRemove={onRemove} primary={initial ? "Save changes" : "Add shutdown"} onPrimary={save} />
+    </div>
+  );
+}
+
+// ── Public holidays ─────────────────────────────────────────────────────────
+
+export function HolidaysModal({
+  isOpen,
+  onClose,
+  periods,
+  kept,
+  ctx,
+  onSave,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  periods: Period[];
+  kept: Period[];
+  ctx: ModalCtx;
+  onSave: (periods: Period[]) => void;
+}) {
+  return (
+    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} title="Which public holidays will you be closed for?" description={`These match ${ctx.businessName}'s location.`}>
+      {isOpen && <HolidaysBody periods={periods} kept={kept} ctx={ctx} onSave={onSave} onClose={onClose} />}
+    </Modal>
+  );
+}
+
+function HolidaysBody({ periods, kept, ctx, onSave, onClose }: { periods: Period[]; kept: Period[]; ctx: ModalCtx; onSave: (periods: Period[]) => void; onClose: () => void }) {
+  const upcoming = ctx.holidays.filter((h) => h.holidayDate >= ctx.today);
+  // Local copy: ticking boxes changes nothing until "Save holidays".
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(periods.filter((p) => p.holidayId).map((p) => p.holidayId as string)));
+  const states = upcoming.map((h) => ({
+    h,
+    s: holidayState(h, periods, ctx.timezone, undefined, kept),
+  }));
+  const isOn = (h: HolidayOption, s: ReturnType<typeof holidayState>) => s.status === "covered" || chosen.has(h.id);
+  const selectable = states.filter((x) => x.s.status !== "covered");
+  const count = states.filter((x) => isOn(x.h, x.s)).length;
+
+  function save() {
+    const kept = periods.filter((p) => !p.holidayId || chosen.has(p.holidayId));
+    const added = upcoming
+      .filter((h) => chosen.has(h.id) && !periods.some((p) => p.holidayId === h.id) && holidayState(h, periods, ctx.timezone).status !== "covered")
+      .map((h) => holidayPeriod(h, newId));
+    onSave([...kept, ...added]);
+  }
+
+  return (
+    <div className="flex flex-col gap-item">
+      {upcoming.length === 0 ? (
+        <p className="text-base text-fg-secondary">There are no upcoming public holidays for your location in this period.</p>
+      ) : selectable.length === 0 ? (
+        <p className="text-base text-fg-secondary">All public holidays in this period are already included in your shutdown.</p>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-item">
+            <p className="text-sm text-fg-muted" aria-live="polite">
+              {count} of {states.length} selected
+            </p>
+            {selectable.some((x) => !chosen.has(x.h.id)) && (
+              <LinkButton size="sm" onPress={() => setChosen(new Set([...chosen, ...selectable.map((x) => x.h.id)]))}>
+                Select all
+              </LinkButton>
+            )}
+          </div>
+          <ul className="-mx-2 flex flex-col">
+            {states.map(({ h, s }) => (
+              <li key={h.id}>
+                <Checkbox
+                  isSelected={isOn(h, s)}
+                  isDisabled={s.status === "covered"}
+                  onChange={(on) =>
+                    setChosen((c) => {
+                      const n = new Set(c);
+                      if (on) n.add(h.id);
+                      else n.delete(h.id);
+                      return n;
+                    })
+                  }
+                  className="min-h-14 items-start rounded-md px-2 py-3 data-hovered:bg-subtle [&>span:first-child]:mt-0.5"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-base font-medium text-fg">{h.name}</span>
+                    <span className="text-sm text-fg-secondary">
+                      {longDate(h.holidayDate)}
+                      {h.partDayStart ? ` · from ${formatTime(h.partDayStart.slice(0, 5))} (part-day holiday)` : ""}
+                      {h.regionalNote ? ` · ${h.regionalNote}` : ""}
+                    </span>
+                    {s.status === "covered" && <span className="text-sm font-medium text-success-text">Included in your shutdown</span>}
+                  </span>
+                </Checkbox>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {selectable.length === 0 ? <Footer onCancel={onClose} primary="Done" onPrimary={onClose} /> : <Footer onCancel={onClose} primary="Save holidays" onPrimary={save} />}
+    </div>
+  );
+}
+
+// ── One public holiday ───────────────────────────────────────────────────────
+
+export function HolidayEditModal({
+  isOpen,
+  onClose,
+  period,
+  ctx,
+  onSave,
+  onRemove,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  period: Period | null;
+  ctx: ModalCtx;
+  onSave: (p: Period) => void;
+  onRemove: () => void;
+}) {
+  const h = period ? ctx.holidays.find((x) => x.id === period.holidayId) : undefined;
+  const name = h?.name ?? period?.label ?? "Public holiday";
+  return (
+    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} title={name} description={period ? longDate(period.startDate) : undefined}>
+      {isOpen && period && <HolidayEditBody key={period.id} period={period} holiday={h} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} />}
+    </Modal>
+  );
+}
+
+function HolidayEditBody({
+  period,
+  holiday,
+  ctx,
+  onSave,
+  onRemove,
+  onClose,
+}: {
+  period: Period;
+  holiday?: HolidayOption;
+  ctx: ModalCtx;
+  onSave: (p: Period) => void;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  const official = holiday?.partDayStart?.slice(0, 5) ?? null;
+  const [mode, setMode] = useState(period.startTime && period.startTime !== "00:00" ? "from" : "all");
+  const [time, setTime] = useState(period.startTime && period.startTime !== "00:00" ? period.startTime : (official ?? "12:00"));
+  const save = () =>
+    onSave({
+      ...period,
+      startTime: mode === "all" ? "00:00" : time,
+      endDate: addDays(period.startDate, 1),
+      endTime: "00:00",
+    });
+  return (
+    <div className="flex flex-col gap-group">
+      <ChoiceCardGroup aria-label="How you'll be closed" value={mode} onChange={setMode}>
+        <ChoiceCard value="all" title="Closed all day" />
+        <ChoiceCard
+          value="from"
+          title="Closed from a set time"
+          description={official ? `The public holiday starts at ${formatTime(official)}.` : "Open in the morning, then closed for the rest of the day."}
+        />
+      </ChoiceCardGroup>
+      {mode === "from" && <Select label="Close from" className="max-w-xs" options={timeOptions(time)} value={time} onChange={setTime} description={`All times are ${ctx.tzLabel}.`} />}
+      <Footer onCancel={onClose} onRemove={onRemove} primary="Save changes" onPrimary={save} />
+    </div>
+  );
+}
+
+// ── Different opening hours ─────────────────────────────────────────────────
+
+type HoursMode = "early" | "late" | "both";
+
+export function HoursModal({
+  isOpen,
+  onClose,
+  initial,
+  defaultDay,
+  others,
+  ctx,
+  onSave,
+  onRemove,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  initial: Period | null;
+  defaultDay: string;
+  others: Period[];
+  ctx: ModalCtx;
+  onSave: (p: Period) => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onOpenChange={(o) => !o && onClose()}
+      size="lg"
+      title={initial ? "Change your opening hours" : "Change opening hours"}
+      description="Choose the days your hours will be different."
+    >
+      {isOpen && <HoursBody key={initial?.id ?? "new"} initial={initial} defaultDay={defaultDay} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} />}
+    </Modal>
+  );
+}
+
+function HoursBody({
+  initial,
+  defaultDay,
+  others,
+  ctx,
+  onSave,
+  onRemove,
+  onClose,
+}: {
+  initial: Period | null;
+  defaultDay: string;
+  others: Period[];
+  ctx: ModalCtx;
+  onSave: (p: Period) => void;
+  onRemove?: () => void;
+  onClose: () => void;
+}) {
+  const [range, setRange] = useState<IsoRange | null>(initial ? { start: initial.startDate, end: initial.endDate } : null);
+  const usual = usualHours(range?.start ?? defaultDay, ctx.tradingHours) ?? {
+    opens: "08:30",
+    closes: "17:00",
+  };
+  const startMode: HoursMode = initial ? (initial.dailyOpen === usual.opens ? "early" : initial.dailyClose === usual.closes ? "late" : "both") : "early";
+  const [mode, setMode] = useState<HoursMode>(startMode);
+  const [opens, setOpens] = useState(initial?.dailyOpen || usual.opens);
+  const [closes, setCloses] = useState(initial?.dailyClose || "12:00");
+  const [tried, setTried] = useState(false);
+  const marks = useMemo(() => holidayMarks(ctx.holidays), [ctx.holidays]);
+
+  const open = mode === "early" ? usual.opens : opens;
+  const close = mode === "late" ? usual.closes : closes;
+  const error = !range
+    ? "Choose the days on the calendar."
+    : range.end < ctx.today
+      ? "These dates have already passed."
+      : close <= open
+        ? "Closing time must be after opening time."
+        : daysBetween(range.start, range.end) > 61
+          ? "That's more than 62 days. Add a second change for the rest."
+          : null;
+  const period: Period | null =
+    range && !error
+      ? {
+          id: initial?.id ?? newId(),
+          kind: "reduced_hours",
+          label: initial?.label ?? "",
+          holidayId: null,
+          startDate: range.start,
+          startTime: "",
+          endDate: range.end,
+          endTime: "",
+          dailyOpen: open,
+          dailyClose: close,
+        }
+      : null;
+  const valid = period ? periodRange(period, ctx.timezone) !== null : false;
+  const clash = period && valid ? findOverlap([...others, period], ctx.timezone) : null;
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const onAnchor = useCallback((a: string | null) => setAnchor(a), []);
+
+  function setModeKeepingTimes(m: HoursMode) {
+    setMode(m);
+    if (m === "late" && opens === usual.opens) setOpens("10:00");
+    if (m === "early" && closes === usual.closes) setCloses("12:00");
+  }
+
+  return (
+    <div className="flex flex-col gap-group">
+      <DayBoxes first={range?.start ?? null} last={range?.end ?? null} firstLabel="First day" lastLabel="Last day" anchor={anchor} />
+      <div className="flex min-h-10 flex-col gap-related" aria-live="polite">
+        {anchor ? null : period && valid ? (
+          <>
+            <p className="text-base font-medium text-fg">
+              {range!.start === range!.end ? longDate(range!.start) : `${longDate(range!.start)} through ${longDate(range!.end)}`}: open {formatTime(open)} to {formatTime(close)}. Callers outside
+              those hours hear your holiday greeting.
+            </p>
+            {clash && <p className="text-sm font-medium text-warning-text">This overlaps something already in your schedule. We&apos;ll help you sort it out after you save.</p>}
+          </>
+        ) : (
+          (tried || (range && error)) && error && <p className="text-sm font-medium text-error-text">{error}</p>
+        )}
+      </div>
+      <RangePicker
+        aria-label="Days with different hours"
+        value={range}
+        onChange={setRange}
+        onAnchorChange={onAnchor}
+        minValue={ctx.today}
+        marks={marks}
+        defaultMonth={range?.start ?? defaultDay}
+        className="self-center"
+      />
+
+      <div className="flex flex-col gap-item">
+        <SegmentedControl
+          aria-label="What changes"
+          value={mode}
+          onChange={(v) => setModeKeepingTimes(v as HoursMode)}
+          options={[
+            { id: "early", label: "Close early" },
+            { id: "late", label: "Open late" },
+            { id: "both", label: "Set both" },
+          ]}
+        />
+        <p className="text-sm text-fg-muted">
+          Your usual hours are {formatTime(usual.opens)} to {formatTime(usual.closes)}.
+        </p>
+        <div className="grid gap-item sm:grid-cols-2">
+          {mode !== "early" && <Select label="Open from" options={timeOptions(opens)} value={opens} onChange={setOpens} />}
+          {mode !== "late" && <Select label="Close at" options={timeOptions(closes)} value={closes} onChange={setCloses} />}
+        </div>
+      </div>
+
+      <Footer
+        onCancel={onClose}
+        onRemove={onRemove}
+        primary={initial ? "Save changes" : "Save hours"}
+        onPrimary={() => {
+          setTried(true);
+          if (period && valid) onSave(period);
+        }}
+      />
+    </div>
+  );
+}
+
+function listNames(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}

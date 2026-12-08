@@ -89,7 +89,7 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
 
   const step = draft.step as Step;
   const changing = draft.operation !== null && draft.operation !== "normal";
-  const steps: Step[] = !draft.operation || draft.operation === "normal" ? [1, 4] : needsGreeting(draft.callOption ?? undefined) || !draft.callOption ? [1, 2, 3, 4] : [1, 2, 4];
+  const steps: Step[] = draft.operation === "normal" ? [1, 4] : needsGreeting(draft.callOption ?? undefined) || !draft.callOption ? [1, 2, 3, 4] : [1, 2, 4];
   const stepIndex = Math.max(0, steps.indexOf(step));
 
   // ── autosave ───────────────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
   }, [saveState]);
 
   // ── greeting template tracking ────────────────────────────────────────────
-  const vars = useMemo(() => greetingVarsFromDraft(draft, { businessName: ctx.businessName, holidayName: ctx.campaign.holidayPhrase || ctx.campaign.name }), [draft, ctx]);
+  const vars = useMemo(() => greetingVarsFromDraft(draft, { businessName: ctx.businessName, holidayName: ctx.campaign.holidayPhrase || ctx.campaign.name, tradingHours: ctx.tradingHours, holidays: ctx.holidays }), [draft, ctx]);
   const templatesForOption = useMemo(() => ctx.templates.filter((t) => t.callOption === draft.callOption || t.callOption === "any"), [ctx.templates, draft.callOption]);
   const activeTemplate = useMemo(() => {
     const chosen = ctx.templates.find((t) => t.id === draft.templateId && (t.callOption === draft.callOption || t.callOption === "any"));
@@ -395,7 +395,7 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
           <h1 ref={headingRef} tabIndex={-1} className="mt-1 text-2xl font-semibold text-fg outline-none sm:text-3xl">
             {step === 1 ? "When will you be closed?" : STEP_TITLES[step]}
           </h1>
-          {step === 1 && <p className="mt-related max-w-[54ch] text-lg text-fg-secondary">Tell us when {ctx.businessName} will be closed or open different hours.</p>}
+          {step === 1 && <p className="mt-related max-w-[54ch] text-lg text-fg-secondary">Add the dates {ctx.businessName} will be closed or open different hours.</p>}
         </div>
         <nav aria-label="Progress">
           <span className="sr-only">
@@ -469,23 +469,23 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
 
       <div
         className={cx(
-          "sticky bottom-0 z-10 -mx-4 mt-section flex flex-col-reverse gap-item border-t border-line-subtle bg-app px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-item sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:border-0 sm:bg-transparent sm:p-0",
+          "sticky bottom-0 z-10 -mx-4 mt-section flex items-center justify-between gap-item border-t border-line-subtle bg-app px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-item sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0",
           column,
         )}
       >
         {stepIndex > 0 ? (
-          <Button variant="ghost" size="lg" className="w-full sm:w-auto" leadingIcon={<ArrowLeft aria-hidden />} onPress={() => goTo(steps[stepIndex - 1])}>
+          <Button variant="ghost" size="lg" className="shrink-0" leadingIcon={<ArrowLeft aria-hidden />} onPress={() => goTo(steps[stepIndex - 1])}>
             Back
           </Button>
         ) : (
           <span />
         )}
         {step === 4 ? (
-          <Button variant="primary" size="lg" className="w-full sm:w-auto" isDisabled={submitting || Boolean(conflict)} onPress={submit} leadingIcon={submitting ? <LoaderCircle className="animate-spin" aria-hidden /> : undefined}>
+          <Button variant="primary" size="lg" className="h-auto min-h-12 flex-1 whitespace-normal py-2 sm:flex-none" isDisabled={submitting || Boolean(conflict)} onPress={submit} leadingIcon={submitting ? <LoaderCircle className="animate-spin" aria-hidden /> : undefined}>
             {submitting ? "Sending…" : hasSubmitted ? "Send changes to TranTech" : draft.operation === "normal" ? "Confirm: no changes needed" : "Send to TranTech"}
           </Button>
         ) : (
-          <Button variant="primary" size="lg" className="w-full sm:w-auto" onPress={next} isDisabled={Boolean(conflict)} trailingIcon={<ArrowRight aria-hidden />}>
+          <Button variant="primary" size="lg" className="flex-1 sm:flex-none" onPress={next} isDisabled={Boolean(conflict)} trailingIcon={<ArrowRight aria-hidden />}>
             Continue
           </Button>
         )}

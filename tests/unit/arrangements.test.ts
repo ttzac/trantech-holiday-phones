@@ -6,9 +6,15 @@ import {
   dayStates,
   deriveOperation,
   describeArrangement,
+  daysFromShutdown,
   holidayState,
+  nextNormalDay,
+  reconcileHolidays,
+  shutdownDaysError,
+  shutdownFromDays,
   timeOptions,
   upsertArrangement,
+  usualHours,
 } from "@/lib/portal/arrangements";
 import { describePeriod, holidayPeriod, type HolidayOption } from "@/lib/portal/presets";
 import type { Period } from "@/lib/portal/schema";
@@ -68,17 +74,57 @@ describe("public holidays", () => {
   it("is not covered by a shutdown that ends before the holiday does", () => {
     expect(holidayState(newYear, [closed("s", "2030-12-24", "12:00", "2031-01-01", "12:00")], tz).status).toBe("open");
   });
-  it("folds holidays a new shutdown covers into it, and leaves the rest alone", () => {
-    const xmas = holidayPeriod(christmas, newId);
+  it("parks holidays a shutdown covers, and brings them back when it no longer does", () => {
+    const xmas = { ...holidayPeriod(christmas, newId), startTime: "12:00" }; // edited to close at midday
     const later = holidayPeriod(holiday("00000000-0000-4000-8000-000000000004", "Australia Day", "2031-01-27"), newId);
-    const { periods, absorbed } = upsertArrangement([later, xmas], shutdown, tz);
-    expect(absorbed.map((p) => p.id)).toEqual([xmas.id]);
-    expect(periods.map((p) => p.id)).toEqual([shutdown.id, later.id]);
+    const step1 = reconcileHolidays([later, xmas, shutdown], [], tz);
+    expect(step1.periods.map((p) => p.id)).toEqual([shutdown.id, later.id]);
+    expect(step1.kept.map((p) => p.id)).toEqual([xmas.id]);
+    expect(holidayState(christmas, step1.periods, tz, undefined, step1.kept).status).toBe("covered");
+    // Shutdown moved to after Christmas: the client's Christmas Day choice (with its edited time) returns.
+    const moved = { ...shutdown, startDate: "2030-12-27", startTime: "00:00" };
+    const step2 = reconcileHolidays(step1.periods.map((p) => (p.id === shutdown.id ? moved : p)), step1.kept, tz);
+    expect(step2.kept).toEqual([]);
+    expect(step2.periods.find((p) => p.holidayId === christmas.id)).toEqual(xmas);
+    // Shutdown removed altogether: nothing is lost either.
+    expect(reconcileHolidays(step1.periods.filter((p) => p.id !== shutdown.id), step1.kept, tz).periods.map((p) => p.id)).toEqual([xmas.id, later.id]);
   });
   it("editing an arrangement replaces it in place", () => {
-    const { periods } = upsertArrangement([shutdown], { ...shutdown, endDate: "2031-01-07" }, tz);
+    const periods = upsertArrangement([shutdown], { ...shutdown, endDate: "2031-01-07" }, tz);
     expect(periods).toHaveLength(1);
     expect(periods[0].endDate).toBe("2031-01-07");
+  });
+});
+
+describe("shutdown days", () => {
+  const base = { id: "s", label: "", holidayId: null };
+  it("treats the last selected day as included", () => {
+    const p = shutdownFromDays({ first: "2030-12-24", last: "2031-01-04", closeAt: null, resumeAt: null }, base);
+    expect([p.startDate, p.startTime, p.endDate, p.endTime]).toEqual(["2030-12-24", "00:00", "2031-01-05", "00:00"]);
+    expect(daysFromShutdown(p)).toEqual({ first: "2030-12-24", last: "2031-01-04", closeAt: null, resumeAt: null });
+  });
+  it("round-trips specific closing and resuming times, and older saved closures", () => {
+    const p = shutdownFromDays({ first: "2030-12-23", last: "2031-01-05", closeAt: "17:00", resumeAt: "08:30" }, base);
+    expect([p.endDate, p.endTime]).toEqual(["2031-01-05", "08:30"]);
+    expect(daysFromShutdown(p)).toEqual({ first: "2030-12-23", last: "2031-01-05", closeAt: "17:00", resumeAt: "08:30" });
+    expect(daysFromShutdown(shutdown)).toEqual({ first: "2030-12-24", last: "2031-01-06", closeAt: "12:00", resumeAt: "08:00" });
+  });
+  it("explains what's wrong before saving", () => {
+    const ctx = { timezone: tz, today: "2030-12-01" };
+    expect(shutdownDaysError(null, ctx)).toMatch(/Choose your first and last/);
+    expect(shutdownDaysError({ first: "2030-11-01", last: "2030-11-02", closeAt: null, resumeAt: null }, ctx)).toMatch(/already passed/);
+    expect(shutdownDaysError({ first: "2030-12-24", last: "2030-12-24", closeAt: "12:00", resumeAt: "09:00" }, ctx)).toMatch(/later time/);
+    expect(shutdownDaysError({ first: "2030-12-24", last: "2030-12-24", closeAt: null, resumeAt: null }, ctx)).toBeNull();
+  });
+  it("finds when phones go back to normal, skipping other closures", () => {
+    const nye = closed("n", "2031-01-05", "00:00", "2031-01-06", "00:00");
+    expect(nextNormalDay("2031-01-05", [nye], tz)).toBe("2031-01-06");
+    expect(nextNormalDay("2031-01-07", [nye], tz)).toBe("2031-01-07");
+  });
+  it("knows the client's usual hours", () => {
+    const hours = [{ weekday: 0, isClosed: false, opens: "08:30:00", closes: "17:00:00" }, { weekday: 5, isClosed: true, opens: null, closes: null }];
+    expect(usualHours("2030-12-23", hours)).toEqual({ opens: "08:30", closes: "17:00" }); // Monday
+    expect(usualHours("2030-12-28", hours)).toBeNull(); // Saturday
   });
 });
 

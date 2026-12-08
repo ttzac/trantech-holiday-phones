@@ -49,9 +49,11 @@ export function overlappingIds(periods: Period[], timezone: string): Set<string>
 /** A short human name for a period: its label, or its kind and dates. */
 export function periodName(p: Period): string {
   if (p.label.trim()) return `“${p.label.trim()}”`;
-  const kind = p.kind === "closed" ? "Closed" : "Reduced hours";
+  const kind = p.kind === "closed" ? "Closed" : "Different hours";
   if (!p.startDate) return kind;
-  return p.startDate === p.endDate ? `${kind} ${formatShortDate(p.startDate)}` : `${kind} ${formatShortDate(p.startDate)} – ${formatShortDate(p.endDate)}`;
+  // A closure that ends at midnight ends with the day before: show the last day the client is closed.
+  const last = p.kind === "closed" && p.endTime === "00:00" && p.endDate > p.startDate ? addDays(p.endDate, -1) : p.endDate;
+  return p.startDate === last ? `${kind} ${formatShortDate(p.startDate)}` : `${kind} ${formatShortDate(p.startDate)} – ${formatShortDate(last)}`;
 }
 
 /** Where a period starts / ends, as a local date + time a closure can start or end at. */

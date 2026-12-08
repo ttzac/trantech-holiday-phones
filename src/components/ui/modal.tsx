@@ -24,26 +24,29 @@ export interface ModalProps extends Omit<ModalOverlayProps, "children" | "classN
   footerNote?: ReactNode;
   /** `modal` is 560px centered; `drawer` is 480px full-height docked right. */
   variant?: "modal" | "drawer";
+  /** Modal width: `md` 560px (default) or `lg` 760px. `lg` fills the screen on phones. */
+  size?: "md" | "lg";
   children?: ReactNode;
 }
 
 /** Shared header/footer parts for dialogs and drawers. */
-export function Modal({ title, description, footer, footerNote, variant = "modal", children, ...props }: ModalProps) {
+export function Modal({ title, description, footer, footerNote, variant = "modal", size = "md", children, ...props }: ModalProps) {
   const drawer = variant === "drawer";
+  const large = !drawer && size === "lg";
   return (
     <ModalOverlay
       {...props}
       isDismissable
       className={cx(
         "overlay-motion fixed inset-0 z-50 flex bg-inverse/30 backdrop-blur-[1px]",
-        drawer ? "justify-end" : "items-center justify-center p-4",
+        drawer ? "justify-end" : large ? "items-stretch justify-center sm:items-center sm:p-4" : "items-center justify-center p-4",
       )}
     >
       <AriaModal
         className={cx(
           drawer ? "drawer-motion" : "dialog-motion",
           "flex flex-col bg-surface shadow-popover outline-none",
-          drawer ? "h-full w-full max-w-[480px]" : "max-h-[85vh] w-full max-w-[560px] rounded-lg",
+          drawer ? "h-full w-full max-w-[480px]" : large ? "h-dvh w-full sm:h-auto sm:max-h-[90vh] sm:max-w-[760px] sm:rounded-lg" : "max-h-[85vh] w-full max-w-[560px] rounded-lg",
         )}
       >
         <Dialog className="flex min-h-0 flex-1 flex-col outline-none">

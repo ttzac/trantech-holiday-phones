@@ -126,22 +126,51 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(page.getByText(/is open as normal/)).toBeVisible();
   await page.getByRole("button", { name: "Change my answer" }).click();
 
-  // Step 1 — no operating-mode question: they add a shutdown, suggested from the campaign dates.
+  // Step 1 — no operating-mode question. "Add shutdown" opens a booking-style calendar, already set
+  // to the campaign's typical closed days, so many clients only need to confirm.
   await expect(page.getByRole("heading", { name: "When will you be closed?" })).toBeVisible();
-  await page.getByRole("button", { name: /Add a holiday shutdown/ }).click();
-  await expect(page.getByText("Your business reopens")).toBeVisible(); // the plain-English preview
-  await page.getByRole("button", { name: "Add to schedule" }).click();
-  await expect(page.getByText(/Closes Thu 23 Dec at 5 pm, reopens Mon 3 Jan at 8:30 am/)).toBeVisible();
+  await page.getByRole("button", { name: /^Add shutdown/ }).click();
+  let dialog = page.getByRole("dialog", { name: "Add a shutdown" });
+  await expect(dialog.getByText("Closed from Friday 24 December through Sunday 2 January, inclusive.")).toBeVisible();
+  await expect(dialog.getByText("Phones go back to normal from Monday 3 January.")).toBeVisible();
+
+  // Two taps pick a new first and last day, across the new year. The last day is included.
+  await dialog.getByRole("button", { name: new RegExp(` 23 December ${year}`) }).tap();
+  await dialog.getByRole("button", { name: "Next month" }).tap();
+  await dialog.getByRole("button", { name: new RegExp(` 4 January ${year + 1}`) }).tap();
+  await expect(dialog.getByText("Closed from Thursday 23 December through Tuesday 4 January, inclusive.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Add shutdown" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Closed all day · 13 days")).toBeVisible();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
   // Refresh: the draft is still there and nothing has been submitted.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Your schedule" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit Holiday shutdown" })).toBeVisible();
 
-  // Adding hours that clash with the shutdown offers a one-click fix.
-  await page.getByRole("button", { name: "Different hours" }).click();
-  await page.getByRole("button", { name: "Add to schedule" }).click();
+  // Edit opens that exact shutdown; Cancel leaves it alone.
+  await page.getByRole("button", { name: "Edit Holiday shutdown" }).click();
+  dialog = page.getByRole("dialog", { name: "Change your shutdown" });
+  await expect(dialog.getByText("Tue 4 Jan", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Closed all day · 13 days")).toBeVisible();
+
+  // On a computer, dragging across the calendar picks the range.
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole("button", { name: "Edit Holiday shutdown" }).click();
+  dialog = page.getByRole("dialog", { name: "Change your shutdown" });
+  await dialog.getByRole("button", { name: new RegExp(` 22 December ${year}`) }).dragTo(dialog.getByRole("button", { name: new RegExp(` 4 January ${year + 1}`) }));
+  await expect(dialog.getByText("Closed from Wednesday 22 December through Tuesday 4 January, inclusive.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Closed all day · 14 days")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Different hours that clash with the shutdown offer a one-click fix.
+  await page.getByRole("button", { name: "Change opening hours" }).click();
+  dialog = page.getByRole("dialog", { name: "Change opening hours" });
+  await dialog.getByRole("button", { name: new RegExp(` 29 December ${year}`) }).tap();
+  await dialog.getByRole("button", { name: new RegExp(` 29 December ${year}`) }).tap();
+  await dialog.getByRole("button", { name: "Save hours" }).click();
   const overlap = page.getByRole("dialog", { name: "Two of your dates overlap" });
   await expect(overlap).toBeVisible();
   await overlap.getByRole("button", { name: "Fix it", exact: true }).click();
@@ -157,7 +186,7 @@ test("client completes the request on a phone, with a refresh in the middle", as
 
   // Step 3 — recommended wording is filled in from their dates.
   await expect(page.getByRole("heading", { name: "Greeting" })).toBeVisible();
-  await expect(page.getByLabel("Greeting", { exact: true })).toHaveValue(/Harbourside Dental \(example\)[\s\S]*reopen on Monday 3 January at 8:30 am/);
+  await expect(page.getByLabel("Greeting", { exact: true })).toHaveValue(/Harbourside Dental \(example\)[\s\S]*reopen on Wednesday 5 January at 8:30 am/);
   await page.getByRole("button", { name: "Continue" }).click();
 
   // Step 4
