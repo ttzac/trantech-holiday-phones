@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "local-db",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/db/local-server.mjs"],
+      "port": 54329
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["node_modules/next/dist/bin/next", "dev", "--port", "3000"],
+      "port": 3000
+    }
+  ]
+}

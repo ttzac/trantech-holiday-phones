@@ -1,99 +1,16 @@
 "use client";
 
-import { Link2, MoreHorizontal, Search, Trash2 } from "lucide-react";
-import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
+import { Search, Trash2 } from "lucide-react";
+import { startTransition, useActionState, useMemo, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button, type ButtonVariant } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cx } from "@/utils/cx";
-import { addClientsAction, deleteCampaignAction, participantAction, type ActionState } from "../actions";
-
-type MenuOp = { key: string; op: string; label: string; extra?: Record<string, string>; danger?: boolean };
-
-export function ParticipantMenu({ campaignId, participantId, invitationId, excluded, canRemind, live }: { campaignId: string; participantId: string; invitationId: string | null; excluded: boolean; canRemind: boolean; live: boolean }) {
-  const [state, action, pending] = useActionState(participantAction, undefined);
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (state?.link) {
-      navigator.clipboard.writeText(state.link).then(
-        () => setCopied(true),
-        () => setCopied(false),
-      );
-    }
-  }, [state]);
-
-  const ops: MenuOp[] = [];
-  if (invitationId && live && canRemind) ops.push({ key: "remind", op: "remind", label: "Send a reminder now" });
-  if (invitationId && live) {
-    ops.push({ key: "rotate-send", op: "rotate", label: "Issue new link and email it", extra: { send: "1" } });
-    ops.push({ key: "rotate", op: "rotate", label: "Issue new link (don't email)" });
-    ops.push({ key: "revoke", op: "revoke", label: "Revoke link", danger: true });
-  }
-  const last: MenuOp = excluded ? { key: "include", op: "include", label: "Include in campaign" } : { key: "exclude", op: "exclude", label: "Remove from campaign", danger: true };
-
-  function run(key: string | number) {
-    const found = [...ops, last].find((o) => o.key === key);
-    if (!found) return;
-    const fd = new FormData();
-    fd.set("id", campaignId);
-    fd.set("participantId", participantId);
-    fd.set("invitationId", invitationId ?? "");
-    fd.set("op", found.op);
-    for (const [k, v] of Object.entries(found.extra ?? {})) fd.set(k, v);
-    startTransition(() => action(fd));
-  }
-
-  return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex items-center justify-end gap-1">
-        {live && invitationId && (
-          <form action={action}>
-            <input type="hidden" name="id" value={campaignId} />
-            <input type="hidden" name="invitationId" value={invitationId} />
-            <input type="hidden" name="op" value="copy" />
-            <Button type="submit" variant="ghost" size="2xs" isDisabled={pending} leadingIcon={<Link2 aria-hidden />}>
-              {copied ? "Copied" : "Copy link"}
-            </Button>
-          </form>
-        )}
-        <MenuTrigger>
-          <Button variant="ghost" size="2xs" iconOnly aria-label="More actions">
-            <MoreHorizontal aria-hidden />
-          </Button>
-          <Menu onAction={run} className="w-56">
-            {ops.map((o) => (
-              <MenuItem key={o.key} id={o.key} danger={o.danger}>
-                {o.label}
-              </MenuItem>
-            ))}
-            {ops.length > 0 && <MenuSeparator />}
-            <MenuItem id={last.key} danger={last.danger}>
-              {last.label}
-            </MenuItem>
-          </Menu>
-        </MenuTrigger>
-      </div>
-      {(state?.error || state?.message || (state?.link && !copied)) && (
-        <div className="w-64 space-y-2 text-right text-sm" role="status">
-          {state.error && <p className="text-error-text">{state.error}</p>}
-          {state.message && <p className="text-success-text">{state.message}</p>}
-          {state.link && !copied && (
-            <>
-              <p className="text-fg-muted">Copy this link:</p>
-              <Input aria-label="Personal link" isReadOnly value={state.link} inputClassName="h-8 font-mono text-sm" />
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+import { addClientsAction, deleteCampaignAction, type ActionState } from "../actions";
 
 export function AddClients({ campaignId, clients, groups }: { campaignId: string; clients: { id: string; businessName: string; jurisdiction: string; hasEmail: boolean; groupIds: string[] }[]; groups: { id: string; name: string }[] }) {
   const [state, action] = useActionState(addClientsAction, undefined as ActionState);

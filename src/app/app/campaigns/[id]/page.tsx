@@ -4,28 +4,21 @@ import { Download } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { buttonClass } from "@/components/ui/button-styles";
 import { ButtonLink } from "@/components/ui/button-link";
-import { Card, CardBody } from "@/components/ui/card";
 import { DescriptionList } from "@/components/ui/description-list";
-import { EmptyState } from "@/components/ui/empty-state";
-import { LinkButton } from "@/components/ui/link-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
-import { Stat } from "@/components/ui/stat";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { TableContainer } from "@/components/ui/table";
 import { asStaff, can, requireStaff } from "@/lib/auth/staff";
 import { emailConfigured } from "@/lib/env";
 import { CAMPAIGN_KIND, CAMPAIGN_STATUS, IMPLEMENTATION_STATUS, INVITATION_STATUS, RESPONSE_STATUS } from "@/lib/labels";
 import { campaignStats, getCampaign } from "@/lib/staff/campaigns";
 import { formatDate, formatInstant, formatShortDate, todayIn } from "@/lib/time";
-import { cx } from "@/utils/cx";
 import { duplicateAction, launchAction, statusAction } from "../actions";
-import { AddClients, CampaignAction, DeleteCampaign, ParticipantMenu } from "./client-parts";
+import { AddClients, CampaignAction, DeleteCampaign } from "./client-parts";
+import { CampaignStats } from "./campaign-stats";
+import { ClientsPanel, type ClientRow } from "./clients-panel";
 
 export const metadata: Metadata = { title: "Campaign" };
-
-const th = "h-10 px-3 text-left text-sm font-normal text-fg-muted first:rounded-l-[10px] last:rounded-r-[10px]";
-const td = "border-b border-line-subtle px-3 py-3 align-top text-fg";
 
 export default async function CampaignPage({ params }: PageProps<"/app/campaigns/[id]">) {
   const { id } = await params;
@@ -53,6 +46,40 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
         groups: await tx<{ id: string; name: string }[]>`select id, name from app.client_groups order by name`,
       }))
     : { available: [], groups: [] };
+
+  const rows: ClientRow[] = participants.map((p) => {
+    const inv = p.invitationStatus ? INVITATION_STATUS[p.invitationStatus] : null;
+    const note = p.firstInteractionAt
+      ? `Opened ${formatInstant(p.firstInteractionAt, tz)}`
+      : (p.passiveCount ?? 0) > 0
+        ? "Link accessed (possibly a scanner)"
+        : p.sentAt
+          ? `Sent ${formatInstant(p.sentAt, tz)}`
+          : "";
+    const impl = IMPLEMENTATION_STATUS[p.implementationStatus ?? "not_started"];
+    const failed = p.emailFailed || p.invitationStatus === "delivery_failed";
+    const responded = Boolean(p.lastSubmittedAt);
+    return {
+      participantId: p.participantId,
+      clientId: p.clientId,
+      name: p.businessName,
+      jurisdiction: p.jurisdiction,
+      excluded: p.isExcluded,
+      contactName: p.contactName,
+      contactEmail: p.contactEmail,
+      invitation: inv ? { tone: failed ? "danger" : inv.tone, label: p.emailFailed && p.invitationStatus !== "delivery_failed" ? "Email failed" : inv.label } : null,
+      invitationNote: note,
+      response: p.responseStatus ? RESPONSE_STATUS[p.responseStatus] : null,
+      openAsNormal: p.operation === "normal",
+      setup: p.requestId && p.lastSubmittedAt ? { ...impl, requestId: p.requestId } : null,
+      invitationId: p.invitationId,
+      live: live && !p.isExcluded && p.invitationStatus !== "expired" && Boolean(p.invitationId),
+      canRemind: !p.lastSubmittedAt && Boolean(p.contactEmail),
+      responded,
+      needsAttention: !p.isExcluded && (failed || !p.contactEmail || p.implementationStatus === "awaiting_clarification" || Boolean(c.responseDeadline && c.responseDeadline < today && !responded)),
+      remindersSent: p.remindersSent ?? 0,
+    };
+  });
 
   return (
     <>
@@ -104,91 +131,10 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
         </Alert>
       )}
 
-      {c.status !== "draft" && (
-        <Card className="mb-6">
-          <CardBody>
-            <div className="grid grid-cols-2 sm:grid-cols-4">
-              <Stat label="Clients" value={s.total} />
-              <Stat label="Invites sent" value={s.sent} hint={s.failedDeliveries ? `${s.failedDeliveries} failed` : undefined} />
-              <Stat label="Opened" value={s.interacted} hint={s.passiveOnly ? `${s.passiveOnly} link scans only` : undefined} />
-              <Stat label="Outstanding" value={s.outstanding} hint={s.overdue ? `${s.overdue} overdue` : s.drafts ? `${s.drafts} in progress` : undefined} />
-              <Stat label="Responded" value={s.responded} hint={s.normal ? `${s.normal} open as normal` : undefined} />
-              <Stat label="To review" value={s.awaitingReview} href={`/app/requests?view=review&campaign=${c.id}`} hint={s.awaitingClarification ? `${s.awaitingClarification} need client` : undefined} />
-              <Stat label="To configure" value={s.readyToConfigure} href={`/app/requests?view=ready&campaign=${c.id}`} hint={s.configured ? `${s.configured} awaiting verify` : undefined} />
-              <Stat label="Done" value={s.completed + s.verified} hint={s.verified ? `${s.verified} verified, not closed` : undefined} />
-            </div>
-          </CardBody>
-        </Card>
-      )}
+      {c.status !== "draft" && <CampaignStats campaignId={c.id} s={s} />}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <Panel title="Clients" description={`${s.total} in this campaign`} flush>
-          {participants.length === 0 ? (
-            <EmptyState title="No clients yet" description={`Add clients from the panel ${operate ? "alongside" : ""}.`} />
-          ) : (
-            <TableContainer className="p-1">
-              <table className="w-full min-w-[820px] border-separate border-spacing-0 text-base">
-                <thead className="bg-subtle">
-                  <tr>
-                    <th className={th}>Client</th>
-                    <th className={th}>Invitation</th>
-                    <th className={th}>Client response</th>
-                    <th className={th}>Setup</th>
-                    <th className={th}>
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {participants.map((p) => {
-                    const inv = p.invitationStatus ? INVITATION_STATUS[p.invitationStatus] : null;
-                    return (
-                      <tr key={p.participantId} className={cx("hover:bg-subtle [&:last-child>td]:border-0", p.isExcluded && "opacity-50")}>
-                        <td className={td}>
-                          <LinkButton href={`/app/clients/${p.clientId}`} tone="black">
-                            {p.businessName}
-                          </LinkButton>
-                          <div className="text-sm text-fg-muted">{p.isExcluded ? "Removed from campaign" : p.contactEmail ? `${p.contactName ?? ""} · ${p.contactEmail}` : <span className="text-warning-text">No contact email — copy link to share</span>}</div>
-                        </td>
-                        <td className={td}>
-                          {inv ? <StatusBadge tone={p.emailFailed ? "danger" : inv.tone}>{p.emailFailed && p.invitationStatus !== "delivery_failed" ? "Email failed" : inv.label}</StatusBadge> : <span className="text-fg-muted">{c.status === "draft" ? "Issued on launch" : "—"}</span>}
-                          <div className="mt-1 text-sm text-fg-muted">
-                            {p.firstInteractionAt
-                              ? `Opened ${formatInstant(p.firstInteractionAt, tz)}`
-                              : (p.passiveCount ?? 0) > 0
-                                ? "Link accessed (possibly a scanner)"
-                                : p.sentAt
-                                  ? `Sent ${formatInstant(p.sentAt, tz)}`
-                                  : ""}
-                            {(p.remindersSent ?? 0) > 0 && ` · ${p.remindersSent} reminder${p.remindersSent === 1 ? "" : "s"}`}
-                          </div>
-                        </td>
-                        <td className={td}>
-                          {p.responseStatus ? <StatusBadge tone={RESPONSE_STATUS[p.responseStatus].tone}>{RESPONSE_STATUS[p.responseStatus].label}</StatusBadge> : <span className="text-fg-muted">Not started</span>}
-                          {p.operation === "normal" && <div className="mt-1 text-sm text-fg-muted">Open as normal</div>}
-                        </td>
-                        <td className={td}>
-                          {p.requestId && p.lastSubmittedAt ? (
-                            <LinkButton href={`/app/requests/${p.requestId}`} tone="black">
-                              <StatusBadge tone={IMPLEMENTATION_STATUS[p.implementationStatus ?? "not_started"].tone}>{IMPLEMENTATION_STATUS[p.implementationStatus ?? "not_started"].label}</StatusBadge>
-                            </LinkButton>
-                          ) : (
-                            <span className="text-fg-muted">—</span>
-                          )}
-                        </td>
-                        <td className={cx(td, "text-right")}>
-                          {operate && c.status !== "archived" && (
-                            <ParticipantMenu campaignId={c.id} participantId={p.participantId} invitationId={p.invitationId} excluded={p.isExcluded} live={live && !p.isExcluded && p.invitationStatus !== "expired"} canRemind={!p.lastSubmittedAt && Boolean(p.contactEmail)} />
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </TableContainer>
-          )}
-        </Panel>
+        <ClientsPanel campaignId={c.id} rows={rows} canOperate={operate && c.status !== "archived"} />
 
         <div className="flex flex-col gap-group">
           {operate && c.status !== "archived" && c.status !== "closed" && (
