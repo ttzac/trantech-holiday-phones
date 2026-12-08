@@ -146,6 +146,12 @@ test("client completes the request on a phone, with a refresh in the middle", as
 
   // Refresh: the draft is still there and nothing has been submitted.
   await page.reload();
+  // They return to the calendar workspace, which shows the unsent shutdown as a draft.
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Holiday shutdown.*draft/i }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Review and send" }).first().click();
+  await expect(page.getByRole("heading", { name: "Incoming calls" })).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("heading", { name: "Your schedule" })).toBeVisible();
 
   // Edit opens that exact shutdown; Cancel leaves it alone.
@@ -197,14 +203,20 @@ test("client completes the request on a phone, with a refresh in the middle", as
 
   const send = page.getByRole("button", { name: "Send to TranTech" });
   await send.dblclick();
-  await expect(page.getByRole("heading", { name: "Thanks — we've got it" })).toBeVisible();
-  const reference = await page.locator("dd.font-mono").innerText();
-  expect(reference).toMatch(/^TT-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
-  await expect(page.getByText("Received — TranTech will review it")).toBeVisible();
+  // They land back on the calendar workspace with honest feedback: received, not yet set up.
+  await expect(page.getByRole("status").filter({ hasText: "Request received" })).toBeVisible();
+  await expect(page.getByRole("grid")).toBeVisible();
 
-  // Refreshing the confirmation shows the status, never a second submission.
+  // My requests shows the real status and the reference.
+  await page.getByRole("button", { name: /Requests/ }).first().click();
+  await expect(page.getByText("Received — TranTech will review it").first()).toBeVisible();
+  await page.getByRole("button", { name: /^View/ }).first().click();
+  await expect(page.getByRole("dialog").getByText(/TT-[0-9A-Z]{4}-[0-9A-Z]{4}/).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Refreshing never creates a second submission; the status is still there.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your request" })).toBeVisible();
+  await expect(page.getByText("Received — TranTech will review it").first()).toBeVisible();
   await ctx.close();
 });
 

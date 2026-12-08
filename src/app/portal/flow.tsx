@@ -2,10 +2,10 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, CloudOff, LoaderCircle, MessageSquareText, Mic, PhoneForwarded, PhoneIncoming, PhoneOff, PenLine, Sparkles, Voicemail, History, Wand2, Smartphone, Lightbulb, Settings2, Layers, PhoneCall, ListChecks, ChevronDown } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { RequestSummary } from "@/components/portal/summary";
 import { OverlapDialog } from "./overlap-dialog";
+import type { PortalDraftSync, SaveState } from "./use-draft";
 import { StepDates } from "./step-dates";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -19,16 +19,15 @@ import { StepIndicator } from "@/components/ui/step-indicator";
 import { Textarea } from "@/components/ui/textarea";
 import { GreetingAudioInput, portalAudioUrl } from "./greeting-audio";
 import { greetingVarsFromDraft, renderTemplate } from "@/lib/greeting";
-import { IMPLEMENTATION_STATUS } from "@/lib/labels";
 import { checkForwardingNumber } from "@/lib/phone";
 import { findOverlap } from "@/lib/portal/overlap";
 import type { HolidayOption, TradingDay } from "@/lib/portal/presets";
 import { CALL_OPTION_LABELS, needsGreeting, validateForSubmit, type CallOption, type Draft, type ValidationIssue } from "@/lib/portal/schema";
-import { formatInstant, formatShortDate, timezoneAbbreviation, timezoneLabel } from "@/lib/time";
+import { formatShortDate, timezoneAbbreviation, timezoneLabel } from "@/lib/time";
 import { cx } from "@/utils/cx";
 
 type Template = { id: string; name: string; callOption: string; body: string; isDefault: boolean };
-type Ctx = {
+export type FlowCtx = {
   businessName: string;
   timezone: string;
   today: string;
@@ -43,47 +42,33 @@ type Ctx = {
   /** The verified contact's address: where confirmations go. */
   confirmEmail: string | null;
 };
-type Initial = {
-  draft: Draft;
-  version: number;
-  reference: string;
-  responseStatus: string;
-  implementationStatus: string;
-  clarification: string | null;
-  submitted: { revisionNumber: number; submittedAt: string; draft: Draft } | null;
-};
-type SaveState = "idle" | "saving" | "saved" | "error" | "offline" | "conflict";
 type Step = 1 | 2 | 3 | 4;
 
 const STEP_TITLES: Record<Step, string> = { 1: "Your dates", 2: "Incoming calls", 3: "Greeting", 4: "Review and send" };
 const newId = () => crypto.randomUUID();
 
-export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; ctx: Ctx; intent?: "normal" | "change" | null }) {
-  const router = useRouter();
-  const hasSubmitted = Boolean(initial.submitted);
-  const [mode, setMode] = useState<"edit" | "status" | "done">(hasSubmitted ? "status" : "edit");
-  // "No changes" from the email opens straight on the confirm step. It is only shown, not saved or sent, until they press the button.
-  const confirmingNoChange = intent === "normal" && !hasSubmitted && !initial.draft.operation;
-  const [draft, setDraftState] = useState<Draft>(() => {
-    const base = { ...initial.draft, step: hasSubmitted ? 1 : initial.draft.step };
-    return confirmingNoChange ? { ...base, operation: "normal", step: 4 } : base;
-  });
-  const [submitted, setSubmitted] = useState(initial.submitted);
-  const [reference] = useState(initial.reference);
-  const [statusKey, setStatusKey] = useState(initial.implementationStatus);
+export function PortalFlow({
+  sync,
+  ctx,
+  reference,
+  hasSubmitted,
+  onSubmitted,
+  onExit,
+}: {
+  sync: PortalDraftSync;
+  ctx: FlowCtx;
+  reference: string;
+  /** True once the client has sent this request at least once (changes the wording of the final button). */
+  hasSubmitted: boolean;
+  onSubmitted: (info: { revisionNumber: number; submittedAt: string; draft: Draft }) => void;
+  /** Back to the calendar. Nothing is lost: the draft is already saved. */
+  onExit: () => void;
+}) {
+  const { draft, setDraft, setDraftSilent, draftRef, versionRef, saveState, conflict, cancelPendingSave, loadLatest } = sync;
   const [issues, setIssues] = useState<ValidationIssue[]>([]);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [conflict, setConflict] = useState<{ version: number; draft: Draft } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [doneInfo, setDoneInfo] = useState<{ submittedAt: string; revisionNumber: number } | null>(null);
   const [overlapOpen, setOverlapOpen] = useState(false);
-
-  const versionRef = useRef(initial.version);
-  const dirtyRef = useRef(false);
-  const inFlightRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const draftRef = useRef(draft);
   const idemRef = useRef<string>(newId());
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -91,87 +76,6 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
   const changing = draft.operation !== null && draft.operation !== "normal";
   const steps: Step[] = draft.operation === "normal" ? [1, 4] : needsGreeting(draft.callOption ?? undefined) || !draft.callOption ? [1, 2, 3, 4] : [1, 2, 4];
   const stepIndex = Math.max(0, steps.indexOf(step));
-
-  // ── autosave ───────────────────────────────────────────────────────────────
-  async function save(): Promise<void> {
-    if (inFlightRef.current) {
-      dirtyRef.current = true;
-      return;
-    }
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setSaveState("offline");
-      return;
-    }
-    inFlightRef.current = true;
-    dirtyRef.current = false;
-    setSaveState("saving");
-    try {
-      const res = await fetch("/api/portal/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ draft: draftRef.current, baseVersion: versionRef.current }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (res.status === 409 && body.reason === "conflict") {
-        setConflict({ version: body.version, draft: body.draft });
-        setSaveState("conflict");
-      } else if (res.status === 401) {
-        setSaveState("error");
-        router.refresh();
-      } else if (!res.ok) {
-        setSaveState("error");
-      } else {
-        versionRef.current = body.version;
-        setSaveState("saved");
-      }
-    } catch {
-      setSaveState(navigator.onLine ? "error" : "offline");
-    } finally {
-      inFlightRef.current = false;
-      if (dirtyRef.current) void save();
-    }
-  }
-
-  function setDraft(update: (d: Draft) => Draft) {
-      setDraftState((prev) => {
-        const next = update(prev);
-        draftRef.current = next;
-        return next;
-      });
-      if (conflict) return;
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        void save();
-      }, 700);
-      setSaveState((s) => (s === "saved" || s === "idle" ? "idle" : s));
-  }
-
-  const onOnline = useEffectEvent(() => {
-    if (saveState === "offline" || saveState === "error") void save();
-  });
-  const onBeforeUnload = useEffectEvent((e: BeforeUnloadEvent) => {
-    // Warn only when answers might not be saved yet.
-    if (inFlightRef.current || timerRef.current || saveState === "error" || saveState === "offline") e.preventDefault();
-  });
-  useEffect(() => {
-    const online = () => onOnline();
-    const beforeUnload = (e: BeforeUnloadEvent) => onBeforeUnload(e);
-    window.addEventListener("online", online);
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => {
-      window.removeEventListener("online", online);
-      window.removeEventListener("beforeunload", beforeUnload);
-    };
-  }, []);
-
-  // Retry failed saves with a gentle backoff.
-  const retrySave = useEffectEvent(() => void save());
-  useEffect(() => {
-    if (saveState !== "error") return;
-    const t = setTimeout(() => retrySave(), 5000);
-    return () => clearTimeout(t);
-  }, [saveState]);
 
   // ── greeting template tracking ────────────────────────────────────────────
   const vars = useMemo(() => greetingVarsFromDraft(draft, { businessName: ctx.businessName, holidayName: ctx.campaign.holidayPhrase || ctx.campaign.name, tradingHours: ctx.tradingHours, holidays: ctx.holidays }), [draft, ctx]);
@@ -183,17 +87,13 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
   const renderedTemplate = activeTemplate ? renderTemplate(activeTemplate.body, vars) : "";
 
   useEffect(() => {
-    if (mode !== "edit" || draft.greetingMode !== "template" || draft.greetingEdited || !activeTemplate) return;
+    if (draft.greetingMode !== "template" || draft.greetingEdited || !activeTemplate) return;
     if (draft.greetingText !== renderedTemplate || draft.templateId !== activeTemplate.id) {
       // Derived from the client's own answers, so it is not itself a reason to autosave;
       // it is saved along with their next change.
-      setDraftState((d) => {
-        const next = { ...d, greetingText: renderedTemplate, templateId: activeTemplate.id };
-        draftRef.current = next;
-        return next;
-      });
+      setDraftSilent((d) => ({ ...d, greetingText: renderedTemplate, templateId: activeTemplate.id }));
     }
-  }, [mode, draft.greetingMode, draft.greetingEdited, draft.greetingText, draft.templateId, renderedTemplate, activeTemplate]);
+  }, [draft.greetingMode, draft.greetingEdited, draft.greetingText, draft.templateId, renderedTemplate, activeTemplate, setDraftSilent]);
 
   // ── navigation ─────────────────────────────────────────────────────────────
   const validationCtx = useMemo(
@@ -240,8 +140,7 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
       if (firstStep === 1 && findOverlap(draft.periods, ctx.timezone)) setOverlapOpen(true);
       return;
     }
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = null;
+    cancelPendingSave();
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -253,13 +152,8 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
       const body = await res.json().catch(() => ({}));
       if (res.ok && body.ok) {
         if (typeof body.draftVersion === "number") versionRef.current = body.draftVersion;
-        setSubmitted({ revisionNumber: body.revisionNumber, submittedAt: body.submittedAt, draft: draftRef.current });
-        setDoneInfo({ submittedAt: body.submittedAt, revisionNumber: body.revisionNumber });
-        setStatusKey("awaiting_review");
-        setMode("done");
         idemRef.current = newId();
-        setSaveState("idle");
-        window.scrollTo({ top: 0 });
+        onSubmitted({ revisionNumber: body.revisionNumber, submittedAt: body.submittedAt, draft: draftRef.current });
         return;
       }
       if (res.status === 422 && Array.isArray(body.issues)) {
@@ -290,97 +184,6 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
   const issueFor = (path: string) => shownIssues.find((i) => i.path === path)?.message ?? null;
   const issueStartsWith = (prefix: string) => shownIssues.filter((i) => i.path.startsWith(prefix));
 
-  // ── status & confirmation screens ─────────────────────────────────────────
-  if (mode === "done" || mode === "status") {
-    const status = IMPLEMENTATION_STATUS[statusKey] ?? IMPLEMENTATION_STATUS.awaiting_review;
-    const shown = submitted?.draft ?? draft;
-    return (
-      <div className="flex max-w-4xl flex-col gap-section">
-        <div>
-          {mode === "done" ? (
-            <>
-              <div className="mb-4 flex size-10 items-center justify-center rounded-full bg-success-soft text-success">
-                <Check size={20} strokeWidth={2} aria-hidden />
-              </div>
-              <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold text-fg outline-none sm:text-3xl">
-                {doneInfo && doneInfo.revisionNumber > 1 ? "Your changes have been sent" : "Thanks — we've got it"}
-              </h1>
-              <p className="mt-item max-w-[54ch] text-lg text-fg-secondary">
-                We haven&apos;t changed your phone system yet. A TranTech technician will review your request, set it up and let you know once it&apos;s been checked.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-base font-medium text-fg-secondary">{ctx.campaign.name}</p>
-              <h1 ref={headingRef} tabIndex={-1} className="mt-1 text-2xl font-semibold text-fg outline-none sm:text-3xl">
-                Your request
-              </h1>
-            </>
-          )}
-        </div>
-
-        {initial.responseStatus === "amendment_requested" && initial.clarification && mode === "status" && (
-          <Alert tone="warning" title="TranTech needs a little more detail">
-            <p className="whitespace-pre-line">{initial.clarification}</p>
-            <p className="mt-2">Select “Make a change” below to update your request.</p>
-          </Alert>
-        )}
-
-        <dl className="grid grid-cols-2 gap-item sm:grid-cols-3">
-          <div className="flex flex-col gap-related">
-            <dt className="text-sm text-fg-muted">Reference</dt>
-            <dd className="tabular font-mono text-base font-medium text-fg">{reference}</dd>
-          </div>
-          <div className="flex flex-col gap-related">
-            <dt className="text-sm text-fg-muted">Sent</dt>
-            <dd className="text-base text-fg">{submitted ? formatInstant(submitted.submittedAt, ctx.timezone) : "—"}</dd>
-          </div>
-          <div className="col-span-2 flex flex-col gap-related sm:col-span-1">
-            <dt className="text-sm text-fg-muted">Status</dt>
-            <dd className="text-base text-fg">{status.clientLabel}</dd>
-          </div>
-        </dl>
-
-        <Panel>
-          <RequestSummary draft={shown} ctx={ctx} audioSrc={shown.greetingAudio ? portalAudioUrl(shown.greetingAudio.id) : undefined} />
-        </Panel>
-
-        {mode === "done" && (
-          <ol className="flex flex-col gap-item text-base text-fg-secondary">
-            {[
-              ctx.emailEnabled ? `We're sending a copy to ${ctx.confirmEmail || shown.contactEmail || "you"}.` : `Keep your reference. We'll confirm with you at ${ctx.confirmEmail || shown.contactEmail || "your contact details"}.`,
-              "A technician reviews it and sets it up in your phone system.",
-              "We let you know when it's been set up and checked.",
-            ].map((t, i) => (
-              <li key={i} className="flex gap-3">
-                <span className="tabular flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-fg-secondary">{i + 1}</span>
-                <span className="pt-0.5">{t}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-
-        <div className="flex flex-col gap-item">
-          <div className="flex flex-col gap-item sm:flex-row">
-            <Button
-              variant="secondary"
-              size="lg"
-              className="w-full sm:w-auto"
-              onPress={() => {
-                setDraftState({ ...(submitted?.draft ?? draft), step: 1 });
-                draftRef.current = { ...(submitted?.draft ?? draft), step: 1 };
-                setMode("edit");
-              }}
-            >
-              Make a change
-            </Button>
-          </div>
-          <p className="text-sm text-fg-muted">Changes go back to our team for review before anything is updated.</p>
-        </div>
-      </div>
-    );
-  }
-
   // ── editing screens ────────────────────────────────────────────────────────
   // Step 1 lays itself out across the wide shell; the other steps keep a readable column.
   const column = step === 1 ? undefined : "max-w-4xl";
@@ -389,7 +192,10 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
       <div className={cx("mb-group flex flex-col gap-item", column)}>
         <div>
           <div className="flex items-start justify-between gap-4">
-            <p className="text-base font-medium text-fg-secondary">{ctx.campaign.name}</p>
+            <LinkButton size="sm" onPress={onExit}>
+              <ArrowLeft size={14} aria-hidden className="mr-1 inline" />
+              Back to calendar
+            </LinkButton>
             <SaveIndicator state={saveState} />
           </div>
           <h1 ref={headingRef} tabIndex={-1} className="mt-1 text-2xl font-semibold text-fg outline-none sm:text-3xl">
@@ -406,8 +212,8 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
         {hasSubmitted && (
           <p className="text-sm text-fg-muted">
             You&apos;re changing request {reference}. Nothing changes until you send it again.{" "}
-            <LinkButton size="sm" onPress={() => setMode("status")}>
-              Cancel
+            <LinkButton size="sm" onPress={onExit}>
+              Back to calendar
             </LinkButton>
           </p>
         )}
@@ -422,13 +228,7 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
             <Button
               variant="secondary"
               size="sm"
-              onPress={() => {
-                versionRef.current = conflict.version;
-                draftRef.current = conflict.draft;
-                setDraftState(conflict.draft);
-                setConflict(null);
-                setSaveState("saved");
-              }}
+              onPress={loadLatest}
             >
               Load latest version
             </Button>
@@ -534,7 +334,7 @@ function Question({ title, hint, error, icon, children }: { title: string; hint?
   );
 }
 
-function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith, onFixOverlap }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; issueFor: (p: string) => string | null; issueStartsWith: (p: string) => ValidationIssue[]; onFixOverlap: () => void }) {
+function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith, onFixOverlap }: { draft: Draft; setDraft: SetDraft; ctx: FlowCtx; issueFor: (p: string) => string | null; issueStartsWith: (p: string) => ValidationIssue[]; onFixOverlap: () => void }) {
   const tz = `${timezoneLabel(ctx.timezone)} time (${timezoneAbbreviation(ctx.timezone, new Date(`${ctx.campaign.periodStart}T12:00:00Z`))})`;
   const multiSite = ctx.locations.length + ctx.phoneSystems.length > 1;
   return (
@@ -664,7 +464,7 @@ function StepCalls({ draft, setDraft, issueFor }: { draft: Draft; setDraft: SetD
   );
 }
 
-function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, renderedTemplate, issueFor }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; templates: Template[]; activeTemplateId: string | null; renderedTemplate: string; vars: unknown; issueFor: (p: string) => string | null }) {
+function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, renderedTemplate, issueFor }: { draft: Draft; setDraft: SetDraft; ctx: FlowCtx; templates: Template[]; activeTemplateId: string | null; renderedTemplate: string; vars: unknown; issueFor: (p: string) => string | null }) {
   const words = draft.greetingText.trim().split(/\s+/).filter(Boolean).length;
   const seconds = Math.max(1, Math.round((words / 150) * 60));
   return (
@@ -727,7 +527,7 @@ function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, rende
   );
 }
 
-function StepReview({ draft, setDraft, ctx, onEdit, changing }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; onEdit: (s: Step) => void; changing: boolean }) {
+function StepReview({ draft, setDraft, ctx, onEdit, changing }: { draft: Draft; setDraft: SetDraft; ctx: FlowCtx; onEdit: (s: Step) => void; changing: boolean }) {
   const reduce = useReducedMotion();
   const [noteOpen, setNoteOpen] = useState(() => draft.notes.trim().length > 0);
   const noteId = useId();

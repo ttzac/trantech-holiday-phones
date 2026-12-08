@@ -221,6 +221,7 @@ export async function loadPortal(s: SessionRow) {
        where not h.is_hidden
          and h.jurisdiction = ${client.jurisdiction}::app.jurisdiction
          and (h.id in (select holiday_id from app.campaign_holidays where campaign_id = ${s.campaignId})
+              or h.holiday_date between ${addDays(todayIn(client.timezone), -62)}::date and ${addDays(todayIn(client.timezone), 548)}::date
               or h.holiday_date between ${addDays(campaign.periodStart, -7)}::date and ${addDays(campaign.periodEnd, 7)}::date)
        order by h.holiday_date, h.name`,
     db<{ id: string; name: string; callOption: string; body: string; isDefault: boolean }[]>`
