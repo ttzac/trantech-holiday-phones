@@ -219,10 +219,10 @@ export async function loadPortal(s: SessionRow) {
       select distinct h.id, h.name, h.holiday_date, h.regional_note, h.part_day_start::text, h.is_substitute
         from app.holidays h
        where not h.is_hidden
+         and h.jurisdiction = ${client.jurisdiction}::app.jurisdiction
          and (h.id in (select holiday_id from app.campaign_holidays where campaign_id = ${s.campaignId})
-              or (h.jurisdiction = ${client.jurisdiction}::app.jurisdiction
-                  and h.holiday_date between ${addDays(campaign.periodStart, -7)}::date and ${addDays(campaign.periodEnd, 7)}::date))
-       order by h.holiday_date`,
+              or h.holiday_date between ${addDays(campaign.periodStart, -7)}::date and ${addDays(campaign.periodEnd, 7)}::date)
+       order by h.holiday_date, h.name`,
     db<{ id: string; name: string; callOption: string; body: string; isDefault: boolean }[]>`
       select id, name, call_option, body, is_default from app.greeting_templates where is_active order by sort_order, name`,
     request.currentRevisionId
