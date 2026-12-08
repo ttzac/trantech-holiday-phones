@@ -86,8 +86,11 @@ test("admin creates and launches a campaign", async ({ page, context }) => {
   await expect(page.getByText("Active", { exact: true })).toBeVisible();
   await expect(page.getByText("Email isn't set up")).toBeVisible(); // honest: nothing was emailed
 
-  await page.getByRole("button", { name: /Copy link/ }).click();
-  await expect(page.getByRole("button", { name: /Copied/ })).toBeVisible();
+  // Per-client actions live in a drawer opened from the client's row.
+  await page.getByRole("button", { name: /Harbourside Dental/ }).click();
+  const drawer = page.getByRole("dialog", { name: /Harbourside Dental/ });
+  await drawer.getByRole("button", { name: "Copy personal link" }).click();
+  await expect(drawer.getByRole("button", { name: "Link copied" })).toBeVisible();
   inviteLink = await page.evaluate(() => navigator.clipboard.readText());
   expect(inviteLink).toMatch(/\/r#k=[A-Za-z0-9_-]{43}$/);
 });
