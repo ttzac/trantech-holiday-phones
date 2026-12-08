@@ -177,9 +177,10 @@ function friendlyDbError(e: unknown): never {
 
 export async function transitionRequest(staff: Staff, id: string, to: string, reason: string | null) {
   return asStaff(staff, async (tx) => {
-    const [r] = await tx<{ implementationStatus: string; reference: string; clientId: string; businessName: string; currentRevisionId: string | null; campaignName: string; operation: string | null; contactEmail: string | null; contactName: string | null; timezone: string }[]>`
+    const [r] = await tx<{ implementationStatus: string; reference: string; clientId: string; businessName: string; currentRevisionId: string | null; campaignName: string; operation: string | null; contactEmail: string | null; contactName: string | null; timezone: string; invitationId: string | null }[]>`
       select r.implementation_status, r.reference, r.client_id, cl.business_name, r.current_revision_id, c.name as campaign_name,
-             rv.payload->>'operation' as operation, rv.payload->>'contactEmail' as contact_email, rv.payload->>'contactName' as contact_name, cl.timezone
+             rv.payload->>'operation' as operation, rv.payload->>'contactEmail' as contact_email, rv.payload->>'contactName' as contact_name, cl.timezone,
+             (select i.id from app.invitations i where i.participant_id = r.participant_id and i.status <> 'revoked' limit 1) as invitation_id
         from app.requests r join app.clients cl on cl.id = r.client_id join app.campaigns c on c.id = r.campaign_id
         left join app.request_revisions rv on rv.id = r.current_revision_id
        where r.id = ${id} for update of r`;
@@ -205,7 +206,8 @@ export async function transitionRequest(staff: Staff, id: string, to: string, re
         to: r.contactEmail,
         toName: r.contactName,
         subject: `Set up: your holiday phone arrangements (${r.reference})`,
-        params: { reference: r.reference, businessName: r.businessName, summary },
+        params: { reference: r.reference, businessName: r.businessName, summary, contactName: r.contactName },
+        invitationId: r.invitationId,
         requestId: id,
         clientId: r.clientId,
         createdBy: staff.id,

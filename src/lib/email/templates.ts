@@ -19,45 +19,105 @@ export function esc(value: unknown): string {
 type Layout = {
   baseUrl: string;
   preheader: string;
+  /** Small label above the heading, e.g. the campaign name. */
+  eyebrow?: string;
   heading: string;
   paragraphs: string[]; // already-escaped HTML fragments
+  /** Key facts in a tinted box (escaped HTML values). */
+  details?: { label: string; value: string }[];
+  /** A short numbered "what happens next" list (escaped HTML). */
+  steps?: { title: string; items: string[] };
   button?: { label: string; href: string };
   /** Two or more equal answers, each a button with a short line under it, for when the reader must answer one way or the other. */
   choices?: { label: string; href: string; hint: string; style: "solid" | "outline" }[];
+  /** A highlighted note, e.g. "you can come back and change this" (escaped HTML), with an optional button. */
+  callout?: { title: string; body: string; button?: { label: string; href: string } };
   footnote?: string; // escaped HTML
   company: { name: string; email: string; phone: string };
 };
 
+const C = {
+  page: "#f5f6f9",
+  card: "#ffffff",
+  border: "#e3e5ec",
+  brand: "#171b60",
+  ink: "#0c0e29",
+  body: "#2c3054",
+  muted: "#5a5f83",
+  faint: "#868baa",
+  tint: "#f3f4fa",
+  callout: "#eef1fd",
+  calloutEdge: "#3b47c4",
+};
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+function solidButton(b: { label: string; href: string }, margin = "22px 0 6px") {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:${margin};"><tr><td style="border-radius:8px;background:${C.brand};">
+<a href="${esc(b.href)}" style="display:inline-block;padding:13px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">${esc(b.label)}</a></td></tr></table>`;
+}
+
 export function layout(l: Layout): string {
   const logo = `${l.baseUrl}/brand/trantech-logo.png`;
-  return `<!doctype html>
-<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(l.heading)}</title></head>
-<body style="margin:0;padding:0;background:#f5f6f9;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0c0e29;">
-<span style="display:none!important;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">${esc(l.preheader)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f9;">
-<tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-<tr><td style="padding:0 4px 20px;"><img src="${logo}" width="132" height="52" alt="TranTech Computers" style="display:block;border:0;"></td></tr>
-<tr><td style="background:#ffffff;border:1px solid #e3e5ec;border-radius:14px;padding:32px 28px;">
-<h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;font-weight:600;color:#0c0e29;">${esc(l.heading)}</h1>
-${l.paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2c3054;">${p}</p>`).join("\n")}
-${
-  l.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 6px;"><tr><td style="border-radius:8px;background:#171b60;">
-<a href="${esc(l.button.href)}" style="display:inline-block;padding:13px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">${esc(l.button.label)}</a></td></tr></table>`
-    : ""
-}
-${(l.choices ?? [])
+  const details = l.details?.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 18px;background:${C.tint};border-radius:10px;">
+${l.details
   .map(
-    (c) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 0;"><tr><td align="center" style="border-radius:10px;${c.style === "solid" ? "background:#171b60;" : "background:#ffffff;border:2px solid #171b60;"}">
-<a href="${esc(c.href)}" style="display:block;padding:14px 18px;font-size:16px;font-weight:600;color:${c.style === "solid" ? "#ffffff" : "#171b60"};text-decoration:none;border-radius:10px;">${esc(c.label)}</a></td></tr>
-<tr><td align="center" style="padding:6px 4px 0;font-size:13px;line-height:1.5;color:#5a5f83;">${esc(c.hint)}</td></tr></table>`,
+    (d, i) => `<tr><td style="padding:${i === 0 ? "14px" : "8px"} 18px ${i === l.details!.length - 1 ? "14px" : "0"};font-size:13px;line-height:1.5;color:${C.muted};width:38%;vertical-align:top;">${esc(d.label)}</td>
+<td style="padding:${i === 0 ? "14px" : "8px"} 18px ${i === l.details!.length - 1 ? "14px" : "0"} 0;font-size:14px;line-height:1.5;color:${C.ink};font-weight:600;vertical-align:top;">${d.value}</td></tr>`,
   )
   .join("\n")}
-${l.footnote ? `<p style="margin:18px 0 0;font-size:13px;line-height:1.55;color:#5a5f83;">${l.footnote}</p>` : ""}
+</table>`
+    : "";
+  const steps = l.steps?.items.length
+    ? `<p style="margin:22px 0 10px;font-size:13px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:${C.muted};">${esc(l.steps.title)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+${l.steps.items
+  .map(
+    (s, i) => `<tr><td width="34" style="padding:0 0 12px;vertical-align:top;"><div style="width:24px;height:24px;border-radius:12px;background:${C.brand};color:#ffffff;font-size:12px;font-weight:700;line-height:24px;text-align:center;">${i + 1}</div></td>
+<td style="padding:2px 0 12px;font-size:15px;line-height:1.55;color:${C.body};vertical-align:top;">${s}</td></tr>`,
+  )
+  .join("\n")}
+</table>`
+    : "";
+  const choices = (l.choices ?? [])
+    .map(
+      (c) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 0;"><tr><td align="center" style="border-radius:10px;${c.style === "solid" ? `background:${C.brand};` : `background:#ffffff;border:2px solid ${C.brand};`}">
+<a href="${esc(c.href)}" style="display:block;padding:15px 18px;font-size:16px;font-weight:600;color:${c.style === "solid" ? "#ffffff" : C.brand};text-decoration:none;border-radius:10px;">${esc(c.label)}</a></td></tr>
+<tr><td align="center" style="padding:6px 4px 0;font-size:13px;line-height:1.5;color:${C.muted};">${esc(c.hint)}</td></tr></table>`,
+    )
+    .join("\n");
+  const callout = l.callout
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:26px 0 0;"><tr><td style="background:${C.callout};border-left:4px solid ${C.calloutEdge};border-radius:8px;padding:16px 18px;">
+<p style="margin:0 0 6px;font-size:15px;font-weight:600;line-height:1.4;color:${C.ink};">${esc(l.callout.title)}</p>
+<p style="margin:0;font-size:14px;line-height:1.6;color:${C.body};">${l.callout.body}</p>
+${l.callout.button ? solidButton(l.callout.button, "14px 0 2px") : ""}
+</td></tr></table>`
+    : "";
+  const contact = [esc(l.company.phone), `<a href="mailto:${esc(l.company.email)}" style="color:${C.muted};text-decoration:underline;">${esc(l.company.email)}</a>`].filter(Boolean).join(" &nbsp;·&nbsp; ");
+  return `<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(l.heading)}</title></head>
+<body style="margin:0;padding:0;background:${C.page};font-family:${FONT};color:${C.ink};-webkit-text-size-adjust:100%;">
+<span style="display:none!important;opacity:0;color:transparent;height:0;width:0;overflow:hidden;mso-hide:all;">${esc(l.preheader)}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page};">
+<tr><td align="center" style="padding:32px 16px 40px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;">
+<tr><td style="padding:0 4px 18px;"><img src="${logo}" width="132" height="52" alt="${esc(l.company.name)}" style="display:block;border:0;"></td></tr>
+<tr><td style="background:${C.card};border:1px solid ${C.border};border-radius:14px;overflow:hidden;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="height:5px;line-height:5px;font-size:0;background:${C.brand};border-radius:14px 14px 0 0;">&nbsp;</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:30px 30px 32px;">
+${l.eyebrow ? `<p style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${C.calloutEdge};">${esc(l.eyebrow)}</p>` : ""}
+<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3;font-weight:700;color:${C.ink};">${esc(l.heading)}</h1>
+${l.paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:${C.body};">${p}</p>`).join("\n")}
+${details}
+${steps}
+${l.button ? solidButton(l.button) : ""}
+${choices}
+${callout}
+${l.footnote ? `<p style="margin:24px 0 0;padding-top:18px;border-top:1px solid ${C.border};font-size:13px;line-height:1.6;color:${C.muted};">${l.footnote}</p>` : ""}
+</td></tr></table>
 </td></tr>
-<tr><td style="padding:18px 4px 0;font-size:12px;line-height:1.6;color:#868baa;">
-${esc(l.company.name)}${l.company.phone ? ` · ${esc(l.company.phone)}` : ""} · <a href="mailto:${esc(l.company.email)}" style="color:#5a5f83;">${esc(l.company.email)}</a>
+<tr><td align="center" style="padding:22px 12px 0;font-size:12px;line-height:1.7;color:${C.faint};">
+<strong style="color:${C.muted};font-weight:600;">${esc(l.company.name)}</strong><br>${contact}
 </td></tr>
 </table></td></tr></table></body></html>`;
 }
@@ -70,11 +130,25 @@ function strip(html: string) {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ");
 }
 
 export function toText(l: Layout): string {
-  return [l.heading, "", ...l.paragraphs.map(strip), l.button ? `${l.button.label}: ${l.button.href}` : "", ...(l.choices ?? []).flatMap((c) => ["", `${c.label}\n${c.hint}\n${c.href}`]), l.footnote ? strip(l.footnote) : "", "", `${l.company.name} · ${l.company.email}`]
+  return [
+    l.heading,
+    "",
+    ...l.paragraphs.flatMap((x) => [strip(x), ""]),
+    ...(l.details?.length ? ["", ...l.details.map((d) => `${d.label}: ${strip(d.value)}`)] : []),
+    ...(l.steps?.items.length ? ["", `${l.steps.title}:`, ...l.steps.items.map((s, i) => `${i + 1}. ${strip(s)}`)] : []),
+    l.button ? `\n${l.button.label}: ${l.button.href}` : "",
+    ...(l.choices ?? []).flatMap((c) => ["", `${c.label}\n${c.hint}\n${c.href}`]),
+    ...(l.callout ? ["", l.callout.title, strip(l.callout.body), l.callout.button ? `${l.callout.button.label}: ${l.callout.button.href}` : ""] : []),
+    l.footnote ? `\n${strip(l.footnote)}` : "",
+    "",
+    "--",
+    [l.company.name, l.company.phone, l.company.email].filter(Boolean).join(" · "),
+  ]
     .filter((x, i, a) => !(x === "" && a[i - 1] === ""))
     .join("\n");
 }
@@ -86,7 +160,29 @@ export type RenderInput = {
   baseUrl: string;
   company: { name: string; email: string; phone: string };
   link?: string | null;
+  /** The last day the personal link works, already formatted in the client's timezone. */
+  linkExpires?: string | null;
 };
+
+/** The "you can come back and change this" note that goes on every client email with a personal link. */
+function comeBackCallout(input: RenderInput, opts: { button?: string; lead?: string } = {}): Layout["callout"] {
+  const phone = input.company.phone ? ` on <strong>${esc(input.company.phone)}</strong>` : "";
+  const callUs = input.company.phone ? `call us${phone}` : "contact us";
+  const until = input.linkExpires ? ` It keeps working until <strong>${esc(input.linkExpires)}</strong>.` : "";
+  if (!input.link) {
+    return {
+      title: "Need to change something later?",
+      body: `Just reply to this email or ${callUs} and we'll send you a fresh link to update your arrangements.`,
+    };
+  }
+  return {
+    title: "You can come back and change this any time",
+    body:
+      `${opts.lead ?? "Plans change, and that's fine."} Open the link in this email again whenever you need to: your answers are saved, and you can update your dates, how calls are handled, or your message, then send it again.${until} ` +
+      `We'll check every change before it goes live. If your closure starts in the next day or two, please also ${callUs} so we don't miss it.`,
+    button: opts.button ? { label: opts.button, href: input.link } : undefined,
+  };
+}
 
 export function renderEmail(input: RenderInput): EmailContent | null {
   const p = input.params;
@@ -102,6 +198,7 @@ export function renderEmail(input: RenderInput): EmailContent | null {
       l = {
         ...common,
         preheader: `Quick question: do ${p.businessName}'s phones need to change for ${p.campaignName}? Tap one button to answer.`,
+        eyebrow: `${input.kind === "reminder" ? "Reminder · " : ""}${String(p.campaignName)}`,
         heading: `${input.kind === "reminder" ? "Reminder: do" : "Do"} your phones need to change for ${String(p.campaignName)}?`,
         paragraphs: [
           `Hi ${esc(p.contactName || "there")},`,
@@ -114,7 +211,8 @@ export function renderEmail(input: RenderInput): EmailContent | null {
           { label: "No changes: we're open as normal", href: answer("normal"), hint: "One tap to confirm. Your phones stay exactly as they are.", style: "solid" },
           { label: "Yes, I need to make a change", href: answer("change"), hint: "Tell us your dates and how calls should be handled. About a minute.", style: "outline" },
         ],
-        footnote: `This link is personal to ${esc(p.businessName)}, so please don't forward it. No password is needed. TranTech never changes your phone system without a request from you, and checks every change before it goes live.`,
+        callout: comeBackCallout(input, { lead: "Not sure yet, or plans change later? That's fine." }),
+        footnote: `This link is personal to ${esc(p.businessName)}, so please don't forward it. There's no password: to keep it secure, we'll email you a short code to confirm it's you (on a new device, or when it's been a while). TranTech never changes your phone system without a request from you.`,
       };
       break;
     }
@@ -139,35 +237,61 @@ export function renderEmail(input: RenderInput): EmailContent | null {
       l = {
         ...common,
         preheader: `We need a little more detail on request ${p.reference}.`,
+        eyebrow: `Request ${String(p.reference)}`,
         heading: `We need a little more detail`,
-        paragraphs: [`Hi ${esc(p.contactName || "there")},`, `Thanks for your request <strong>${esc(p.reference)}</strong>. Before we set it up:`, `<em>${esc(p.message)}</em>`, `You can update your request using the same link as before.`],
+        paragraphs: [`Hi ${esc(p.contactName || "there")},`, `Thanks for your request <strong>${esc(p.reference)}</strong>. Before we set it up, our technician asked:`],
+        details: [{ label: "Question", value: esc(p.message).replace(/\n/g, "<br>") }],
         button: { label: "Update your request", href: input.link },
+        callout: comeBackCallout(input, { lead: "This is the same link as before, and everything you've already told us is saved." }),
       };
       break;
     }
     case "submission_confirmation":
-    case "amendment_confirmation":
+    case "amendment_confirmation": {
+      const amended = input.kind === "amendment_confirmation";
+      const normal = p.operation === "normal";
       l = {
         ...common,
-        preheader: `Reference ${p.reference}. We'll review it and let you know when it's set up.`,
-        heading: input.kind === "submission_confirmation" ? "We've received your request" : "We've received your changes",
+        preheader: normal ? `Reference ${p.reference}. Your phones stay as they are.` : `Reference ${p.reference}. We'll review it and let you know when it's set up.`,
+        eyebrow: p.campaignName ? String(p.campaignName) : undefined,
+        heading: amended ? "We've received your changes" : normal ? "Thanks, we've got your answer" : "We've received your request",
         paragraphs: [
-          `Thanks — your holiday phone arrangements for <strong>${esc(p.businessName)}</strong> are with our team.`,
-          `Your reference is <strong>${esc(p.reference)}</strong>.`,
-          `We haven't changed your phone system yet. A TranTech technician will review the request, set it up, and email you once it's been checked.`,
+          `Hi ${esc(p.contactName || "there")},`,
+          normal
+            ? `Thanks for letting us know that <strong>${esc(p.businessName)}</strong> is open as normal. We won't change anything on your phones.`
+            : `Thanks, your ${amended ? "updated " : ""}holiday phone arrangements for <strong>${esc(p.businessName)}</strong> are with our team. Nothing on your phone system has changed yet.`,
         ],
+        details: [
+          { label: "Business", value: esc(p.businessName) },
+          { label: "Reference", value: esc(p.reference) },
+          ...(amended && p.revisionNumber ? [{ label: "Version", value: `${esc(p.revisionNumber)} (replaces what you sent before)` }] : []),
+        ],
+        steps: normal
+          ? undefined
+          : {
+              title: "What happens next",
+              items: [
+                "A TranTech technician reviews your request and contacts you if anything is unclear.",
+                "They set up your phones to match, ready for your dates.",
+                "We email you once it's set up and checked.",
+              ],
+            },
+        callout: comeBackCallout(input, { button: "View or change your request", lead: normal ? "If that changes, for example you decide to close after all, you can tell us." : undefined }),
       };
       break;
+    }
     case "completion_confirmation":
       l = {
         ...common,
         preheader: `Your holiday phone arrangements (${p.reference}) are set up.`,
+        eyebrow: `Request ${String(p.reference)}`,
         heading: "Your holiday phone arrangements are set up",
-        paragraphs: [
-          `Our technician has set up and checked the holiday arrangements for <strong>${esc(p.businessName)}</strong> (reference ${esc(p.reference)}).`,
-          p.summary ? esc(p.summary).replace(/\n/g, "<br>") : "",
-          `If anything changes, use your original link before the closure starts, or contact us.`,
-        ].filter(Boolean),
+        paragraphs: [`Hi ${esc(p.contactName || "there")},`, `Good news: our technician has set up and checked the holiday arrangements for <strong>${esc(p.businessName)}</strong>.`],
+        details: [
+          { label: "Reference", value: esc(p.reference) },
+          ...(p.summary ? [{ label: "Arrangements", value: esc(p.summary).replace(/\n/g, "<br>") }] : []),
+        ],
+        callout: comeBackCallout(input, { button: "View or change your request", lead: "Need something different?" }),
       };
       break;
     case "staff_new_request":

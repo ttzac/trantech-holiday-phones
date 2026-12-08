@@ -4,6 +4,7 @@ import { decryptToken } from "../crypto";
 import { sql } from "../db";
 import { emailConfigured, env } from "../env";
 import { logError } from "../http";
+import { formatDate, localDate } from "../time";
 import { renderEmail } from "./templates";
 
 type OutboxRow = {
@@ -18,6 +19,10 @@ type OutboxRow = {
 };
 
 const MAX_ATTEMPTS = 5;
+/** Emails that cannot be sent without a working personal link. */
+const NEEDS_LINK = ["invitation", "reminder", "clarification_request"];
+/** Client emails that carry the personal link (so the client can come back and change things) when it still works. */
+const OPTIONAL_LINK = ["submission_confirmation", "amendment_confirmation", "completion_confirmation"];
 
 export function invitationLink(token: string) {
   return `${env().APP_BASE_URL}/r#k=${token}`;
@@ -78,15 +83,25 @@ export async function processOutbox(limit = 25): Promise<{ sent: number; failed:
   for (const row of rows) {
     try {
       let link: string | null = null;
-      if (row.invitationId && ["invitation", "reminder", "clarification_request"].includes(row.kind)) {
-        const [inv] = await db<{ tokenCiphertext: string; status: string; expiresAt: Date }[]>`
-          select token_ciphertext, status, expires_at from app.invitations where id = ${row.invitationId}`;
-        if (!inv || inv.status === "revoked" || inv.status === "expired" || inv.expiresAt < new Date()) {
+      let linkExpires: string | null = null;
+      if (row.invitationId && (NEEDS_LINK.includes(row.kind) || OPTIONAL_LINK.includes(row.kind))) {
+        const [inv] = await db<{ tokenCiphertext: string; status: string; expiresAt: Date; timezone: string; usable: boolean }[]>`
+          select i.token_ciphertext, i.status, i.expires_at, cl.timezone,
+                 (c.status not in ('draft', 'closed', 'archived') and not cl.is_archived) as usable
+            from app.invitations i
+            join app.clients cl on cl.id = i.client_id
+            join app.campaigns c on c.id = i.campaign_id
+           where i.id = ${row.invitationId}`;
+        // Confirmations only offer the link if the portal would actually open with it today.
+        const valid = inv && (inv.usable || NEEDS_LINK.includes(row.kind)) && inv.status !== "revoked" && inv.status !== "expired" && inv.expiresAt > new Date();
+        if (valid) {
+          link = invitationLink(decryptToken(inv.tokenCiphertext));
+          linkExpires = formatDate(localDate(inv.expiresAt, inv.timezone));
+        } else if (NEEDS_LINK.includes(row.kind)) {
           await db`update app.email_outbox set status = 'cancelled', last_error = 'Invitation no longer valid' where id = ${row.id}`;
           stats.skipped++;
           continue;
         }
-        link = invitationLink(decryptToken(inv.tokenCiphertext));
       }
       let params = row.params;
       if (row.kind === "verification_code") {
@@ -103,7 +118,7 @@ export async function processOutbox(limit = 25): Promise<{ sent: number; failed:
         }
         params = { ...row.params, code: decryptToken(ch.ciphertext) };
       }
-      const content = renderEmail({ kind: row.kind, subject: row.subject, params, baseUrl: env().APP_BASE_URL, company: { name: settings.companyName, email: settings.supportEmail, phone: settings.supportPhone }, link });
+      const content = renderEmail({ kind: row.kind, subject: row.subject, params, baseUrl: env().APP_BASE_URL, company: { name: settings.companyName, email: settings.supportEmail, phone: settings.supportPhone }, link, linkExpires });
       if (!content) {
         await db`update app.email_outbox set status = 'failed', failed_at = now(), last_error = 'Template could not be rendered' where id = ${row.id}`;
         stats.failed++;

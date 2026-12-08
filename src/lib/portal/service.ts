@@ -460,7 +460,7 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
         to: draft.contactEmail.trim(),
         toName: draft.contactName.trim() || null,
         subject: firstSubmission ? `We've received your request ${req.reference}` : `We've received your changes to ${req.reference}`,
-        params: { reference: req.reference, businessName: ctx.businessName, campaignName: ctx.campaignName, revisionNumber },
+        params: { reference: req.reference, businessName: ctx.businessName, campaignName: ctx.campaignName, revisionNumber, contactName: draft.contactName.trim() || null, operation: draft.operation },
         campaignId: s.campaignId,
         invitationId: s.invitationId,
         requestId: req.id,
