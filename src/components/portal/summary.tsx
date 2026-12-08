@@ -6,7 +6,7 @@ import { periodDays } from "@/lib/portal/presets";
 import { CALL_OPTION_LABELS, needsGreeting, type Draft, type Period } from "@/lib/portal/schema";
 import { checkForwardingNumber } from "@/lib/phone";
 import { formatDuration } from "@/lib/portal/audio";
-import { formatDate, formatShortDate, formatTime, timezoneLabel } from "@/lib/time";
+import { addDays, formatDate, formatShortDate, formatTime, timezoneLabel } from "@/lib/time";
 
 type Ctx = {
   timezone: string;
@@ -17,8 +17,8 @@ type Ctx = {
 const OPERATION_LABEL: Record<string, string> = {
   normal: "Operating as normal — no phone changes needed",
   closed: "Closed",
-  reduced: "Open with reduced hours",
-  custom: "A mix of closures and reduced hours",
+  reduced: "Open different hours",
+  custom: "Closed some days, different hours on others",
 };
 
 /**
@@ -76,7 +76,7 @@ function Moment({ caption, date, time }: { caption: string; date: string; time: 
 function Period({ period: p, timezone }: { period: Period; timezone: string }) {
   const reduced = p.kind === "reduced_hours";
   const days = reduced ? null : periodDays(p, timezone);
-  const title = p.label || (reduced ? "Reduced hours" : "Closure");
+  const title = p.label || (reduced ? "Different opening hours" : "Closure");
   const datesSet = p.startDate && p.endDate;
 
   return (
@@ -84,7 +84,7 @@ function Period({ period: p, timezone }: { period: Period; timezone: string }) {
       <div className="flex flex-wrap items-center gap-x-2 gap-y-related">
         <span className="font-medium text-fg">{title}</span>
         <Badge size="sm" tone={reduced ? "info" : "neutral"}>
-          {reduced ? "Reduced hours" : "Closed"}
+          {reduced ? "Different hours" : "Closed"}
         </Badge>
         {days !== null && days >= 1 && (
           <span className="text-sm text-fg-muted tabular">
@@ -107,6 +107,12 @@ function Period({ period: p, timezone }: { period: Period; timezone: string }) {
             {p.dailyOpen && p.dailyClose && <p className="text-fg-secondary">Holiday greeting outside these hours</p>}
           </Field>
         </div>
+      ) : p.startTime === "00:00" && p.endTime === "00:00" && p.endDate > p.startDate ? (
+        <Field label="Closed all day">
+          <p className="text-xl font-semibold text-fg">
+            {addDays(p.endDate, -1) === p.startDate ? formatDate(p.startDate, { year: false }) : `${formatShortDate(p.startDate)} – ${formatShortDate(addDays(p.endDate, -1))}`}
+          </p>
+        </Field>
       ) : p.startTime && p.endTime ? (
         <div className="grid gap-item @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:items-start">
           <Moment caption="Closes" date={p.startDate} time={p.startTime} />

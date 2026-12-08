@@ -76,7 +76,7 @@ test("admin creates and launches a campaign", async ({ page, context }) => {
   await expect(page.getByRole("heading", { name: `Christmas and New Year ${year} (e2e)` })).toBeVisible();
   campaignUrl = page.url();
 
-  await page.getByLabel("Search clients").fill("Harbourside");
+  await page.getByLabel("Search clients", { exact: true }).fill("Harbourside");
   await page.getByRole("checkbox", { name: /Harbourside Dental/ }).check({ force: true });
   await page.getByRole("button", { name: /Add 1 selected/ }).click();
   await expect(page.getByText("Added 1 client")).toBeVisible();
@@ -120,25 +120,30 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(page.getByText(/doesn't need any changes/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm: no changes needed" })).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click(); // they actually need a change
-  await expect(page.getByRole("radiogroup", { name: /be operating/ }).getByRole("radio", { name: /^Open as normal/ })).toBeChecked();
+  await expect(page.getByText(/is open as normal/)).toBeVisible();
+  await page.getByRole("button", { name: "Change my answer" }).click();
 
-  // Step 1
-  await expect(page.getByRole("heading", { name: "Opening hours" })).toBeVisible();
-  await page.getByText("Closed", { exact: true }).click();
-  await expect(page.getByText(/Closed from Thu 23 Dec at 5 pm until/)).toBeVisible();
+  // Step 1 — no operating-mode question: they add a shutdown, suggested from the campaign dates.
+  await expect(page.getByRole("heading", { name: "When will you be closed?" })).toBeVisible();
+  await page.getByRole("button", { name: /Add a holiday shutdown/ }).click();
+  await expect(page.getByText("Your business reopens")).toBeVisible(); // the plain-English preview
+  await page.getByRole("button", { name: "Add to schedule" }).click();
+  await expect(page.getByText(/Closes Thu 23 Dec at 5 pm, reopens Mon 3 Jan at 8:30 am/)).toBeVisible();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
   // Refresh: the draft is still there and nothing has been submitted.
   await page.reload();
-  await expect(page.getByRole("radiogroup", { name: /be operating/ }).getByRole("radio", { name: /^Closed/ })).toBeChecked();
+  await expect(page.getByRole("heading", { name: "Your schedule" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Holiday shutdown" })).toBeVisible();
 
-  // Adding dates that clash with existing ones offers a one-click fix.
-  await page.getByRole("button", { name: "Add closed dates" }).click();
+  // Adding hours that clash with the shutdown offers a one-click fix.
+  await page.getByRole("button", { name: "Different hours" }).click();
+  await page.getByRole("button", { name: "Add to schedule" }).click();
   const overlap = page.getByRole("dialog", { name: "Two of your dates overlap" });
   await expect(overlap).toBeVisible();
   await overlap.getByRole("button", { name: "Fix it", exact: true }).click();
   await expect(overlap).toBeHidden();
-  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(1);
+  await expect(page.getByText("1 arrangement", { exact: true })).toBeVisible();
   await expect(page.getByText("Some of these dates overlap")).toHaveCount(0);
   await page.getByRole("button", { name: "Continue" }).click();
 

@@ -100,7 +100,7 @@ export function validateForSubmit(
   const periods: ResolvedPeriod[] = [];
   const add = (step: ValidationIssue["step"], path: string, message: string) => issues.push({ step, path, message });
 
-  if (!draft.operation) add(1, "operation", "Choose how the business will be operating.");
+  if (!draft.operation) add(1, "operation", "Add your dates, or tell us you're open as normal.");
 
   if (draft.operation === "closed" || draft.operation === "reduced") {
     if (draft.periods.length === 0) add(1, "periods", "Add at least one date range.");

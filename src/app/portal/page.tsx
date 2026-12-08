@@ -28,7 +28,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
   }
   const ctx = await loadPortal(session);
   return (
-    <PortalShell businessName={ctx.client.businessName} support={ctx.support}>
+    <PortalShell width="wide" businessName={ctx.client.businessName} support={ctx.support}>
       <PortalFlow
         intent={intent}
         initial={{

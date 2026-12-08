@@ -1,12 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, CloudOff, DoorClosed, DoorOpen, Clock, CalendarRange, LoaderCircle, MessageSquareText, Mic, PhoneForwarded, PhoneIncoming, PhoneOff, PenLine, Plus, Sparkles, Voicemail, History, Wand2, Smartphone, Lightbulb, Settings2, Layers, PhoneCall, ListChecks, ChevronDown } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, CloudOff, LoaderCircle, MessageSquareText, Mic, PhoneForwarded, PhoneIncoming, PhoneOff, PenLine, Sparkles, Voicemail, History, Wand2, Smartphone, Lightbulb, Settings2, Layers, PhoneCall, ListChecks, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { RequestSummary } from "@/components/portal/summary";
 import { OverlapDialog } from "./overlap-dialog";
-import { PeriodEditor } from "./period-editor";
+import { StepDates } from "./step-dates";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,10 +21,10 @@ import { GreetingAudioInput, portalAudioUrl } from "./greeting-audio";
 import { greetingVarsFromDraft, renderTemplate } from "@/lib/greeting";
 import { IMPLEMENTATION_STATUS } from "@/lib/labels";
 import { checkForwardingNumber } from "@/lib/phone";
-import { findOverlap, overlappingIds } from "@/lib/portal/overlap";
-import { holidayPeriod, shutdownPeriod, type HolidayOption, type TradingDay } from "@/lib/portal/presets";
-import { CALL_OPTION_LABELS, needsGreeting, validateForSubmit, type CallOption, type Draft, type Period, type ValidationIssue } from "@/lib/portal/schema";
-import { addDays, formatDate, formatInstant, formatShortDate, timezoneAbbreviation, timezoneLabel } from "@/lib/time";
+import { findOverlap } from "@/lib/portal/overlap";
+import type { HolidayOption, TradingDay } from "@/lib/portal/presets";
+import { CALL_OPTION_LABELS, needsGreeting, validateForSubmit, type CallOption, type Draft, type ValidationIssue } from "@/lib/portal/schema";
+import { formatInstant, formatShortDate, timezoneAbbreviation, timezoneLabel } from "@/lib/time";
 import { cx } from "@/utils/cx";
 
 type Template = { id: string; name: string; callOption: string; body: string; isDefault: boolean };
@@ -55,7 +55,7 @@ type Initial = {
 type SaveState = "idle" | "saving" | "saved" | "error" | "offline" | "conflict";
 type Step = 1 | 2 | 3 | 4;
 
-const STEP_TITLES: Record<Step, string> = { 1: "Opening hours", 2: "Incoming calls", 3: "Greeting", 4: "Review and send" };
+const STEP_TITLES: Record<Step, string> = { 1: "Your dates", 2: "Incoming calls", 3: "Greeting", 4: "Review and send" };
 const newId = () => crypto.randomUUID();
 
 export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; ctx: Ctx; intent?: "normal" | "change" | null }) {
@@ -295,7 +295,7 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
     const status = IMPLEMENTATION_STATUS[statusKey] ?? IMPLEMENTATION_STATUS.awaiting_review;
     const shown = submitted?.draft ?? draft;
     return (
-      <div className="flex flex-col gap-section">
+      <div className="flex max-w-4xl flex-col gap-section">
         <div>
           {mode === "done" ? (
             <>
@@ -382,17 +382,20 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
   }
 
   // ── editing screens ────────────────────────────────────────────────────────
+  // Step 1 lays itself out across the wide shell; the other steps keep a readable column.
+  const column = step === 1 ? undefined : "max-w-4xl";
   return (
     <div>
-      <div className="mb-group flex flex-col gap-item">
+      <div className={cx("mb-group flex flex-col gap-item", column)}>
         <div>
           <div className="flex items-start justify-between gap-4">
             <p className="text-base font-medium text-fg-secondary">{ctx.campaign.name}</p>
             <SaveIndicator state={saveState} />
           </div>
           <h1 ref={headingRef} tabIndex={-1} className="mt-1 text-2xl font-semibold text-fg outline-none sm:text-3xl">
-            {STEP_TITLES[step]}
+            {step === 1 ? "When will you be closed?" : STEP_TITLES[step]}
           </h1>
+          {step === 1 && <p className="mt-related max-w-[54ch] text-lg text-fg-secondary">Tell us when {ctx.businessName} will be closed or open different hours.</p>}
         </div>
         <nav aria-label="Progress">
           <span className="sr-only">
@@ -414,7 +417,7 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
         <Alert
           tone="warning"
           title="This request was changed in another window"
-          className="mb-6"
+          className={cx("mb-6", column)}
           actions={
             <Button
               variant="secondary"
@@ -435,7 +438,7 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
         </Alert>
       )}
 
-      <div key={step}>
+      <div key={step} className={column}>
         {step === 1 && <StepHours draft={draft} setDraft={setDraft} ctx={ctx} issueFor={issueFor} issueStartsWith={issueStartsWith} onFixOverlap={() => setOverlapOpen(true)} />}
         {step === 2 && <StepCalls draft={draft} setDraft={setDraft} issueFor={issueFor} />}
         {step === 3 && (
@@ -456,15 +459,20 @@ export function PortalFlow({ initial, ctx, intent = null }: { initial: Initial; 
       </div>
 
       {shownIssues.length > 0 && step !== 4 && (
-        <p role="alert" data-issue tabIndex={-1} className="mt-6 flex items-center gap-2 text-base font-medium text-error-text outline-none">
+        <p role="alert" data-issue tabIndex={-1} className={cx("mt-6 flex items-center gap-2 text-base font-medium text-error-text outline-none", column)}>
           <CircleAlert size={16} strokeWidth={1.75} aria-hidden /> {shownIssues.length === 1 ? shownIssues[0].message : `Check the ${shownIssues.length} highlighted answers.`}
         </p>
       )}
-      {submitError && <Alert tone="error" title={submitError} className="mt-6" />}
+      {submitError && <Alert tone="error" title={submitError} className={cx("mt-6", column)} />}
 
       <OverlapDialog isOpen={overlapOpen && step === 1} onOpenChange={setOverlapOpen} periods={draft.periods} timezone={ctx.timezone} onApply={(periods) => setDraft((d) => ({ ...d, periods }))} />
 
-      <div className="mt-section flex flex-col-reverse gap-item sm:flex-row sm:items-center sm:justify-between">
+      <div
+        className={cx(
+          "sticky bottom-0 z-10 -mx-4 mt-section flex flex-col-reverse gap-item border-t border-line-subtle bg-app px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-item sm:static sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:border-0 sm:bg-transparent sm:p-0",
+          column,
+        )}
+      >
         {stepIndex > 0 ? (
           <Button variant="ghost" size="lg" className="w-full sm:w-auto" leadingIcon={<ArrowLeft aria-hidden />} onPress={() => goTo(steps[stepIndex - 1])}>
             Back
@@ -517,7 +525,7 @@ function Question({ title, hint, error, icon, children }: { title: string; hint?
           <h2 id={id} className="text-xl font-semibold text-fg">
             {title}
           </h2>
-          {hint && <p className="mt-1 text-base text-fg-secondary">{hint}</p>}
+          {hint && <p className="mt-1 max-w-[70ch] text-base text-fg-secondary">{hint}</p>}
         </div>
       </div>
       {children(id)}
@@ -528,157 +536,33 @@ function Question({ title, hint, error, icon, children }: { title: string; hint?
 
 function StepHours({ draft, setDraft, ctx, issueFor, issueStartsWith, onFixOverlap }: { draft: Draft; setDraft: SetDraft; ctx: Ctx; issueFor: (p: string) => string | null; issueStartsWith: (p: string) => ValidationIssue[]; onFixOverlap: () => void }) {
   const tz = `${timezoneLabel(ctx.timezone)} time (${timezoneAbbreviation(ctx.timezone, new Date(`${ctx.campaign.periodStart}T12:00:00Z`))})`;
-  const setOperation = (operation: Draft["operation"]) =>
-    setDraft((d) => {
-      let periods = d.periods;
-      if ((operation === "closed" || operation === "custom") && periods.length === 0 && ctx.campaign.periodStart) {
-        periods = [shutdownPeriod(ctx.campaign.periodStart, ctx.campaign.periodEnd, ctx.tradingHours, ctx.holidays, "", newId)];
-      }
-      if (operation === "reduced" && periods.every((p) => p.kind === "closed")) {
-        periods = [reducedPeriod(ctx.campaign.periodStart, ctx.campaign.periodEnd)];
-      }
-      return { ...d, operation, periods };
-    });
-  const updatePeriod = (id: string, patch: Partial<Period>) => setDraft((d) => ({ ...d, periods: d.periods.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
-  const removePeriod = (id: string) => setDraft((d) => ({ ...d, periods: d.periods.filter((p) => p.id !== id) }));
-  const addPeriod = (p: Period) => {
-    setDraft((d) => ({ ...d, periods: [...d.periods, p] }));
-    // Adding a range is a finished choice, so offer the fix straight away if it clashes.
-    if (findOverlap([...draft.periods, p], ctx.timezone)) onFixOverlap();
-  };
-  const clashing = useMemo(() => overlappingIds(draft.periods, ctx.timezone), [draft.periods, ctx.timezone]);
-  const addedHolidayIds = new Set(draft.periods.map((p) => p.holidayId).filter(Boolean));
-  const upcoming = ctx.holidays.filter((h) => h.holidayDate >= ctx.today);
   const multiSite = ctx.locations.length + ctx.phoneSystems.length > 1;
-  const holidayMarks = useMemo(() => Object.fromEntries(ctx.holidays.map((h) => [h.holidayDate, h.regionalNote ? `${h.name} (${h.regionalNote})` : h.name])), [ctx.holidays]);
-
   return (
-    <div className="flex flex-col gap-section">
-      <Question icon={<DoorOpen aria-hidden />} title={`How will ${ctx.businessName} be operating?`} error={issueFor("operation")}>
-        {(labelledBy) => (
-          <ChoiceCardGroup aria-labelledby={labelledBy} value={draft.operation ?? null} onChange={(v) => setOperation(v as Draft["operation"])} isInvalid={Boolean(issueFor("operation"))}>
-            <ChoiceCard icon={<DoorOpen aria-hidden />} value="normal" title="Open as normal" description="No changes to your phones." />
-            <ChoiceCard icon={<DoorClosed aria-hidden />} value="closed" title="Closed" description="For one or more days, such as a Christmas shutdown." />
-            <ChoiceCard icon={<Clock aria-hidden />} value="reduced" title="Open with reduced hours" description="Shorter hours on some days." />
-            <ChoiceCard icon={<Layers aria-hidden />} value="custom" title="A mix of both" description="Closed some days, shorter hours on others." />
-          </ChoiceCardGroup>
-        )}
-      </Question>
-
-      {draft.operation && draft.operation !== "normal" && (
-        <>
-          <section>
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="flex items-center gap-3 text-xl font-semibold text-fg"><span aria-hidden className="flex size-9 items-center justify-center rounded-[10px] bg-accent-soft text-accent-text"><CalendarRange className="size-[18px]" /></span>Your dates</h2>
-              <p className="text-sm text-fg-muted">Times are {tz}</p>
-            </div>
-            <div className="space-y-4">
-              {draft.periods.map((p, i) => (
-                <PeriodEditor key={p.id} period={p} index={i} timezone={ctx.timezone} today={ctx.today} marks={holidayMarks} onChange={(patch) => updatePeriod(p.id, patch)} onRemove={() => removePeriod(p.id)} issues={issueStartsWith(`periods.${i}`)} overlaps={clashing.has(p.id)} />
-              ))}
-              {draft.periods.length === 0 && <p className="rounded-md border border-dashed border-line-strong px-4 py-6 text-center text-base text-fg-muted">No dates added yet.</p>}
-            </div>
-            {clashing.size > 0 ? (
-              <Alert
-                tone={issueFor("periods") ? "error" : "warning"}
-                className="mt-4"
-                title="Some of these dates overlap"
-                actions={
-                  <Button variant="secondary" size="sm" onPress={onFixOverlap}>
-                    Fix it for me
-                  </Button>
-                }
-              >
-                Each day can only be covered once. We can sort it out in one click.
-              </Alert>
-            ) : (
-              issueFor("periods") && <p className="mt-2 text-sm font-medium text-error-text">{issueFor("periods")}</p>
-            )}
-            <div className="mt-4 flex flex-wrap gap-3">
-              <Button variant="secondary" size="md" leadingIcon={<Plus aria-hidden />} onPress={() => addPeriod(closedPeriod(ctx.campaign.periodStart))}>
-                Add closed dates
-              </Button>
-              <Button variant="secondary" size="md" leadingIcon={<Plus aria-hidden />} onPress={() => addPeriod(reducedPeriod(ctx.campaign.periodStart, ctx.campaign.periodStart))}>
-                Add reduced hours
-              </Button>
-            </div>
-          </section>
-
-          {upcoming.length > 0 && (
-            <Panel title="Public holidays near these dates" description={`Add any you're closed for. We've matched these to ${ctx.businessName}'s location.`} flush>
-              <ul className="divide-y divide-line-subtle">
-                {upcoming.slice(0, 10).map((h) => {
-                  const added = addedHolidayIds.has(h.id);
-                  return (
-                    <li key={h.id} className="flex items-center justify-between gap-4 px-5 py-4">
-                      <div className="min-w-0">
-                        <p className="text-base font-medium text-fg">{h.name}</p>
-                        <p className="text-sm text-fg-muted">
-                          {formatDate(h.holidayDate, { year: false })}
-                          {h.partDayStart ? ` · from ${h.partDayStart.slice(0, 5) === "18:00" ? "6 pm" : h.partDayStart.slice(0, 5) === "19:00" ? "7 pm" : h.partDayStart.slice(0, 5)}` : ""}
-                          {h.regionalNote ? ` · ${h.regionalNote}` : ""}
-                        </p>
-                      </div>
-                      <Button variant={added ? "ghost" : "secondary"} size="sm" isDisabled={added} leadingIcon={added ? <Check aria-hidden /> : undefined} onPress={() => addPeriod(holidayPeriod(h, newId))}>
-                        {added ? "Added" : "Add"}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Panel>
-          )}
-
-          {draft.operation === "custom" && (
-            <Textarea
-              label="Anything else about your hours? (optional)"
-              description="For example: “Open 9–12 on weekdays between Christmas and New Year, closed on public holidays.”"
-              errorMessage={issueFor("customHours") ?? undefined}
-              value={draft.customHours}
-              onChange={(v) => setDraft((d) => ({ ...d, customHours: v }))}
-            />
-          )}
-
-          {multiSite && (
-            <Question icon={<Smartphone aria-hidden />} title="Which phones does this apply to?" error={issueFor("scope")}>
-              {(labelledBy) => (
-                <>
-                  <ChoiceCardGroup aria-labelledby={labelledBy} value={draft.scope.mode} onChange={(v) => setDraft((d) => ({ ...d, scope: { ...d.scope, mode: v as "all" | "selected" } }))}>
-                    <ChoiceCard icon={<Layers aria-hidden />} value="all" title="All of them" />
-                    <ChoiceCard icon={<ListChecks aria-hidden />} value="selected" title="Only some" />
-                  </ChoiceCardGroup>
-                  {draft.scope.mode === "selected" && (
-                    <div className="grid gap-3">
-                      {ctx.locations.map((l) => (
-                        <ScopeCheck key={l.id} label={l.name} hint="Location" checked={draft.scope.locationIds.includes(l.id)} onChange={(on) => setDraft((d) => ({ ...d, scope: { ...d.scope, locationIds: on ? [...d.scope.locationIds, l.id] : d.scope.locationIds.filter((x) => x !== l.id) } }))} />
-                      ))}
-                      {ctx.phoneSystems.map((p) => (
-                        <ScopeCheck key={p.id} label={p.name} hint={p.phoneNumbers.join(", ") || "Phone system"} checked={draft.scope.phoneSystemIds.includes(p.id)} onChange={(on) => setDraft((d) => ({ ...d, scope: { ...d.scope, phoneSystemIds: on ? [...d.scope.phoneSystemIds, p.id] : d.scope.phoneSystemIds.filter((x) => x !== p.id) } }))} />
-                      ))}
-                    </div>
-                  )}
-                </>
+    <StepDates draft={draft} setDraft={setDraft} ctx={ctx} tzLabel={tz} issueFor={issueFor} issueStartsWith={issueStartsWith} onFixOverlap={onFixOverlap}>
+      {multiSite && (
+        <Question icon={<Smartphone aria-hidden />} title="Which phones does this apply to?" error={issueFor("scope")}>
+          {(labelledBy) => (
+            <>
+              <ChoiceCardGroup aria-labelledby={labelledBy} value={draft.scope.mode} onChange={(v) => setDraft((d) => ({ ...d, scope: { ...d.scope, mode: v as "all" | "selected" } }))}>
+                <ChoiceCard icon={<Layers aria-hidden />} value="all" title="All of them" />
+                <ChoiceCard icon={<ListChecks aria-hidden />} value="selected" title="Only some" />
+              </ChoiceCardGroup>
+              {draft.scope.mode === "selected" && (
+                <div className="grid gap-3">
+                  {ctx.locations.map((l) => (
+                    <ScopeCheck key={l.id} label={l.name} hint="Location" checked={draft.scope.locationIds.includes(l.id)} onChange={(on) => setDraft((d) => ({ ...d, scope: { ...d.scope, locationIds: on ? [...d.scope.locationIds, l.id] : d.scope.locationIds.filter((x) => x !== l.id) } }))} />
+                  ))}
+                  {ctx.phoneSystems.map((p) => (
+                    <ScopeCheck key={p.id} label={p.name} hint={p.phoneNumbers.join(", ") || "Phone system"} checked={draft.scope.phoneSystemIds.includes(p.id)} onChange={(on) => setDraft((d) => ({ ...d, scope: { ...d.scope, phoneSystemIds: on ? [...d.scope.phoneSystemIds, p.id] : d.scope.phoneSystemIds.filter((x) => x !== p.id) } }))} />
+                  ))}
+                </div>
               )}
-            </Question>
+            </>
           )}
-        </>
+        </Question>
       )}
-
-      {draft.operation === "normal" && (
-        <Alert tone="info" title={`Great — we'll note that ${ctx.businessName} is open as normal and leave your phones as they are.`}>
-          Continue to confirm your details.
-        </Alert>
-      )}
-    </div>
+    </StepDates>
   );
-}
-
-function closedPeriod(start: string): Period {
-  // Closes at the end of the day and reopens the next morning, so a new range is valid as soon as it's added.
-  return { id: newId(), kind: "closed", label: "", holidayId: null, startDate: start, startTime: "17:00", endDate: start ? addDays(start, 1) : start, endTime: "08:30", dailyOpen: "", dailyClose: "" };
-}
-function reducedPeriod(start: string, end: string): Period {
-  return { id: newId(), kind: "reduced_hours", label: "", holidayId: null, startDate: start, startTime: "", endDate: end, endTime: "", dailyOpen: "09:00", dailyClose: "13:00" };
 }
 
 function ScopeCheck({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
@@ -720,6 +604,7 @@ function StepCalls({ draft, setDraft, issueFor }: { draft: Draft; setDraft: SetD
       <Question icon={<PhoneIncoming aria-hidden />} title="When someone calls while you're closed…" error={issueFor("callOption")}>
         {(labelledBy) => (
           <ChoiceCardGroup
+            columns="lg-2"
             aria-labelledby={labelledBy}
             value={draft.callOption ?? null}
             isInvalid={Boolean(issueFor("callOption"))}
@@ -756,6 +641,7 @@ function StepCalls({ draft, setDraft, issueFor }: { draft: Draft; setDraft: SetD
 
       {(draft.callOption === "custom" || draft.callOption === "existing" || draft.callOption === "recommend") && (
         <Textarea
+          className="max-w-[70ch]"
           label={draft.callOption === "custom" ? "What should happen to calls?" : "Anything we should know? (optional)"}
           errorMessage={issueFor("callInstructions") ?? undefined}
           value={draft.callInstructions}
@@ -786,6 +672,7 @@ function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, rende
       <Question icon={<MessageSquareText aria-hidden />} title="What should callers hear?">
         {(labelledBy) => (
           <ChoiceCardGroup
+            columns="lg-2"
             aria-labelledby={labelledBy}
             value={draft.greetingMode}
             onChange={(v) => {
@@ -817,6 +704,7 @@ function StepGreeting({ draft, setDraft, ctx, templates, activeTemplateId, rende
         <div className="flex flex-col gap-3">
           <Textarea
             label="Greeting"
+            className="max-w-[70ch]"
             rows={7}
             maxLength={1200}
             description={`About ${seconds} seconds when read aloud. Plain words work best — avoid web addresses.`}
@@ -849,7 +737,7 @@ function StepReview({ draft, setDraft, ctx, onEdit, changing }: { draft: Draft; 
     <motion.div layout="position" transition={t} className="flex flex-col gap-section">
       {!changing && (
         <Alert tone="info" title={`You're telling us ${ctx.businessName} doesn't need any changes`}>
-          Tap “Confirm: no changes needed” to let us know. Your phones stay exactly as they are. If something does need to change, press Back and choose how you&apos;ll be operating.
+          Tap “Confirm: no changes needed” to let us know. Your phones stay exactly as they are. If something does need to change, press Back and add your dates.
         </Alert>
       )}
       <Panel>
@@ -883,14 +771,14 @@ function StepReview({ draft, setDraft, ctx, onEdit, changing }: { draft: Draft; 
               className="-mx-1 overflow-hidden px-1"
             >
               <div className="pb-1 pt-related">
-                <Textarea aria-label="Note for our team" autoFocus={!draft.notes} value={draft.notes} onChange={(v) => setDraft((d) => ({ ...d, notes: v }))} />
+                <Textarea className="max-w-[70ch]" aria-label="Note for our team" autoFocus={!draft.notes} value={draft.notes} onChange={(v) => setDraft((d) => ({ ...d, notes: v }))} />
               </div>
             </motion.div>
           )}
         </AnimatePresence>
       </section>
 
-      <p className="text-base text-fg-secondary">
+      <p className="max-w-[70ch] text-base text-fg-secondary">
         {changing ? "Sending this doesn't change your phones straight away. A TranTech technician will review your request, set it up and let you know once it's done." : "We'll note your answer and leave your phones as they are."}
         {ctx.campaign.responseDeadline && ` Please send it by ${formatShortDate(ctx.campaign.responseDeadline)}.`}
       </p>

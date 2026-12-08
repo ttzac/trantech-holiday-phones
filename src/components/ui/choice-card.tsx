@@ -7,7 +7,8 @@ import { Label } from "./field";
 
 export interface ChoiceCardGroupProps extends Omit<RadioGroupProps, "className" | "children"> {
   label?: string;
-  columns?: 1 | 2 | 3;
+  /** 2 and 3 split from `sm`; "lg-2" stays one column until `lg` (for cards with longer descriptions). */
+  columns?: 1 | 2 | 3 | "lg-2";
   className?: string;
   children: ReactNode;
 }
@@ -17,7 +18,7 @@ export function ChoiceCardGroup({ label, columns = 1, className, children, ...pr
   return (
     <RadioGroup {...props} className={cx("flex flex-col gap-3", className)}>
       {label && <Label>{label}</Label>}
-      <div className={cx("grid gap-3.5", columns === 2 && "sm:grid-cols-2", columns === 3 && "sm:grid-cols-3")}>{children}</div>
+      <div className={cx("grid gap-3.5", columns === 2 && "sm:grid-cols-2", columns === 3 && "sm:grid-cols-3", columns === "lg-2" && "lg:grid-cols-2")}>{children}</div>
     </RadioGroup>
   );
 }

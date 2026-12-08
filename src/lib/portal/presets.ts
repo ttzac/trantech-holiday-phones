@@ -75,6 +75,10 @@ export function describePeriod(p: Period, timezone: string): string {
     return p.dailyOpen && p.dailyClose ? `${range}: open ${formatTime(p.dailyOpen)} to ${formatTime(p.dailyClose)}, holiday greeting outside those hours` : range;
   }
   if (!p.startTime || !p.endTime) return `${formatShortDate(p.startDate)} to ${formatShortDate(p.endDate)}`;
+  if (p.startTime === "00:00" && p.endTime === "00:00" && p.endDate > p.startDate) {
+    const last = addDays(p.endDate, -1);
+    return last === p.startDate ? `Closed all day ${formatShortDate(p.startDate)}` : `Closed all day from ${formatShortDate(p.startDate)} to ${formatShortDate(last)}`;
+  }
   const d = periodDays(p, timezone);
   const days = d !== null && d >= 2 ? ` (${d} days)` : "";
   const from = p.startTime === "00:00" ? `the start of ${formatShortDate(p.startDate)}` : `${formatShortDate(p.startDate)} at ${formatTime(p.startTime)}`;
