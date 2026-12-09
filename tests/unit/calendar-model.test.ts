@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrangementStatuses, buildMonthEvents, holidayFor, holidayMarkers, monthLabel, monthOf, monthWeeks, orderRange, rangeLabel, shiftMonth } from "@/lib/portal/calendar-model";
+import { arrangementStatuses, buildMonthEvents, compactHours, holidayFor, holidayMarkers, monthLabel, monthOf, monthWeeks, orderRange, rangeLabel, shiftMonth } from "@/lib/portal/calendar-model";
 import type { HolidayOption } from "@/lib/portal/presets";
 import type { Period } from "@/lib/portal/schema";
 
@@ -84,7 +84,10 @@ describe("buildMonthEvents", () => {
   it("labels reduced hours and skips incomplete periods", () => {
     const ev = run([reduced("r", "2026-12-23", "2026-12-23"), closed("x", "", "", "", "")]).flat();
     expect(ev).toHaveLength(1);
-    expect(ev[0]).toMatchObject({ kind: "reduced", label: "Open 9am–3pm" });
+    expect(ev[0]).toMatchObject({ kind: "reduced", label: "9–3", fullLabel: "Open 9am–3pm" });
+    expect(compactHours("08:30", "15:00")).toBe("8:30–3");
+    expect(compactHours("09:00", "11:00")).toBe("9–11am");
+    expect(compactHours("18:00", "02:00")).toBe("6pm–2am");
   });
 
   it("carries real status, defaulting to draft", () => {

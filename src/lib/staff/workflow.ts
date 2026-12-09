@@ -30,7 +30,7 @@ export function deriveStatus(implementationStatus: string, responseStatus: strin
     case "awaiting_clarification":
       return { stage: "client", label: "Awaiting client", tone: "warning", detail: "Question sent", step: 0 };
     case "awaiting_review":
-      return { stage: "review", label: "Awaiting review", tone: "warning", detail: responseStatus === "amended" ? "Amended by client" : null, step: 0 };
+      return { stage: "review", label: "Needs review", tone: "warning", detail: responseStatus === "amended" ? "Amended by client" : null, step: 0 };
     case "ready_to_configure":
     case "assigned":
       return { stage: "configure", label: impl?.label ?? "Ready to configure", tone: "info", detail: null, step: 1 };

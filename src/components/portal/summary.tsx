@@ -6,7 +6,7 @@ import { periodDays } from "@/lib/portal/presets";
 import { CALL_OPTION_LABELS, needsGreeting, type Draft, type Period } from "@/lib/portal/schema";
 import { checkForwardingNumber } from "@/lib/phone";
 import { formatDuration } from "@/lib/portal/audio";
-import { addDays, formatDate, formatShortDate, formatTime, timezoneLabel } from "@/lib/time";
+import { addDays, daysBetween, formatDate, formatShortDate, formatTime, timezoneLabel } from "@/lib/time";
 
 type Ctx = {
   timezone: string;
@@ -14,12 +14,26 @@ type Ctx = {
   phoneSystems: { id: string; name: string; phoneNumbers: string[] }[];
 };
 
-const OPERATION_LABEL: Record<string, string> = {
-  normal: "Operating as normal — no phone changes needed",
-  closed: "Closed",
-  reduced: "Open different hours",
-  custom: "Closed some days, different hours on others",
-};
+/** The one-line answer for the Dates section, e.g. "Closed 24 Dec – 2 Jan" or "Different hours on 3 days". */
+function datesAnswer(draft: Draft): string {
+  if (!draft.operation) return "Not answered yet";
+  if (draft.operation === "normal") return "No changes: open as normal";
+  const set = draft.periods.filter((p) => p.startDate && p.endDate);
+  const closures = set.filter((p) => p.kind !== "reduced_hours");
+  const reduced = set.filter((p) => p.kind === "reduced_hours");
+  const parts: string[] = [];
+  if (closures.length === 1) {
+    const c = closures[0];
+    const allDay = c.startTime === "00:00" && c.endTime === "00:00" && c.endDate > c.startDate;
+    const last = allDay ? addDays(c.endDate, -1) : c.endDate;
+    parts.push(c.startDate === last ? `Closed ${formatShortDate(c.startDate)}` : `Closed ${formatShortDate(c.startDate)} – ${formatShortDate(last)}`);
+  } else if (closures.length > 1) parts.push(`Closed on ${closures.length} dates`);
+  if (reduced.length > 0) {
+    const days = reduced.reduce((n, p) => n + daysBetween(p.startDate, p.endDate) + 1, 0);
+    parts.push(`Different hours on ${days} ${days === 1 ? "day" : "days"}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : "Dates not set yet";
+}
 
 /**
  * One independent section of the summary. Icon, heading and edit action share a single row;
@@ -48,7 +62,7 @@ function Section({ title, icon, onEdit, children }: { title: string; icon: React
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-related">
-      <p className="text-sm text-fg-muted">{label}</p>
+      <p className="text-sm text-fg-secondary">{label}</p>
       {children}
     </div>
   );
@@ -67,8 +81,8 @@ function Typed({ label, children }: { label: string; children: ReactNode }) {
 function Moment({ caption, date, time }: { caption: string; date: string; time: string }) {
   return (
     <Field label={caption}>
-      <p className="text-xl font-semibold text-fg">{formatDate(date, { year: false })}</p>
-      <p className="text-fg-secondary">{time === "00:00" ? "Start of the day" : formatTime(time)}</p>
+      <p className="text-base font-medium text-fg">{formatDate(date, { year: false })}</p>
+      <p className="text-base text-fg-secondary">{time === "00:00" ? "Start of the day" : formatTime(time)}</p>
     </Field>
   );
 }
@@ -98,29 +112,29 @@ function Period({ period: p, timezone }: { period: Period; timezone: string }) {
       ) : reduced ? (
         <div className="grid gap-item @md:grid-cols-2">
           <Field label="Dates">
-            <p className="text-xl font-semibold text-fg">
+            <p className="text-base font-medium text-fg">
               {p.startDate === p.endDate ? formatDate(p.startDate, { year: false }) : `${formatShortDate(p.startDate)} – ${formatShortDate(p.endDate)}`}
             </p>
           </Field>
           <Field label="Open each day">
-            <p className="text-xl font-semibold text-fg">{p.dailyOpen && p.dailyClose ? `${formatTime(p.dailyOpen)} – ${formatTime(p.dailyClose)}` : "Hours not set"}</p>
+            <p className="text-base font-medium text-fg">{p.dailyOpen && p.dailyClose ? `${formatTime(p.dailyOpen)} – ${formatTime(p.dailyClose)}` : "Hours not set"}</p>
             {p.dailyOpen && p.dailyClose && <p className="text-fg-secondary">Holiday greeting outside these hours</p>}
           </Field>
         </div>
       ) : p.startTime === "00:00" && p.endTime === "00:00" && p.endDate > p.startDate ? (
         <Field label="Closed all day">
-          <p className="text-xl font-semibold text-fg">
+          <p className="text-base font-medium text-fg">
             {addDays(p.endDate, -1) === p.startDate ? formatDate(p.startDate, { year: false }) : `${formatShortDate(p.startDate)} – ${formatShortDate(addDays(p.endDate, -1))}`}
           </p>
         </Field>
       ) : p.startTime && p.endTime ? (
         <div className="grid gap-item @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:items-start">
           <Moment caption="Closes" date={p.startDate} time={p.startTime} />
-          <ArrowRight className="mt-8 hidden size-4 text-fg-disabled @md:block" aria-hidden />
+          <ArrowRight className="mt-7 hidden size-4 text-fg-disabled @md:block" aria-hidden />
           <Moment caption="Reopens" date={p.endDate} time={p.endTime} />
         </div>
       ) : (
-        <p className="text-xl font-semibold text-fg">
+        <p className="text-base font-medium text-fg">
           {formatShortDate(p.startDate)} – {formatShortDate(p.endDate)}
         </p>
       )}
@@ -143,9 +157,9 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
 
   return (
     <div className="@container flex flex-col gap-section">
-      <Section title="Opening hours" icon={<CalendarDays />} onEdit={edit(1)}>
+      <Section title="Dates" icon={<CalendarDays />} onEdit={edit(1)}>
         <div className="flex flex-col gap-related">
-          <p className="text-lg font-medium">{draft.operation ? OPERATION_LABEL[draft.operation] : "Not answered yet"}</p>
+          <p className="text-base font-medium">{datesAnswer(draft)}</p>
           {changing && <p className="text-sm text-fg-muted">Times are {timezoneLabel(ctx.timezone)} time</p>}
         </div>
         {changing && draft.periods.length > 0 && (
@@ -171,11 +185,11 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
 
       {changing && (
         <Section title="Incoming calls" icon={<PhoneIncoming />} onEdit={edit(2)}>
-          <p className="text-lg font-medium">{draft.callOption ? CALL_OPTION_LABELS[draft.callOption] : "Not answered yet"}</p>
+          <p className="text-base font-medium">{draft.callOption ? CALL_OPTION_LABELS[draft.callOption] : "Not answered yet"}</p>
           {forward?.ok && (
             <Field label="Forward to">
               <p>
-                <span className="font-mono text-lg font-medium tabular">{forward.display}</span> <span className="text-fg-muted">({forward.kind})</span>
+                <span className="font-mono text-base font-medium tabular">{forward.display}</span> <span className="text-fg-muted">({forward.kind})</span>
               </p>
             </Field>
           )}
@@ -201,7 +215,7 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
               <p className="text-fg-secondary">No audio greeting yet</p>
             )
           ) : draft.greetingText ? (
-            <blockquote className="whitespace-pre-line border-l-2 border-accent pl-item text-lg leading-relaxed text-fg">“{draft.greetingText}”</blockquote>
+            <blockquote className="whitespace-pre-line border-l-2 border-accent pl-item text-base font-medium leading-relaxed text-fg">“{draft.greetingText}”</blockquote>
           ) : (
             <p className="text-fg-secondary">No greeting yet</p>
           )}
@@ -214,13 +228,13 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
             <dl className="grid gap-item @sm:grid-cols-2 @2xl:grid-cols-3">
               {draft.contactName && (
                 <div className="flex min-w-0 flex-col gap-related">
-                  <dt className="text-sm text-fg-muted">Name</dt>
+                  <dt className="text-sm text-fg-secondary">Name</dt>
                   <dd className="truncate">{draft.contactName}</dd>
                 </div>
               )}
               {draft.contactEmail && (
                 <div className="flex min-w-0 flex-col gap-related">
-                  <dt className="text-sm text-fg-muted">Email</dt>
+                  <dt className="text-sm text-fg-secondary">Email</dt>
                   <dd className="truncate">
                     <LinkButton href={`mailto:${draft.contactEmail}`} tone="black">
                       {draft.contactEmail}
@@ -230,7 +244,7 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
               )}
               {draft.contactPhone && (
                 <div className="flex min-w-0 flex-col gap-related">
-                  <dt className="text-sm text-fg-muted">Phone</dt>
+                  <dt className="text-sm text-fg-secondary">Phone</dt>
                   <dd className="truncate">
                     <LinkButton href={`tel:${draft.contactPhone.replace(/[^\d+]/g, "")}`} tone="black">
                       {draft.contactPhone}

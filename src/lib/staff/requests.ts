@@ -11,7 +11,7 @@ import { formatInstant } from "../time";
 export const REQUEST_VIEWS = {
   all: { label: "All" },
   mine: { label: "My work" },
-  review: { label: "Awaiting review" },
+  review: { label: "Needs review" },
   client: { label: "Awaiting client" },
   ready: { label: "Ready to configure" },
   upcoming: { label: "Closing soon" },
@@ -53,7 +53,9 @@ export async function listRequests(staff: Staff, opts: { view: RequestView; q?: 
          ${q ? tx`and (cl.business_name ilike ${"%" + q + "%"} or r.reference ilike ${"%" + q + "%"} or cl.maxo_reference ilike ${"%" + q + "%"})` : tx``}
        order by
          case when ${opts.view} = 'upcoming' then extract(epoch from r.closure_starts_at) end asc nulls last,
-         case r.implementation_status when 'awaiting_review' then 0 when 'ready_to_configure' then 1 when 'assigned' then 2 when 'configuration_in_progress' then 3 else 4 end,
+         case when r.implementation_status = 'awaiting_review' then 0
+              when r.implementation_status in ('ready_to_configure', 'assigned', 'configuration_in_progress', 'configured', 'verified') then 1
+              when r.implementation_status in ('completed', 'no_change_required', 'cancelled') then 3 else 2 end,
          r.closure_starts_at asc nulls last, r.updated_at desc
        limit ${size + 1} offset ${(page - 1) * size}`;
     const counts = await tx<{ view: string; n: number }[]>`
@@ -61,7 +63,9 @@ export async function listRequests(staff: Staff, opts: { view: RequestView; q?: 
       union all select 'ready', count(*)::int from app.requests r join app.campaigns c on c.id = r.campaign_id where c.status <> 'archived' and r.implementation_status in ('ready_to_configure', 'assigned', 'configuration_in_progress')
       union all select 'mine', count(*)::int from app.requests r where r.assigned_to = ${staff.id} and r.implementation_status not in ('completed', 'no_change_required', 'cancelled')
       union all select 'upcoming', count(*)::int from app.requests r where r.closure_starts_at between now() - interval '1 day' and now() + interval '14 days' and r.implementation_status not in ('verified', 'completed', 'no_change_required', 'cancelled')`;
-    return { rows: rows.slice(0, size), hasMore: rows.length > size, page, counts: Object.fromEntries(counts.map((c) => [c.view, c.n])) as Record<string, number> };
+    const [settings] = await tx<{ leadDays: number }[]>`select configuration_lead_days as lead_days from app.settings where id = 1`;
+    const leadDays = settings?.leadDays ?? 3;
+    return { rows: rows.slice(0, size), hasMore: rows.length > size, page, leadDays, counts: Object.fromEntries(counts.map((c) => [c.view, c.n])) as Record<string, number> };
   });
 }
 
@@ -119,9 +123,11 @@ export async function getRequest(staff: Staff, id: string) {
       ticketSettings(tx),
     ]);
     const current = revisions[0] ?? null;
+    const previousRevision = revisions[1] ?? null;
+    const prevParsed = previousRevision ? draftSchema.safeParse(previousRevision.payload) : null;
     const parsed = current ? draftSchema.safeParse(current.payload) : null;
     const ticketing = { ...ticketConfig, timeline: ticketTimeline(closurePeriods, ticketConfig, tickets, id) };
-    return { request, revisions, current, draft: parsed?.success ? parsed.data : null, checklist, notes, history, staffList, phoneSystems, locations, contacts, previous, followUps, invitation: invitation[0] ?? null, emails, ticketing };
+    return { request, revisions, current, draft: parsed?.success ? parsed.data : null, previousDraft: prevParsed?.success && previousRevision ? { draft: prevParsed.data, revisionNumber: previousRevision.revisionNumber, greetingText: previousRevision.greetingText } : null, checklist, notes, history, staffList, phoneSystems, locations, contacts, previous, followUps, invitation: invitation[0] ?? null, emails, ticketing };
   });
 }
 

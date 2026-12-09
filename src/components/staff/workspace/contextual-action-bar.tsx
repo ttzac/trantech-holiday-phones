@@ -1,9 +1,11 @@
 "use client";
 
-import { MessageCircleQuestion } from "lucide-react";
+import { Ellipsis, MessageCircleQuestion } from "lucide-react";
 import { useState } from "react";
 import { transitionAction } from "@/app/app/requests/actions";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { Menu, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { planActions, type BarAction } from "@/lib/staff/workflow";
 import { ClientQuestionDialog } from "./client-question-dialog";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
@@ -50,6 +52,9 @@ export function ContextualActionBar({
   const allowed = (a: BarAction) => canOperate || a.kind === "tab" || (a.kind === "question" && a.mode === "view");
   const primary = plan.primary && allowed(plan.primary) ? plan.primary : null;
   const secondary = plan.secondary.filter(allowed);
+  // Completion is only possible once verified (the database enforces it); say so instead of hiding it.
+  const completeBlocked = canOperate && hasDraft && operation !== "normal" && ["awaiting_review", "ready_to_configure", "assigned", "configuration_in_progress", "configured"].includes(implementationStatus);
+  const completeReason = implementationStatus === "configured" ? "Verify the configuration first." : implementationStatus === "configuration_in_progress" ? "Verify the configuration first. Finish the checklist and mark it configured, then verify." : "Verify the configuration first. Review, configure and verify before completing.";
   const hint = !canOperate && plan.primary && !primary ? "You have view-only access." : plan.hint;
 
   async function perform(a: BarAction) {
@@ -75,11 +80,12 @@ export function ContextualActionBar({
     }
   }
 
-  const button = (a: BarAction, variant: "primary" | "secondary") => (
+  const button = (a: BarAction, variant: "primary" | "secondary", className?: string) => (
     <Button
       key={a.id}
       variant={variant}
       size="md"
+      className={className}
       isPending={busyId === a.id}
       isDisabled={pending && busyId !== a.id}
       leadingIcon={a.kind === "question" && a.mode === "ask" ? <MessageCircleQuestion aria-hidden /> : undefined}
@@ -91,17 +97,40 @@ export function ContextualActionBar({
 
   return (
     <>
-      <div role="region" aria-label="Next step" className="shrink-0 border-t border-line bg-surface px-4 py-3 shadow-[0_-4px_16px_-12px_rgba(16,18,36,0.25)] sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <WorkflowStepper step={step} />
-            {hint && <p className="text-sm text-fg-muted">{hint}</p>}
+      <div role="region" aria-label="Next step" className="shrink-0 border-t border-line bg-surface px-4 py-2 shadow-[0_-4px_16px_-12px_rgba(16,18,36,0.25)] sm:px-6">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-x-4">
+            <WorkflowStepper step={step} className="shrink-0" />
+            {hint && <p className="hidden min-w-0 truncate text-sm text-fg-muted lg:block">{hint}</p>}
           </div>
-          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
-            {secondary.map((a) => button(a, "secondary"))}
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {secondary.map((a) => button(a, "secondary", "max-sm:hidden"))}
+            {secondary.length > 0 && (
+              <MenuTrigger>
+                <IconButton variant="ghost" size="sm" aria-label="More next-step actions" className="sm:hidden">
+                  <Ellipsis />
+                </IconButton>
+                <Menu onAction={(key) => { const a = secondary.find((x) => x.id === key); if (a) void perform(a); }}>
+                  {secondary.map((a) => (
+                    <MenuItem key={a.id} id={a.id} textValue={a.label}>
+                      {a.label}
+                    </MenuItem>
+                  ))}
+                </Menu>
+              </MenuTrigger>
+            )}
+            {completeBlocked && (
+              <span title={completeReason} className="max-sm:hidden">
+                <Button variant="secondary" size="md" isDisabled aria-describedby="complete-blocked-reason">
+                  Complete and notify client
+                </Button>
+                <span id="complete-blocked-reason" className="sr-only">{completeReason}</span>
+              </span>
+            )}
             {primary && button(primary, "primary")}
           </div>
         </div>
+        {hint && <p className="mt-1 truncate text-xs text-fg-muted lg:hidden">{hint}</p>}
       </div>
 
       <ClientQuestionDialog requestId={requestId} mode={question ?? "view"} isOpen={question !== null} onOpenChange={(o) => !o && setQuestion(null)} existingQuestion={clarificationMessage} />

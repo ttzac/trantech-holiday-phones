@@ -50,10 +50,10 @@ export function RequestWorkspace({ children }: { children: ReactNode }) {
           <Suspense fallback={<div className="hidden w-[360px] shrink-0 border-r border-line bg-surface lg:block" />}>
             <RequestInbox
               selectedId={selectedId}
-              className={cx("w-full shrink-0 lg:w-[340px] xl:w-[380px]", selectedId ? "hidden lg:flex" : "flex", inboxHidden && "lg:hidden")}
+              className={cx(selectedId ? "hidden w-full shrink-0 lg:flex lg:w-[280px] xl:w-[300px]" : "flex w-full min-w-0 flex-1 lg:border-r-0", inboxHidden && selectedId && "lg:hidden")}
             />
           </Suspense>
-          <div className={cx("min-h-0 min-w-0 flex-1 flex-col", selectedId ? "flex" : "hidden lg:flex")}>{children}</div>
+          <div className={cx("min-h-0 min-w-0 flex-1 flex-col", selectedId ? "flex" : "hidden")}>{children}</div>
         </div>
       </PaneContext.Provider>
     </ToastProvider>

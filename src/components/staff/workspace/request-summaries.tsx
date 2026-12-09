@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Mail, Phone, UserRound } from "lucide-react";
+import { GreetingPlayer } from "@/app/portal/greeting-audio";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Panel } from "@/components/ui/panel";
 import { checkForwardingNumber } from "@/lib/phone";
@@ -52,7 +53,7 @@ export function CallHandlingSummary({ draft, greetingText, scopeLabel, audioSrc 
                   {audio.source === "recorded" ? "Recorded greeting" : "Uploaded audio greeting"}
                   {audio.durationMs !== null ? ` · ${formatDuration(audio.durationMs)}` : ""}
                 </span>
-                {audioSrc && <audio controls preload="metadata" src={audioSrc} className="w-full max-w-md" aria-label="Audio greeting" />}
+                {audioSrc && <GreetingPlayer src={audioSrc} durationMs={audio.durationMs} label="Audio greeting" />}
               </div>
             ) : greetingText ? (
               <div className="flex flex-col items-start gap-2">
@@ -72,7 +73,7 @@ export function CallHandlingSummary({ draft, greetingText, scopeLabel, audioSrc 
 }
 
 /** Who submitted it, on one line, with copy actions. */
-export function ContactSummary({ name, email, phone }: { name: string; email: string; phone: string }) {
+export function ContactSummary({ name, email, phone, onFile }: { name: string; email: string; phone: string; onFile?: boolean }) {
   if (!name && !email && !phone) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line bg-surface px-4 py-3 text-base">
@@ -87,6 +88,11 @@ export function ContactSummary({ name, email, phone }: { name: string; email: st
             {email}
           </a>
           <CopyButton size="2xs" text={email} label="Copy email" />
+        </span>
+      )}
+      {onFile !== undefined && (
+        <span className={onFile ? "text-sm font-medium text-success-text" : "text-sm font-medium text-warning-text"}>
+          {onFile ? "Matches a contact on file" : "Not a contact on file: verify before acting"}
         </span>
       )}
       {phone && (

@@ -6,8 +6,8 @@ import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu
 import { REQUEST_VIEW_LABELS, type RequestViewId } from "@/lib/staff/views";
 import { cx } from "@/utils/cx";
 
-const PRIMARY: RequestViewId[] = ["all", "review", "client", "ready"];
-const MORE: RequestViewId[] = ["mine", "upcoming", "configured", "completed"];
+const PRIMARY: RequestViewId[] = ["all", "review", "upcoming", "client", "ready", "completed"];
+const MORE: RequestViewId[] = ["mine", "configured"];
 
 export function RequestFilters({
   view,
@@ -25,7 +25,7 @@ export function RequestFilters({
   const chips = PRIMARY.includes(view) ? PRIMARY : [...PRIMARY, view];
   return (
     <div className="flex items-center gap-2">
-      <div role="group" aria-label="Status filters" className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div role="group" aria-label="Status filters" className="flex min-w-0 flex-1 snap-x snap-proximity gap-1.5 overflow-x-auto pr-4 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {chips.map((v) => {
           const on = v === view;
           const n = counts[v];
@@ -36,7 +36,7 @@ export function RequestFilters({
               aria-pressed={on}
               onClick={() => onView(v)}
               className={cx(
-                "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium outline-none transition-colors duration-100 motion-safe:active:scale-[0.97] focus-visible:shadow-focus",
+                "inline-flex h-8 shrink-0 snap-start cursor-pointer whitespace-nowrap items-center gap-1.5 rounded-full border px-3 text-sm font-medium outline-none transition-colors duration-100 motion-safe:active:scale-[0.97] focus-visible:shadow-focus",
                 on ? "border-accent-soft-border bg-accent-soft text-accent-text" : "border-line bg-surface text-fg-secondary hover:bg-subtle hover:text-fg",
               )}
             >

@@ -1,6 +1,6 @@
 import { periodDays } from "../portal/presets";
 import type { Draft, Period } from "../portal/schema";
-import { formatShortDate, timezoneAbbreviation, timezoneLabel, zonedToUtc } from "../time";
+import { addDays, daysBetween, formatShortDate, localDate, timezoneAbbreviation, timezoneLabel, zonedToUtc } from "../time";
 
 /**
  * Everything the ClosureSummary shows, computed from the request's real revision and the client's timezone.
@@ -130,3 +130,41 @@ export function summariseClosure(draft: Draft | null, timezone: string, anchor?:
 }
 
 export { periodDays };
+
+/* ── Inbox helpers: closure span and "required by" (pure, safe on server and client) ── */
+
+/** First and last affected day (client's timezone, yyyy-mm-dd) from a request's stored closure instants. */
+export function closureSpan(startsAt: Date | string | null, endsAt: Date | string | null, timezone: string): { first: string; last: string } | null {
+  if (!startsAt) return null;
+  const s = new Date(startsAt);
+  if (Number.isNaN(s.getTime())) return null;
+  const first = localDate(s, timezone);
+  if (!endsAt) return { first, last: first };
+  const e = new Date(endsAt);
+  if (Number.isNaN(e.getTime())) return { first, last: first };
+  // The end is the moment phones reopen, so the last affected day is the one just before it.
+  const last = localDate(new Date(Math.max(s.getTime(), e.getTime() - 1)), timezone);
+  return { first, last };
+}
+
+/** The date by which configuration should be done: the first closed day minus the lead time in settings. */
+export function requiredByDate(closureStartsAt: Date | string | null, leadDays: number, timezone: string): string | null {
+  if (!closureStartsAt) return null;
+  const s = new Date(closureStartsAt);
+  if (Number.isNaN(s.getTime())) return null;
+  return addDays(localDate(s, timezone), -Math.max(0, leadDays));
+}
+
+/** Statuses where staff (not the client) still have work to do before the closure. */
+const STAFF_WORK = new Set(["awaiting_review", "ready_to_configure", "assigned", "configuration_in_progress"]);
+export const DUE_SOON_DAYS = 3;
+
+/** "overdue" / "soon" only when the dates and the status truly say so; otherwise null. */
+export function requiredByState(requiredBy: string | null, implementationStatus: string, closureEndsAt: Date | string | null, timezone: string, now: Date = new Date()): "overdue" | "soon" | null {
+  if (!requiredBy || !STAFF_WORK.has(implementationStatus)) return null;
+  if (closureEndsAt && new Date(closureEndsAt).getTime() < now.getTime()) return null; // the closure is over
+  const today = localDate(now, timezone);
+  if (requiredBy < today) return "overdue";
+  if (daysBetween(today, requiredBy) <= DUE_SOON_DAYS) return "soon";
+  return null;
+}

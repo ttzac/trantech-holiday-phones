@@ -10,7 +10,7 @@ export default async function RequestsPage() {
   await requireStaff();
   return (
     <div className="flex flex-1 items-center justify-center">
-      <EmptyState icon={<Inbox />} title="Select a request" description="Choose a request from the list to review it, set it up in Maxo, or follow its history." />
+      <EmptyState icon={<Inbox />} title="No request open" description="Choose a request from the list." />
     </div>
   );
 }

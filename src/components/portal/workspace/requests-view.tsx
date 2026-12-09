@@ -91,9 +91,9 @@ export function RequestList({
           const st = rowStatus(r);
           return (
             <li key={r.reference} className="flex flex-col gap-related py-group">
-              <div className="flex items-start justify-between gap-item">
+              <div className="flex flex-col items-start gap-related">
                 <p className="min-w-0 font-medium text-fg">{r.campaignName}</p>
-                <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+                <StatusBadge tone={st.tone} className="max-w-full">{st.label}</StatusBadge>
               </div>
               <p className="text-sm text-fg-muted">{rowDates(r)}</p>
               <p className="text-sm text-fg-muted">Submitted {rowSubmitted(r)}</p>

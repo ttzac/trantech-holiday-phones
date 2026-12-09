@@ -189,7 +189,7 @@ async function queueDailySummary() {
       (select count(*)::int from app.email_outbox where status in ('failed', 'bounced') and updated_at > now() - interval '7 days') as failed
     from app.requests r join app.campaigns cp on cp.id = r.campaign_id where cp.status <> 'archived'`;
   const lines = [
-    `${c.review} awaiting review`,
+    `${c.review} need review`,
     `${c.ready} ready to configure`,
     `${c.closingSoon} closing within 3 days and not yet verified`,
     `${c.clarification} waiting on client answers`,

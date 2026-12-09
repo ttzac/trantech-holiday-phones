@@ -269,6 +269,17 @@ export type SaveResult =
   | { ok: false; reason: "conflict"; version: number; draft: Draft }
   | { ok: false; reason: "invalid" | "locked" };
 
+/** Structural equality of two parsed drafts (key order independent). */
+function sameDraft(a: Draft, b: Draft): boolean {
+  const norm = (v: unknown): string =>
+    JSON.stringify(v, (_k, x) =>
+      x && typeof x === "object" && !Array.isArray(x)
+        ? Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([, y]) => y !== undefined).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)))
+        : x,
+    );
+  return norm(a) === norm(b);
+}
+
 /** Autosave. Never submits. Optimistic concurrency stops a stale tab overwriting newer changes. */
 export async function saveDraft(s: SessionRow, input: unknown, baseVersion: number, meta: Meta): Promise<SaveResult> {
   const parsed = draftSchema.safeParse(input);
@@ -279,6 +290,12 @@ export async function saveDraft(s: SessionRow, input: unknown, baseVersion: numb
     if (!req || !DRAFT_EDITABLE.includes(req.responseStatus)) return { ok: false as const, reason: "locked" as const };
     if (req.draftVersion !== baseVersion) {
       const current = draftSchema.safeParse(req.draft);
+      // Idempotent retry: if the stored draft is exactly what is being sent, an earlier attempt
+      // whose response was lost already landed. Acknowledge it rather than report a false conflict.
+      // Nothing is overwritten (the content is identical); genuinely different content still conflicts.
+      if (current.success && baseVersion < req.draftVersion && sameDraft(current.data, parsed.data)) {
+        return { ok: true as const, version: req.draftVersion, savedAt: new Date().toISOString() };
+      }
       return { ok: false as const, reason: "conflict" as const, version: req.draftVersion, draft: current.success ? current.data : emptyDraft() };
     }
     const nextStatus = req.responseStatus === "awaiting_response" ? "in_progress" : req.responseStatus;
@@ -310,8 +327,8 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
   const draft = { ...parsed.data };
 
   return withSystemTx({ type: "client", id: s.invitationId }, async (tx) => {
-    const [req] = await tx<{ id: string; reference: string; responseStatus: string; implementationStatus: string; currentRevisionId: string | null; revisionCount: number }[]>`
-      select id, reference, response_status, implementation_status, current_revision_id, revision_count
+    const [req] = await tx<{ id: string; reference: string; responseStatus: string; implementationStatus: string; currentRevisionId: string | null; revisionCount: number; draftVersion: number }[]>`
+      select id, reference, response_status, implementation_status, current_revision_id, revision_count, draft_version
         from app.requests where participant_id = ${s.participantId} for update`;
     if (!req) return { ok: false as const, reason: "locked" as const };
 
@@ -328,7 +345,7 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
       select revision_number, submitted_at, request_id from app.request_revisions where idempotency_key = ${idempotencyKey}`;
     if (existing) {
       if (existing.requestId !== req.id) return { ok: false as const, reason: "conflict" as const };
-      return { ok: true as const, reference: req.reference, revisionNumber: existing.revisionNumber, submittedAt: existing.submittedAt.toISOString(), duplicate: true };
+      return { ok: true as const, reference: req.reference, revisionNumber: existing.revisionNumber, submittedAt: existing.submittedAt.toISOString(), duplicate: true, draftVersion: req.draftVersion };
     }
 
     const [ctx] = await tx<{ timezone: string; businessName: string; periodStart: string; periodEnd: string; locationIds: string[]; phoneSystemIds: string[]; campaignName: string }[]>`

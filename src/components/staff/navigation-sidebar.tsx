@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Building2, CalendarDays, Inbox, LayoutGrid, LogOut, Megaphone, MessageSquareText, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import { Activity, Building2, CalendarDays, CalendarRange, Clock, Inbox, LayoutGrid, LogOut, Megaphone, MessageSquareText, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
 import { TranTechLogo } from "@/components/brand/logo";
@@ -8,17 +8,23 @@ import { Avatar } from "@/components/ui/avatar";
 import { cx } from "@/utils/cx";
 
 export const NAV_ITEMS = [
-  { href: "/app", label: "Overview", icon: LayoutGrid, exact: true, section: "main" },
-  { href: "/app/requests", label: "Requests", icon: Inbox, section: "main" },
-  { href: "/app/campaigns", label: "Campaigns", icon: Megaphone, section: "main" },
-  { href: "/app/clients", label: "Clients", icon: Building2, section: "main" },
-  { href: "/app/holidays", label: "Holiday calendar", icon: CalendarDays, section: "library" },
-  { href: "/app/templates", label: "Greeting templates", icon: MessageSquareText, section: "library" },
-  { href: "/app/activity", label: "Activity", icon: Activity, section: "system" },
-  { href: "/app/settings", label: "Settings", icon: Settings, section: "system" },
+  { href: "/app", label: "Overview", icon: LayoutGrid, exact: true, section: "management" },
+  { href: "/app/requests", label: "Customer requests", icon: Inbox, section: "management" },
+  { href: "/app/calendar", label: "Customer calendar", icon: CalendarRange, section: "management" },
+  { href: "/app/clients", label: "Customers", icon: Building2, section: "management" },
+  { href: "/app/campaigns", label: "Holiday campaigns", icon: Megaphone, section: "management" },
+  { href: "/app/our-hours", label: "Our hours", icon: Clock, section: "business" },
+  { href: "/app/holidays", label: "Public holidays", icon: CalendarDays, section: "more" },
+  { href: "/app/templates", label: "Greeting templates", icon: MessageSquareText, section: "more" },
+  { href: "/app/activity", label: "Activity", icon: Activity, section: "more" },
+  { href: "/app/settings", label: "Settings", icon: Settings, section: "more" },
 ];
 
-const SECTIONS: { id: string; label?: string }[] = [{ id: "main" }, { id: "library", label: "Library" }, { id: "system", label: "System" }];
+const SECTIONS: { id: string; label?: string }[] = [
+  { id: "management", label: "Management" },
+  { id: "business", label: "Our business" },
+  { id: "more", label: "More" },
+];
 
 export function isActive(pathname: string, href: string, exact?: boolean) {
   return exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
@@ -82,7 +88,7 @@ export function NavList({ pathname, reviewCount, collapsed }: { pathname: string
                 href={href}
                 data-nav-item
                 aria-current={active ? "page" : undefined}
-                aria-label={collapsed ? (count ? `${label}, ${count} awaiting review` : label) : undefined}
+                aria-label={collapsed ? (count ? `${label}, ${count} need review` : label) : undefined}
                 title={collapsed ? label : undefined}
                 className={cx(
                   "group relative z-10 flex h-10 items-center gap-3 rounded-md px-3 text-base motion-safe:active:scale-[0.98] [&_svg]:size-4 [&_svg]:shrink-0",

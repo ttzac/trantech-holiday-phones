@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/staff/action-form";
 import { ActivityTimeline, type TimelineEvent } from "@/components/staff/workspace/activity-timeline";
+import { ClosureCalendar } from "@/components/staff/workspace/closure-calendar";
+import { RevisionChanges } from "@/components/staff/workspace/revision-changes";
+import { diffRevisions } from "@/lib/staff/revision-diff";
 import { ClosureSummary } from "@/components/staff/closure-summary";
 import { ConfigurationChecklist } from "@/components/staff/workspace/configuration-checklist";
 import { RequestDetailHeader } from "@/components/staff/workspace/request-detail-header";
@@ -56,6 +59,12 @@ export default async function RequestPage({ params, searchParams }: PageProps<"/
   const assignee = data.staffList.find((s) => s.id === r.assignedTo)?.fullName ?? null;
   const closure = summariseClosure(draft, tz, r.closureStartsAt);
 
+  const digits = (v: string | null | undefined) => (v ?? "").replace(/D/g, "");
+  const contactOnFile = draft
+    ? data.contacts.some((c) => (c.email && draft.contactEmail && c.email.toLowerCase() === draft.contactEmail.toLowerCase()) || (digits(c.phone).length >= 6 && digits(c.phone) === digits(draft.contactPhone)))
+    : undefined;
+  const diff = draft && data.previousDraft ? diffRevisions({ draft: data.previousDraft.draft, greetingText: data.previousDraft.greetingText }, { draft, greetingText: current?.greetingText ?? null }) : null;
+
   const scopeLabel = !draft
     ? ""
     : draft.scope.mode === "selected"
@@ -98,9 +107,28 @@ export default async function RequestPage({ params, searchParams }: PageProps<"/
     </Panel>
   ) : (
     <div className="flex flex-col gap-4">
+      <ContactSummary name={draft.contactName} email={draft.contactEmail} phone={draft.contactPhone} onFile={contactOnFile} />
       <ClosureSummary view={closure} />
+      {draft.periods.length > 0 && (
+        <Panel title="Calendar confirmation" description={`Days affected, in ${closure.timezone.name} time.`}>
+          <ClosureCalendar periods={draft.periods} timezone={tz} />
+        </Panel>
+      )}
       <CallHandlingSummary draft={draft} greetingText={current?.greetingText ?? null} scopeLabel={scopeLabel} audioSrc={draft.greetingAudio ? `/api/export/greeting-audio/${draft.greetingAudio.id}` : undefined} />
-      <ContactSummary name={draft.contactName} email={draft.contactEmail} phone={draft.contactPhone} />
+      {diff && current && data.previousDraft && <RevisionChanges diff={diff} revisionNumber={current.revisionNumber} previousNumber={data.previousDraft.revisionNumber} />}
+      <Panel title="Internal notes" description="Staff only. Never shown to the customer.">
+        {data.notes.length === 0 && !r.verificationNotes && !r.outstandingActions ? (
+          <p className="text-base text-fg-muted">No internal notes yet. Add them on the Activity tab.</p>
+        ) : (
+          <ul className="flex flex-col gap-3 text-base">
+            {r.verificationNotes && <li><p className="text-sm text-fg-muted">Verification notes</p><p className="whitespace-pre-line text-fg">{r.verificationNotes}</p></li>}
+            {r.outstandingActions && <li><p className="text-sm text-fg-muted">Outstanding actions</p><p className="whitespace-pre-line text-fg">{r.outstandingActions}</p></li>}
+            {data.notes.slice(0, 3).map((n) => (
+              <li key={n.id}><p className="whitespace-pre-line text-fg">{n.body}</p><p className="text-sm text-fg-muted">{n.authorName} · {formatInstant(n.createdAt, tz)}</p></li>
+            ))}
+          </ul>
+        )}
+      </Panel>
     </div>
   );
 

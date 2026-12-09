@@ -1,7 +1,7 @@
 "use client";
 
-import { CalendarPlus, Check, Undo2, X } from "lucide-react";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { CalendarPlus, Check, Ellipsis, PhoneIncoming, MessageSquareText, Undo2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MonthCalendar } from "@/components/portal/calendar/month-calendar";
 import { AddArrangementsModal } from "@/components/portal/workspace/add-arrangements-modal";
 import { AppShell } from "@/components/portal/workspace/app-shell";
@@ -13,16 +13,23 @@ import { RequestDetails } from "@/components/portal/workspace/request-details";
 import { RequestsView } from "@/components/portal/workspace/requests-view";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
+import { IconButton } from "@/components/ui/icon-button";
+import { Menu, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { useGreetingTemplateSync } from "@/components/shared/arrangement-editors/greeting-editor";
+import { BottomSheet } from "@/components/portal/workspace/bottom-sheet";
 import { arrangementTitle, deriveOperation, reconcileHolidays, upsertArrangement, type ShutdownDays } from "@/lib/portal/arrangements";
 import { arrangementStatuses, monthOf } from "@/lib/portal/calendar-model";
 import { findOverlap } from "@/lib/portal/overlap";
 import { holidayPeriod } from "@/lib/portal/presets";
 import type { PortalRequestRow } from "@/lib/portal/request-types";
-import type { Draft, Period } from "@/lib/portal/schema";
+import { needsGreeting, type Draft, type Period } from "@/lib/portal/schema";
+import { formatShortDate } from "@/lib/time";
 import { HolidayEditModal, HolidaysModal, HoursModal, ShutdownModal, type ModalCtx } from "./arrangement-modals";
-import { PortalFlow, type FlowCtx } from "./flow";
+import { CallsDialog } from "./dialogs/calls-dialog";
+import { GreetingDialog, greetingCtxOf } from "./dialogs/greeting-dialog";
+import { newIdempotencyKey, ReviewDialog, type ReviewTarget } from "./dialogs/review-dialog";
 import { OverlapDialog } from "./overlap-dialog";
+import type { FlowCtx } from "./types";
 import { usePortalDraft } from "./use-draft";
 
 type Submitted = { revisionNumber: number; submittedAt: string; draft: Draft } | null;
@@ -33,6 +40,7 @@ type Open =
   | { kind: "holidays" }
   | { kind: "holiday"; period: Period; isNew: boolean }
   | null;
+type Dialog = "review" | "calls" | "greeting" | null;
 type Toast = { text: string; undo?: () => void };
 
 const subscribeDesktop = (cb: () => void) => {
@@ -70,16 +78,35 @@ export function PortalWorkspace({
 }) {
   const startsOnConfirm = intent === "normal" && !initial.submitted && !initial.draft.operation;
   const sync = usePortalDraft(startsOnConfirm ? { ...initial.draft, operation: "normal", step: 4 } : initial.draft, initial.version);
-  const { draft, setDraft } = sync;
+  const { draft, setDraft, setDraftSilent } = sync;
+  const gctx = useMemo(() => greetingCtxOf(ctx), [ctx]);
+  // Keep the recommended wording in step with the dates and call handling, whichever dialog changed them.
+  useGreetingTemplateSync(draft, setDraftSilent, gctx);
+  const validationCtx = useMemo(
+    () => ({
+      timezone: ctx.timezone,
+      campaignStart: ctx.campaign.periodStart,
+      campaignEnd: ctx.campaign.periodEnd,
+      today: ctx.today,
+      allowedLocationIds: ctx.locations.map((l) => l.id),
+      allowedPhoneSystemIds: ctx.phoneSystems.map((p) => p.id),
+    }),
+    [ctx],
+  );
   const [submitted, setSubmitted] = useState<Submitted>(initial.submitted);
   const [responseStatus, setResponseStatus] = useState(initial.responseStatus);
   const [implementationStatus, setImplementationStatus] = useState(initial.implementationStatus);
   const [view, setViewState] = useState<PortalView>(initialView);
-  const [editing, setEditing] = useState(startsOnConfirm);
+  const [dialog, setDialog] = useState<Dialog>(startsOnConfirm ? "review" : null);
+  /** True while a calls/greeting dialog was opened from the review, so closing it returns there. */
+  const [resumeReview, setResumeReview] = useState(false);
+  const idem = useRef(newIdempotencyKey());
   const [month, setMonth] = useState(() => {
     // Open on the month of the next arrangement, so returning customers see their plans straight away.
     const next = initial.draft.periods.filter((p) => p.endDate >= ctx.today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
-    return monthOf(next && next.startDate > ctx.today ? next.startDate : ctx.today);
+    if (next && next.startDate > ctx.today) return monthOf(next.startDate);
+    // Nothing planned yet: open on the campaign's dates when they're still ahead, so the first screen is the one that matters.
+    return monthOf(!next && ctx.campaign.periodStart > ctx.today ? ctx.campaign.periodStart : ctx.today);
   });
   const [selection, setSelection] = useState<CalendarSelection>({ kind: "none" });
   const [open, setOpen] = useState<Open>(null);
@@ -90,7 +117,6 @@ export function PortalWorkspace({
 
   function setView(v: PortalView) {
     setViewState(v);
-    setEditing(false);
     const url = new URL(window.location.href);
     if (v === "calendar") url.searchParams.delete("view");
     else url.searchParams.set("view", v);
@@ -133,6 +159,10 @@ export function PortalWorkspace({
     setDraft((d) => ({ ...d, periods: r.periods, keptHolidays: r.kept, operation: deriveOperation(r.periods, d.customHours) }));
     setOpen(null);
     if (findOverlap(r.periods, ctx.timezone)) setOverlapOpen(true);
+  }
+  /** Show the month a new or changed arrangement is in, so it never disappears off-screen. */
+  function reveal(p: Period) {
+    if (p.startDate) setMonth(monthOf(p.startDate));
   }
   function remove(p: Period) {
     const snapshot = { periods, kept };
@@ -180,19 +210,44 @@ export function PortalWorkspace({
   const others = (id?: string) => periods.filter((p) => p.id !== id);
 
   function startReview() {
-    setDraft((d) => ({ ...d, step: d.operation === "normal" ? 4 : d.periods.length ? 2 : 1 }));
-    setEditing(true);
-    window.scrollTo({ top: 0 });
+    setResumeReview(false);
+    setDialog("review");
   }
   function openAsNormal() {
     setDraft((d) => ({ ...d, operation: "normal", periods: [], keptHolidays: [], step: 4 }));
-    setEditing(true);
+    setResumeReview(false);
+    setDialog("review");
+  }
+  function openEditor(which: "calls" | "greeting", fromReview: boolean) {
+    setResumeReview(fromReview);
+    setDialog(which);
+  }
+  function closeEditor() {
+    setDialog(resumeReview ? "review" : null);
+    setResumeReview(false);
+  }
+  function saveEditor(patch: Partial<Draft>) {
+    setDraft((d) => ({ ...d, ...patch }));
+    closeEditor();
+  }
+  function editFromReview(target: ReviewTarget) {
+    if (target.kind === "calls") return openEditor("calls", true);
+    if (target.kind === "greeting") return openEditor("greeting", true);
+    // Dates live on the calendar: go back to it with the arrangement selected, so Edit is one press away.
+    setDialog(null);
+    setView("calendar");
+    const p = (target.periodId && periods.find((x) => x.id === target.periodId)) || periods[0];
+    if (p) {
+      setMonth(monthOf(p.startDate));
+      setSelection({ kind: "arrangement", periodId: p.id, date: p.startDate });
+    }
+    setToast({ text: p ? "Change your dates here, then choose Review and send." : "Add your dates on the calendar, then choose Review and send." });
   }
   function onSubmitted(info: { revisionNumber: number; submittedAt: string; draft: Draft }) {
     setSubmitted(info);
     setImplementationStatus(info.draft.operation === "normal" ? "no_change_required" : "awaiting_review");
     setResponseStatus(info.revisionNumber > 1 ? "amended" : "submitted");
-    setEditing(false);
+    setDialog(null);
     setViewState("calendar");
     const first = info.draft.periods[0];
     if (first) {
@@ -220,6 +275,14 @@ export function PortalWorkspace({
     }
   }, [detailRow, details?.print]);
 
+  // A tapped empty day (or range) on a phone: nothing there yet, so offer to add instead of opening a sheet.
+  const selStart = selection.kind === "date" ? selection.date : selection.kind === "range" ? selection.start : null;
+  const selEnd = selection.kind === "date" ? selection.date : selection.kind === "range" ? selection.end : null;
+  const emptyRange = selStart && selEnd && !periods.some((p) => p.startDate && p.startDate <= selEnd && p.endDate >= selStart) ? { start: selStart, end: selEnd } : null;
+  const sheetOpen = selection.kind !== "none" && !emptyRange;
+  const dayText = (d: string) => formatShortDate(d).split(" ").slice(1).join(" ");
+  const rangeText = (r: { start: string; end: string }) => (r.start === r.end ? dayText(r.start) : `${dayText(r.start)} – ${dayText(r.end)}`);
+
   const panel = (
     <DetailsPanel
       data={data}
@@ -230,11 +293,14 @@ export function PortalWorkspace({
       onEdit={edit}
       onViewRequest={() => setDetails({ reference: initial.reference, print: false })}
       onReviewAndSend={startReview}
+      onEditCalls={() => openEditor("calls", false)}
+      onEditGreeting={() => openEditor("greeting", false)}
       onClearSelection={() => setSelection({ kind: "none" })}
     />
   );
 
   const titles: Record<PortalView, string> = { calendar: "Calendar", requests: "My requests", history: "Request history", help: "Help and support" };
+  const greetingApplies = draft.operation !== "normal" && needsGreeting(draft.callOption ?? undefined);
   const canSend = hasUnsentChanges && (periods.length > 0 || draft.operation === "normal");
   const actions = (
     <div className="flex items-center gap-2">
@@ -244,26 +310,37 @@ export function PortalWorkspace({
         </Button>
       )}
       {canSend && view === "calendar" && (
-        <Button variant="secondary" size="sm" onPress={startReview}>
-          Review and send
+        <Button variant="secondary" size="sm" aria-label="Review and send" onPress={startReview}>
+          <span className="max-sm:hidden">Review and </span>
+          <span className="sm:hidden">Send</span>
+          <span className="max-sm:hidden">send</span>
         </Button>
       )}
-      <Button variant="primary" aria-label="Add arrangements" size="sm" leadingIcon={<CalendarPlus aria-hidden />} onPress={() => setOpen({ kind: "add" })}>
-        <span className="max-sm:hidden">Add arrangements</span>
-        <span className="sm:hidden">Add</span>
-      </Button>
+      {(view === "calendar" || view === "requests") && (
+        <Button variant="primary" aria-label="Add arrangements" size="sm" leadingIcon={<CalendarPlus aria-hidden />} onPress={() => setOpen({ kind: "add" })}>
+          <span className="max-sm:hidden">Add arrangements</span>
+          <span className="sm:hidden">Add</span>
+        </Button>
+      )}
+      {view === "calendar" && (
+        <MenuTrigger>
+          <IconButton variant="secondary" size="sm" aria-label="More actions">
+            <Ellipsis />
+          </IconButton>
+          <Menu onAction={(key) => (key === "calls" ? openEditor("calls", false) : openEditor("greeting", false))}>
+            <MenuItem id="calls" icon={<PhoneIncoming />}>
+              Edit incoming calls
+            </MenuItem>
+            {greetingApplies ? (
+              <MenuItem id="greeting" icon={<MessageSquareText />}>
+                Edit greeting
+              </MenuItem>
+            ) : null}
+          </Menu>
+        </MenuTrigger>
+      )}
     </div>
   );
-
-  if (editing) {
-    return (
-      <div className="min-h-dvh bg-app">
-        <div className="mx-auto w-full max-w-5xl px-4 pb-16 pt-8 sm:px-6">
-          <PortalFlow sync={sync} ctx={ctx} reference={initial.reference} hasSubmitted={Boolean(submitted)} onSubmitted={onSubmitted} onExit={() => setEditing(false)} />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <>
@@ -298,11 +375,21 @@ export function PortalWorkspace({
         {view === "help" && <HelpView support={support} businessName={ctx.businessName} />}
       </AppShell>
 
-      {/* Mobile: the details panel is a sheet over the calendar. */}
-      {!desktop && view === "calendar" && selection.kind !== "none" && (
-        <Modal isOpen onOpenChange={(o) => !o && setSelection({ kind: "none" })} title="Details">
+      {/* Mobile: holidays and arrangements open a bottom sheet; an empty day or range shows a compact action bar instead. */}
+      {!desktop && view === "calendar" && sheetOpen && (
+        <BottomSheet isOpen onClose={() => setSelection({ kind: "none" })} label="Details">
           {panel}
-        </Modal>
+        </BottomSheet>
+      )}
+      {!desktop && view === "calendar" && emptyRange && !open && !dialog && (
+        <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 border-t border-line bg-surface px-4 py-2 shadow-popover print:hidden">
+          <Button variant="primary" className="flex-1" onPress={() => setOpen({ kind: "shutdown", period: null, range: emptyRange })}>
+            Add shutdown for {rangeText(emptyRange)}
+          </Button>
+          <IconButton variant="ghost" aria-label="Clear selection" onPress={() => setSelection({ kind: "none" })}>
+            <X />
+          </IconButton>
+        </div>
       )}
 
       <AddArrangementsModal isOpen={open?.kind === "add"} onClose={() => setOpen((o) => (o?.kind === "add" ? null : o))} onChoose={startAdd} />
@@ -313,17 +400,23 @@ export function PortalWorkspace({
         suggested={suggested}
         others={others(open?.kind === "shutdown" ? open.period?.id : undefined)}
         ctx={modalCtx}
-        onSave={(p, alsoClosed) => commit([...upsertArrangement(periods, p, ctx.timezone), ...alsoClosed])}
+        onSave={(p, alsoClosed) => {
+          commit([...upsertArrangement(periods, p, ctx.timezone), ...alsoClosed]);
+          reveal(p);
+        }}
         onRemove={open?.kind === "shutdown" && open.period ? () => remove(open.period!) : undefined}
       />
       <HoursModal
         isOpen={open?.kind === "hours"}
         onClose={() => setOpen(null)}
         initial={open?.kind === "hours" ? open.period : null}
-        defaultDay={(open?.kind === "hours" && open.day) || ctx.today}
+        defaultDay={(open?.kind === "hours" && open.day) || (ctx.campaign.periodStart > ctx.today ? ctx.campaign.periodStart : ctx.today)}
         others={others(open?.kind === "hours" ? open.period?.id : undefined)}
         ctx={modalCtx}
-        onSave={(p) => commit(upsertArrangement(periods, p, ctx.timezone))}
+        onSave={(p) => {
+          commit(upsertArrangement(periods, p, ctx.timezone));
+          reveal(p);
+        }}
         onRemove={open?.kind === "hours" && open.period ? () => remove(open.period!) : undefined}
       />
       <HolidaysModal isOpen={open?.kind === "holidays"} onClose={() => setOpen(null)} periods={periods} kept={kept} ctx={modalCtx} onSave={(next) => commit(next)} />
@@ -332,9 +425,17 @@ export function PortalWorkspace({
         onClose={() => setOpen(null)}
         period={open?.kind === "holiday" ? open.period : null}
         ctx={modalCtx}
-        onSave={(p) => commit(upsertArrangement(periods, p, ctx.timezone))}
+        onSave={(p) => {
+          commit(upsertArrangement(periods, p, ctx.timezone));
+          reveal(p);
+        }}
         onRemove={() => (open?.kind === "holiday" && !open.isNew ? remove(open.period) : setOpen(null))}
       />
+      {dialog === "review" && (
+        <ReviewDialog sync={sync} ctx={ctx} reference={initial.reference} hasSubmitted={Boolean(submitted)} idemRef={idem} validationCtx={validationCtx} onClose={() => setDialog(null)} onEdit={editFromReview} onSubmitted={onSubmitted} />
+      )}
+      {dialog === "calls" && <CallsDialog draft={draft} ctx={ctx} onSave={saveEditor} onClose={closeEditor} />}
+      {dialog === "greeting" && <GreetingDialog draft={draft} ctx={ctx} gctx={gctx} onSave={saveEditor} onClose={closeEditor} />}
       <OverlapDialog isOpen={overlapOpen} onOpenChange={setOverlapOpen} periods={periods} timezone={ctx.timezone} onApply={(next) => setDraft((d) => ({ ...d, periods: next }))} />
       <RequestDetails
         row={detailRow}
@@ -347,7 +448,7 @@ export function PortalWorkspace({
       />
 
       {toast && (
-        <div role="status" aria-live="polite" className="fixed bottom-20 left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-lg bg-inverse px-4 py-3 text-sm text-fg-inverse shadow-popover lg:bottom-6 print:hidden">
+        <div role="status" aria-live="polite" className="fixed bottom-36 left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-lg bg-inverse px-4 py-3 text-sm text-fg-inverse shadow-popover lg:bottom-6 print:hidden">
           <Check size={16} aria-hidden />
           <span>{toast.text}</span>
           {toast.undo && (

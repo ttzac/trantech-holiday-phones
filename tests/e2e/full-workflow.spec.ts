@@ -19,7 +19,7 @@ let campaignUrl = "";
  * local developer build that has no Turnstile keys.)
  */
 async function emailedCode(): Promise<string> {
-  const db = postgres("postgres://postgres:postgres@127.0.0.1:54399/postgres", { max: 1 });
+  const db = postgres(`postgres://postgres:postgres@127.0.0.1:${process.env.E2E_DB_PORT ?? 54399}/postgres`, { max: 1 });
   try {
     const [row] = await db<{ ciphertext: string }[]>`select code_ciphertext as ciphertext from app.portal_challenges where code_ciphertext is not null order by created_at desc limit 1`;
     const [, iv, ct, tag] = row.ciphertext.split(".");
@@ -118,18 +118,19 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/portal\?intent=normal$/);
 
-  // It opens on a one-tap confirmation, but nothing is sent or saved until they press it.
-  await expect(page.getByRole("heading", { name: "Review and send" })).toBeVisible();
-  await expect(page.getByText(/doesn't need any changes/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirm: no changes needed" })).toBeVisible();
-  await page.getByRole("button", { name: "Back" }).click(); // they actually need a change
-  await expect(page.getByText(/is open as normal/)).toBeVisible();
-  await page.getByRole("button", { name: "Change my answer" }).click();
+  // It opens on a one-tap confirmation in a review dialog, but nothing is sent until they press it.
+  let review = page.getByRole("dialog", { name: "Review and send" });
+  await expect(review).toBeVisible();
+  await expect(review.getByText(/doesn't need any changes/)).toBeVisible();
+  await expect(review.getByRole("button", { name: "Confirm: no changes needed" })).toBeVisible();
+  await review.getByRole("button", { name: "Back to calendar" }).click(); // they actually need a change
+  await expect(review).toBeHidden();
+  await expect(page.getByRole("grid")).toBeVisible();
 
-  // Step 1 — no operating-mode question. "Add shutdown" opens a booking-style calendar, already set
-  // to the campaign's typical closed days, so many clients only need to confirm.
-  await expect(page.getByRole("heading", { name: "When will you be closed?" })).toBeVisible();
-  await page.getByRole("button", { name: /^Add shutdown/ }).click();
+  // Add a shutdown from the calendar. The dialog is booking-style and already set to the campaign's
+  // typical closed days, so many clients only need to confirm.
+  await page.getByRole("button", { name: "Add arrangements" }).click();
+  await page.getByRole("button", { name: /Shutdown period/ }).click();
   let dialog = page.getByRole("dialog", { name: "Add a shutdown" });
   await expect(dialog.getByText("Closed from Friday 24 December through Sunday 2 January, inclusive.")).toBeVisible();
   await expect(dialog.getByText("Phones go back to normal from Monday 3 January.")).toBeVisible();
@@ -139,40 +140,42 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await dialog.getByRole("button", { name: "Next month" }).tap();
   await dialog.getByRole("button", { name: new RegExp(` 4 January ${year + 1}`) }).tap();
   await expect(dialog.getByText("Closed from Thursday 23 December through Tuesday 4 January, inclusive.")).toBeVisible();
+  const saved = page.waitForResponse((r) => r.url().includes("/api/portal/draft") && r.ok());
   await dialog.getByRole("button", { name: "Add shutdown" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Closed all day · 13 days")).toBeVisible();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Holiday shutdown.*draft/i }).first()).toBeVisible();
+  await saved;
 
   // Refresh: the draft is still there and nothing has been submitted.
   await page.reload();
-  // They return to the calendar workspace, which shows the unsent shutdown as a draft.
   await expect(page.getByRole("grid")).toBeVisible();
   await expect(page.getByRole("button", { name: /Holiday shutdown.*draft/i }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Review and send" }).first().click();
-  await expect(page.getByRole("heading", { name: "Incoming calls" })).toBeVisible();
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByRole("heading", { name: "Your schedule" })).toBeVisible();
 
-  // Edit opens that exact shutdown; Cancel leaves it alone.
-  await page.getByRole("button", { name: "Edit Holiday shutdown" }).click();
+  // Edit opens that exact shutdown; Cancel leaves it alone. On a phone the details open in a bottom sheet.
+  await page.getByRole("button", { name: /Holiday shutdown.*draft/i }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Details" });
+  await expect(sheet.getByRole("button", { name: "Clear selection" })).toHaveCount(1);
+  await sheet.getByRole("button", { name: "Edit", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Change your shutdown" });
   await expect(dialog.getByText("Tue 4 Jan", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByText("Closed all day · 13 days")).toBeVisible();
+  await expect(dialog).toBeHidden();
 
   // On a computer, dragging across the calendar picks the range.
   await page.setViewportSize({ width: 1366, height: 900 });
-  await page.getByRole("button", { name: "Edit Holiday shutdown" }).click();
+  await page.getByRole("button", { name: /Holiday shutdown.*draft/i }).first().click();
+  await page.getByRole("complementary", { name: "Details" }).getByRole("button", { name: "Edit", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Change your shutdown" });
   await dialog.getByRole("button", { name: new RegExp(` 22 December ${year}`) }).dragTo(dialog.getByRole("button", { name: new RegExp(` 4 January ${year + 1}`) }));
   await expect(dialog.getByText("Closed from Wednesday 22 December through Tuesday 4 January, inclusive.")).toBeVisible();
   await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Closed all day · 14 days")).toBeVisible();
+  await expect(page.getByText("Closed all day · 14 days").first()).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("dialog", { name: "Details" }).getByRole("button", { name: "Clear selection" }).click(); // the selection reopens as a sheet on a phone
 
   // Different hours that clash with the shutdown offer a one-click fix.
-  await page.getByRole("button", { name: "Change opening hours" }).click();
+  await page.getByRole("button", { name: "Add arrangements" }).click();
+  await page.getByRole("button", { name: /Different opening hours/ }).click();
   dialog = page.getByRole("dialog", { name: "Change opening hours" });
   await dialog.getByRole("button", { name: new RegExp(` 29 December ${year}`) }).tap();
   await dialog.getByRole("button", { name: new RegExp(` 29 December ${year}`) }).tap();
@@ -181,27 +184,32 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(overlap).toBeVisible();
   await overlap.getByRole("button", { name: "Fix it", exact: true }).click();
   await expect(overlap).toBeHidden();
-  await expect(page.getByText("1 arrangement", { exact: true })).toBeVisible();
-  await expect(page.getByText("Some of these dates overlap")).toHaveCount(0);
-  await page.getByRole("button", { name: "Continue" }).click();
 
-  // Step 2
-  await expect(page.getByRole("heading", { name: "Incoming calls" })).toBeVisible();
-  await page.getByText("Play a holiday greeting, then take a voicemail").click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  // One review dialog, not steps. What's missing is listed, and each item opens the right editor.
+  await page.getByRole("button", { name: "Review and send" }).first().click();
+  review = page.getByRole("dialog", { name: "Review and send" });
+  await expect(review).toBeVisible();
+  await expect(review.getByRole("button", { name: "Send to TranTech" })).toBeDisabled();
+  await review.getByRole("button", { name: "Choose what should happen to incoming calls." }).click();
+  const calls = page.getByRole("dialog", { name: "Incoming calls" });
+  await expect(calls).toBeVisible();
+  await calls.getByText("Play a holiday greeting, then take a voicemail").click();
+  await calls.getByRole("button", { name: "Save" }).click();
 
-  // Step 3 — recommended wording is filled in from their dates.
-  await expect(page.getByRole("heading", { name: "Greeting" })).toBeVisible();
-  await expect(page.getByLabel("Greeting", { exact: true })).toHaveValue(/Harbourside Dental \(example\)[\s\S]*reopen on Wednesday 5 January at 8:30 am/);
-  await page.getByRole("button", { name: "Continue" }).click();
-
-  // Step 4
-  await expect(page.getByRole("heading", { name: "Review and send" })).toBeVisible();
+  // Back in the review, with the recommended greeting filled in from their dates. Greeting has its own dialog.
+  review = page.getByRole("dialog", { name: "Review and send" });
+  await expect(review.getByText(/Harbourside Dental \(example\)[\s\S]*reopen on Wednesday 5 January at 8:30 am/)).toBeVisible();
+  await review.getByRole("link", { name: /Edit what callers will hear/ }).click();
+  const greeting = page.getByRole("dialog", { name: "Greeting" });
+  await expect(greeting.getByLabel("Greeting", { exact: true })).toHaveValue(/reopen on Wednesday 5 January at 8:30 am/);
+  await greeting.getByRole("button", { name: "Cancel" }).click();
+  review = page.getByRole("dialog", { name: "Review and send" });
   // No name/email fields: contact details come from the contact who verified the invitation.
-  await expect(page.getByLabel("Your name")).toHaveCount(0);
-  await expect(page.getByLabel("Email for confirmation")).toHaveCount(0);
+  await expect(review.getByLabel("Your name")).toHaveCount(0);
+  await expect(review.getByLabel("Email for confirmation")).toHaveCount(0);
 
-  const send = page.getByRole("button", { name: "Send to TranTech" });
+  const send = review.getByRole("button", { name: "Send to TranTech" });
+  await expect(send).toBeEnabled();
   await send.dblclick();
   // They land back on the calendar workspace with honest feedback: received, not yet set up.
   await expect(page.getByRole("status").filter({ hasText: "Request received" })).toBeVisible();

@@ -11,7 +11,7 @@ export const RESPONSE_STATUS: Record<string, { label: string; tone: Tone }> = {
 
 export const IMPLEMENTATION_STATUS: Record<string, { label: string; tone: Tone; clientLabel: string }> = {
   not_started: { label: "Not started", tone: "neutral", clientLabel: "Not yet submitted" },
-  awaiting_review: { label: "Awaiting review", tone: "warning", clientLabel: "Received — TranTech will review it" },
+  awaiting_review: { label: "Needs review", tone: "warning", clientLabel: "Received — TranTech will review it" },
   awaiting_clarification: { label: "Needs client input", tone: "warning", clientLabel: "TranTech needs more detail from you" },
   ready_to_configure: { label: "Ready to configure", tone: "info", clientLabel: "Reviewed — scheduled for setup" },
   assigned: { label: "Assigned", tone: "info", clientLabel: "Reviewed — scheduled for setup" },

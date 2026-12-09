@@ -100,8 +100,10 @@ export type MonthEvent = {
   continuesBefore: boolean;
   continuesAfter: boolean;
   lane: number;
-  /** Short text for the bar: "Christmas shutdown", "Open 9am–3pm". */
+  /** Compact text for the bar: "Christmas shutdown", "9–3", "8:30–3". Complete, never clipped by the formatter. */
   label: string;
+  /** The same in words for titles, aria and details: "Christmas shutdown", "Open 9am–3pm". */
+  fullLabel: string;
   /** The arrangement's full name. */
   title: string;
   kind: "closed" | "reduced";
@@ -116,6 +118,21 @@ function shortTime(t: string): string {
   const suffix = h >= 12 && h < 24 ? "pm" : "am";
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return m ? `${h12}:${String(m).padStart(2, "0")}${suffix}` : `${h12}${suffix}`;
+}
+
+/** "9–3", "8:30–3", "9am–11am" → "9–11am", "6pm–2am": as short as stays unambiguous. */
+export function compactHours(open: string, close: string): string {
+  const parse = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return { h12: h % 12 === 0 ? 12 : h % 12, m, pm: h >= 12 && h < 24 };
+  };
+  const o = parse(open);
+  const c = parse(close);
+  const num = (t: { h12: number; m: number }) => (t.m ? `${t.h12}:${String(t.m).padStart(2, "0")}` : String(t.h12));
+  const suf = (t: { pm: boolean }) => (t.pm ? "pm" : "am");
+  if (!o.pm && c.pm) return `${num(o)}–${num(c)}`; // the usual day: morning to afternoon
+  if (o.pm === c.pm) return `${num(o)}–${num(c)}${suf(c)}`;
+  return `${num(o)}${suf(o)}–${num(c)}${suf(c)}`;
 }
 
 /** First and last local day a period touches (a closure that starts mid-day or ends at 10:00 counts those days). */
@@ -155,7 +172,8 @@ export function buildMonthEvents(opts: { weeks: string[][]; periods: Period[]; h
         continuesBefore: days.first < weekStart,
         continuesAfter: days.last > weekEnd,
         lane,
-        label: isReduced && p.dailyOpen && p.dailyClose ? `Open ${shortTime(p.dailyOpen)}–${shortTime(p.dailyClose)}` : title,
+        label: isReduced && p.dailyOpen && p.dailyClose ? compactHours(p.dailyOpen, p.dailyClose) : title,
+        fullLabel: isReduced && p.dailyOpen && p.dailyClose ? `Open ${shortTime(p.dailyOpen)}–${shortTime(p.dailyClose)}` : title,
         title,
         kind: isReduced ? "reduced" : "closed",
         status: statuses[p.id] ?? "draft",

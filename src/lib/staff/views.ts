@@ -2,10 +2,10 @@
 export const REQUEST_VIEW_LABELS = {
   all: "All",
   mine: "My work",
-  review: "Awaiting review",
+  review: "Needs review",
   client: "Awaiting client",
-  ready: "Ready to configure",
-  upcoming: "Closing soon",
+  ready: "Ready to implement",
+  upcoming: "Upcoming",
   configured: "Configured",
   completed: "Completed",
 } as const;

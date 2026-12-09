@@ -31,6 +31,8 @@ export type MonthCalendarProps = {
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const PICK_END_MS = 5000;
+/** Bars shown per week before the rest collapse into "+N more". */
+const MAX_LANES = 3;
 
 const daysIn = (month: string) => Number(addDays(shiftMonth(month, 1), -1).slice(8));
 
@@ -39,7 +41,7 @@ function statusWord(s: ArrangementStatus) {
 }
 
 function barLabel(e: MonthEvent) {
-  const what = e.kind === "closed" ? "closed" : e.label.startsWith("Open") ? `different hours, ${e.label.toLowerCase()}` : "different hours";
+  const what = e.kind === "closed" ? "closed" : e.fullLabel.startsWith("Open") ? `different hours, ${e.fullLabel.toLowerCase()}` : "different hours";
   return `${e.title}, ${what}, ${rangeLabel(e.firstDate, e.lastDate)}, ${statusWord(e.status)}`;
 }
 
@@ -109,10 +111,10 @@ const DayCell = memo(function DayCell({ date, inMonth, isToday, focused, selecte
         >
           {day}
         </span>
-        {monthWord && <span className={cx("text-xs uppercase", inMonth ? "text-fg-secondary" : "text-fg-muted")}>{monthWord}</span>}
+        {monthWord && <span className={cx("text-sm uppercase", inMonth ? "text-fg-secondary" : "text-fg-muted")}>{monthWord}</span>}
       </span>
       {holidayName && (
-        <span aria-hidden className="absolute inset-x-1 bottom-1 flex items-center gap-1 text-xs text-fg-secondary">
+        <span aria-hidden className="absolute inset-x-1 bottom-1 flex items-center gap-1 text-sm text-fg-secondary">
           <span className="size-1.5 shrink-0 rounded-full bg-fg-muted" />
           <span className="hidden truncate sm:inline">{holidayName}</span>
         </span>
@@ -129,10 +131,11 @@ function Bar({ e, selected, dragging, onPick }: { e: MonthEvent; selected: boole
       type="button"
       style={style}
       aria-label={barLabel(e)}
+      title={`${e.fullLabel}${e.status === "draft" ? " (draft)" : e.status === "confirmed" ? " (confirmed)" : ""}`}
       aria-pressed={selected}
       onClick={() => onPick(e)}
       className={cx(
-        "relative flex min-w-0 items-center gap-1 overflow-hidden px-1 text-left text-xs font-medium outline-none sm:px-1.5 sm:text-sm",
+        "relative flex min-w-0 items-center gap-1 overflow-hidden px-1 text-left text-sm font-medium outline-none sm:px-1.5",
         "before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
         dragging ? "pointer-events-none" : "pointer-events-auto",
         e.continuesBefore ? "rounded-l-none border-l-0" : "ml-0.5 rounded-l-sm",
@@ -142,9 +145,9 @@ function Bar({ e, selected, dragging, onPick }: { e: MonthEvent; selected: boole
       )}
     >
       <Icon aria-hidden className="size-2.5 shrink-0 sm:size-3" />
-      <span className="truncate">{e.label}</span>
-      {e.status === "draft" && <span className="hidden shrink-0 font-normal sm:inline">· Draft</span>}
-      {e.status === "confirmed" && <span className="hidden shrink-0 font-normal sm:inline">· Confirmed</span>}
+      <span className="min-w-0 truncate">{e.label}</span>
+      {e.status === "draft" && e.endCol > e.startCol && <span className="hidden shrink-0 font-normal sm:inline">· Draft</span>}
+      {e.status === "confirmed" && e.endCol > e.startCol && <span className="hidden shrink-0 font-normal sm:inline">· Confirmed</span>}
     </button>
   );
 }
@@ -155,6 +158,19 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
   const reduceMotion = useReducedMotion();
   const weeks = useMemo(() => monthWeeks(month), [month]);
   const events = useMemo(() => buildMonthEvents({ weeks, periods, holidays, timezone, statuses }), [weeks, periods, holidays, timezone, statuses]);
+  // Bars beyond MAX_LANES are hidden; each day they cover gets a "+N more" button instead.
+  const overflow = useMemo(
+    () =>
+      events.map((row) => {
+        const perCol = new Array<number>(7).fill(0);
+        row.forEach((e) => {
+          if (e.lane >= MAX_LANES) for (let c = e.startCol; c <= e.endCol; c++) perCol[c]++;
+        });
+        return perCol;
+      }),
+    [events],
+  );
+  const tall = useMemo(() => events.some((row) => row.some((e) => e.lane >= 2)), [events]);
   const markers = useMemo(() => holidayMarkers(holidays, periods, timezone), [holidays, periods, timezone]);
   const dayText = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -189,6 +205,8 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
 
   // "Select the last day": a first click arms a second click that completes a range.
   const [pending, setPending] = useState<string | null>(null);
+  // The prompt only makes sense while the first day is still the selection: clear it when the selection is cleared or moved elsewhere.
+  if (pending && !((selection.kind === "date" || selection.kind === "holiday") && selection.date === pending)) setPending(null);
   useEffect(() => {
     if (!pending) return;
     const t = window.setTimeout(() => setPending(null), PICK_END_MS);
@@ -372,7 +390,7 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
 
       <div className="grid grid-cols-7 border-b border-line bg-subtle" aria-hidden>
         {WEEKDAYS.map((d) => (
-          <div key={d} className="px-1 py-1.5 text-center text-xs font-medium uppercase text-fg-secondary sm:text-sm sm:normal-case">
+          <div key={d} className="px-1 py-1.5 text-center text-sm font-medium uppercase text-fg-secondary sm:normal-case">
             <span className="sm:hidden">{d[0]}</span>
             <span className="hidden sm:inline">{d.slice(0, 3)}</span>
           </div>
@@ -391,7 +409,10 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
           aria-multiselectable
           onKeyDown={onKeyDown}
           style={{ "--weeks": rows } as CSSProperties}
-          className="grid h-full min-w-0 select-none grid-rows-[repeat(var(--weeks),minmax(64px,1fr))] sm:grid-rows-[repeat(var(--weeks),minmax(96px,1fr))]"
+          className={cx(
+            "grid h-full min-w-0 select-none",
+            tall ? "grid-rows-[repeat(var(--weeks),minmax(92px,1fr))] sm:grid-rows-[repeat(var(--weeks),minmax(120px,1fr))]" : "grid-rows-[repeat(var(--weeks),minmax(64px,1fr))] sm:grid-rows-[repeat(var(--weeks),minmax(96px,1fr))]",
+          )}
         >
           {weeks.map((week, w) => (
             <div key={week[0]} role="row" className="relative grid min-h-0 grid-cols-7">
@@ -419,9 +440,28 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
               })}
               {events[w].length > 0 && (
                 <div role="presentation" className="pointer-events-none absolute inset-x-0 top-8 grid grid-cols-7 auto-rows-[16px] gap-y-0.5 sm:auto-rows-[20px]">
-                  {events[w].map((e) => (
-                    <Bar key={`${e.periodId}-${e.weekIndex}`} e={e} selected={selectedBar === e.periodId} dragging={dragging} onPick={pickBar} />
-                  ))}
+                  {events[w]
+                    .filter((e) => e.lane < MAX_LANES)
+                    .map((e) => (
+                      <Bar key={`${e.periodId}-${e.weekIndex}`} e={e} selected={selectedBar === e.periodId} dragging={dragging} onPick={pickBar} />
+                    ))}
+                  {overflow[w].map((n, c) =>
+                    n > 0 ? (
+                      <button
+                        key={`more-${c}`}
+                        type="button"
+                        style={{ gridColumn: c + 1, gridRow: MAX_LANES + 1 }}
+                        aria-label={`${n} more ${n === 1 ? "arrangement" : "arrangements"} on ${formatDate(week[c], { weekday: true, year: true })}`}
+                        onClick={() => {
+                          setFocusDate(week[c]);
+                          commitDate(week[c]);
+                        }}
+                        className="pointer-events-auto mx-0.5 truncate rounded-sm px-1 text-left text-sm font-medium text-accent-text outline-none hover:bg-subtle focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        +{n} more
+                      </button>
+                    ) : null,
+                  )}
                 </div>
               )}
             </div>

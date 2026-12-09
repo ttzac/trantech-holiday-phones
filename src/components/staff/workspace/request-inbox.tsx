@@ -10,13 +10,16 @@ import { isRequestView, type RequestViewId } from "@/lib/staff/views";
 import { deriveStatus } from "@/lib/staff/workflow";
 import { cx } from "@/utils/cx";
 import { RequestFilters } from "./request-filters";
-import { RequestListItem, type InboxRow } from "./request-list-item";
+import { RequestListItem, TABLE_COLUMNS, type InboxRow } from "./request-list-item";
 import { REQUEST_CHANGED_EVENT, type RequestChange } from "./shared";
 
 type Page = { page: number; hasMore: boolean; counts: Record<string, number>; rows: InboxRow[] };
 type State = { rows: InboxRow[]; page: number; hasMore: boolean; counts: Record<string, number>; phase: "loading" | "ready" | "error"; more: boolean; refreshing: boolean };
 
 const ROW_HEIGHT = 84;
+const TABLE_ROW_HEIGHT = 52;
+/** Container width at which the inbox switches from stacked rows to table columns. */
+const TABLE_MIN_WIDTH = 820;
 /** Loaded pages are kept per filter so going back to a view is instant, then revalidated. Cleared on reload. */
 const cache = new Map<string, Omit<State, "phase" | "more" | "refreshing">>();
 const EMPTY: State = { rows: [], page: 0, hasMore: false, counts: {}, phase: "loading", more: false, refreshing: false };
@@ -47,6 +50,8 @@ export function RequestInbox({ selectedId, className }: { selectedId: string | n
   const [draft, setDraft] = useState(q);
   const [active, setActive] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const [tableMode, setTableMode] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const keyRef = useRef(key);
   keyRef.current = key;
@@ -164,10 +169,18 @@ export function RequestInbox({ selectedId, className }: { selectedId: string | n
   }, [view, campaign, q]);
 
   /* ── Virtual list + roving keyboard focus ── */
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setTableMode((e?.contentRect.width ?? 0) >= TABLE_MIN_WIDTH));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const { rows } = state;
   // TanStack Virtual returns unmemoizable functions; the compiler skips this component, which is fine.
   // eslint-disable-next-line react-hooks/incompatible-library
-  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW_HEIGHT, overscan: 8 });
+  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => (tableMode ? TABLE_ROW_HEIGHT : ROW_HEIGHT), overscan: 8 });
+  useEffect(() => virtual.measure(), [tableMode, virtual]);
   const items = virtual.getVirtualItems();
   const lastIndex = items.length ? items[items.length - 1]!.index : -1;
   useEffect(() => {
@@ -210,12 +223,12 @@ export function RequestInbox({ selectedId, className }: { selectedId: string | n
   const awaiting = state.counts.review ?? 0;
 
   return (
-    <section aria-label="Request inbox" className={cx("flex min-h-0 flex-col border-line bg-surface lg:border-r", className)}>
+    <section ref={sectionRef} aria-label="Request inbox" className={cx("flex min-h-0 flex-col border-line bg-surface lg:border-r", className)}>
       <div className="flex flex-col gap-3 px-4 pb-3 pt-4">
         <div className="flex items-baseline justify-between gap-3">
           <h1 className="text-xl font-semibold text-fg">Requests</h1>
           <p className="tabular text-sm text-fg-secondary" aria-live="polite">
-            {state.phase === "loading" && !state.counts.review ? " " : awaiting === 0 ? "None awaiting review" : `${awaiting} awaiting review`}
+            {state.phase === "loading" && !state.counts.review ? " " : awaiting === 0 ? "Nothing to review" : `${awaiting} need review`}
           </p>
         </div>
         <div className="relative">
@@ -241,6 +254,7 @@ export function RequestInbox({ selectedId, className }: { selectedId: string | n
             </button>
           )}
         </div>
+        {!selectedId && <p className="hidden text-sm text-fg-muted lg:block">Select a request to review it, set it up in Maxo, or follow its history.</p>}
         <RequestFilters view={view} counts={state.counts} onView={(v) => setParams({ view: v })} campaignId={campaign} onClearCampaign={() => setParams({ campaign: undefined })} />
       </div>
 
@@ -264,10 +278,16 @@ export function RequestInbox({ selectedId, className }: { selectedId: string | n
           />
         )}
         {state.phase === "ready" && rows.length > 0 && (
+          <div className="flex h-full min-h-0 flex-col">
+          {tableMode && (
+            <div aria-hidden className={cx("grid gap-x-4 border-b border-line bg-subtle px-4 py-2 text-label text-fg-muted", TABLE_COLUMNS)}>
+              <span>Customer</span><span>Holiday / arrangement</span><span>Closure dates</span><span>Required by</span><span>Status</span><span>Technician</span>
+            </div>
+          )}
           <div
             ref={scrollRef}
             onKeyDown={onKeyDown}
-            className={cx("h-full overflow-y-auto overscroll-contain transition-opacity duration-150", state.refreshing && "opacity-70")}
+            className={cx("min-h-0 flex-1 overflow-y-auto overscroll-contain transition-opacity duration-150", state.refreshing && "opacity-70")}
             aria-busy={state.refreshing}
           >
             <ul role="list" aria-label={`${rows.length}${state.hasMore ? "+" : ""} requests`} className="relative" style={{ height: virtual.getTotalSize() }}>
@@ -281,12 +301,15 @@ export function RequestInbox({ selectedId, className }: { selectedId: string | n
                     selected={row.id === selectedId}
                     tabbable={v.index === tabbable}
                     index={v.index}
+                    layout={tableMode ? "table" : "stack"}
+                    compact={Boolean(selectedId)}
                     style={{ height: v.size, transform: `translateY(${v.start}px)` }}
                   />
                 );
               })}
             </ul>
             {state.more && <p className="py-3 text-center text-sm text-fg-muted">Loading more…</p>}
+          </div>
           </div>
         )}
         {state.phase === "ready" && state.refreshing && <span className="sr-only">Updating list</span>}

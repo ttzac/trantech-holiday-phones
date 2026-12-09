@@ -1,6 +1,6 @@
 "use client";
 
-import { Mic, RotateCcw, Square, Trash2, Upload, Check } from "lucide-react";
+import { Mic, Pause, Play, RotateCcw, Square, Trash2, Upload, Check } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FileTrigger } from "react-aria-components";
 import { Alert } from "@/components/ui/alert";
@@ -13,6 +13,9 @@ const RECORDER_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs
 
 /** URL the portal uses to play back the client's own saved greeting. */
 export const portalAudioUrl = (id: string) => `/api/portal/greeting-audio?id=${encodeURIComponent(id)}`;
+
+export type GreetingAudioEndpoints = { upload: string; remove: string; urlFor: (id: string) => string };
+const PORTAL_ENDPOINTS: GreetingAudioEndpoints = { upload: "/api/portal/greeting-audio", remove: "/api/portal/greeting-audio/remove", urlFor: portalAudioUrl };
 
 const subscribeNothing = () => () => {};
 const canRecordNow = () => typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
@@ -33,7 +36,7 @@ const UPLOAD_ERRORS: Record<string, string> = {
  * Record in the browser or upload a file. A recording is only counted once the server has accepted it:
  * `onChange` is called with the saved details after a successful upload, never before.
  */
-export function GreetingAudioInput({ value, onChange, error }: { value: GreetingAudio | null; onChange: (a: GreetingAudio | null) => void; error?: string | null }) {
+export function GreetingAudioInput({ value, onChange, error, endpoints = PORTAL_ENDPOINTS }: { value: GreetingAudio | null; onChange: (a: GreetingAudio | null) => void; error?: string | null; endpoints?: GreetingAudioEndpoints }) {
   const supported = useSyncExternalStore(subscribeNothing, canRecordNow, () => true);
   const [phase, setPhase] = useState<Phase>("idle");
   const [elapsed, setElapsed] = useState(0);
@@ -151,7 +154,7 @@ export function GreetingAudioInput({ value, onChange, error }: { value: Greeting
     setPhase("uploading");
     try {
       const type = (blob.type.split(";")[0] || "audio/webm").toLowerCase();
-      const res = await fetch("/api/portal/greeting-audio", {
+      const res = await fetch(endpoints.upload, {
         method: "POST",
         headers: {
           "Content-Type": type.startsWith("audio/") ? type : "audio/webm",
@@ -193,7 +196,7 @@ export function GreetingAudioInput({ value, onChange, error }: { value: Greeting
     setProblem(null);
     setPhase("removing");
     try {
-      const res = await fetch("/api/portal/greeting-audio/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: value.id }) });
+      const res = await fetch(endpoints.remove, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: value.id }) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) {
         setProblem({ title: "We couldn't remove that recording", detail: "Please try again." });
@@ -256,7 +259,7 @@ export function GreetingAudioInput({ value, onChange, error }: { value: Greeting
             Greeting saved{value.durationMs !== null ? ` (${formatDuration(value.durationMs)})` : ""}
             {value.source === "uploaded" && value.name ? <span className="font-normal text-fg-secondary"> · {value.name}</span> : null}
           </p>
-          <audio controls preload="metadata" src={portalAudioUrl(value.id)} className="w-full" aria-label="Your saved greeting" />
+          <audio controls preload="metadata" src={endpoints.urlFor(value.id)} className="w-full" aria-label="Your saved greeting" />
           <div className="flex flex-wrap gap-2">
             {supported && (
               <Button leadingIcon={<Mic aria-hidden />} isDisabled={busy} onPress={startRecording}>
@@ -287,6 +290,74 @@ export function GreetingAudioInput({ value, onChange, error }: { value: Greeting
         {" "}Recording starts only when you press the button.
       </p>
       {error && <p className="text-sm font-medium text-error-text">{error}</p>}
+    </div>
+  );
+}
+
+/** Small playback control for a saved greeting. Never autoplays; nothing loads until it is pressed. */
+export function GreetingPlayer({ src, durationMs, label = "Greeting recording" }: { src: string; durationMs?: number | null; label?: string }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [total, setTotal] = useState<number | null>(durationMs ?? null);
+  const [failed, setFailed] = useState(false);
+
+  async function toggle() {
+    const el = ref.current;
+    if (!el) return;
+    if (!el.paused) {
+      el.pause();
+      return;
+    }
+    setFailed(false);
+    try {
+      await el.play();
+    } catch {
+      setFailed(true);
+      setPlaying(false);
+    }
+  }
+
+  const pct = total && total > 0 ? Math.min(100, (time / total) * 100) : 0;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <Button size="sm" aria-label={playing ? `Pause ${label}` : `Play ${label}`} leadingIcon={playing ? <Pause aria-hidden /> : <Play aria-hidden />} onPress={toggle}>
+          {playing ? "Pause" : "Play"}
+        </Button>
+        <div role="progressbar" aria-label={`${label} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-subtle ring-1 ring-inset ring-line">
+          <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+        </div>
+        <span className="text-sm tabular-nums text-fg-secondary">
+          {formatDuration(time)}
+          {total !== null ? ` / ${formatDuration(total)}` : ""}
+        </span>
+      </div>
+      <audio
+        ref={ref}
+        src={src}
+        preload="none"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => {
+          setPlaying(false);
+          setTime(0);
+        }}
+        onTimeUpdate={(e) => setTime(Math.round(e.currentTarget.currentTime * 1000))}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d)) setTotal(Math.round(d * 1000));
+        }}
+        onError={() => {
+          setFailed(true);
+          setPlaying(false);
+        }}
+      />
+      {failed && (
+        <p role="alert" className="text-sm font-medium text-error-text">
+          Couldn&apos;t load the recording — try again
+        </p>
+      )}
     </div>
   );
 }
