@@ -19,6 +19,8 @@ export function StaffShell({ name, role, counts, signOutAction, localMode, child
   const pathname = usePathname();
   const workspace = pathname === "/app/requests" || pathname.startsWith("/app/requests/");
   const overview = pathname === "/app";
+  // Tools that need room (side-by-side editor and preview) use the whole width instead of the centred column.
+  const wide = overview || pathname === "/app/settings/email-templates";
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
   const [lastPath, setLastPath] = useState(pathname);
@@ -77,8 +79,8 @@ export function StaffShell({ name, role, counts, signOutAction, localMode, child
         {workspace ? (
           <main className="min-h-0 min-w-0 flex-1">{children}</main>
         ) : (
-          <main className={cx("min-w-0 flex-1 px-4 pb-16 pt-6 sm:px-6 lg:pt-8", overview ? "lg:px-8" : "lg:px-10")}>
-            <div className={overview ? "max-w-[1800px]" : "mx-auto max-w-[1280px]"}>{children}</div>
+          <main className={cx("min-w-0 flex-1 px-4 pb-16 pt-6 sm:px-6 lg:pt-8", wide ? "lg:px-8" : "lg:px-10")}>
+            <div className={wide ? "w-full" : "mx-auto max-w-[1280px]"}>{children}</div>
           </main>
         )}
       </div>

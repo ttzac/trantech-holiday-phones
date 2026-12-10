@@ -24,15 +24,16 @@ export interface ModalProps extends Omit<ModalOverlayProps, "children" | "classN
   footerNote?: ReactNode;
   /** `modal` is 560px centered; `drawer` is 480px full-height docked right. */
   variant?: "modal" | "drawer";
-  /** Modal width: `md` 560px (default) or `lg` 760px. `lg` fills the screen on phones. */
-  size?: "md" | "lg";
+  /** Modal width: `md` 560px (default), `lg` 760px or `xl` 1200px and 92% of the screen height. `lg` and `xl` fill the screen on phones. */
+  size?: "md" | "lg" | "xl";
   children?: ReactNode;
 }
 
 /** Shared header/footer parts for dialogs and drawers. */
 export function Modal({ title, description, footer, footerNote, variant = "modal", size = "md", children, ...props }: ModalProps) {
   const drawer = variant === "drawer";
-  const large = !drawer && size === "lg";
+  const xl = !drawer && size === "xl";
+  const large = !drawer && (size === "lg" || xl);
   return (
     <ModalOverlay
       {...props}
@@ -46,7 +47,7 @@ export function Modal({ title, description, footer, footerNote, variant = "modal
         className={cx(
           drawer ? "drawer-motion" : "dialog-motion",
           "flex flex-col bg-surface shadow-popover outline-none",
-          drawer ? "h-full w-full max-w-[480px]" : large ? "h-dvh w-full sm:h-auto sm:max-h-[90vh] sm:max-w-[760px] sm:rounded-lg" : "max-h-[85vh] w-full max-w-[560px] rounded-lg",
+          drawer ? "h-full w-full max-w-[480px]" : xl ? "h-dvh w-full sm:h-[92vh] sm:max-w-[1200px] sm:rounded-lg" : large ? "h-dvh w-full sm:h-auto sm:max-h-[90vh] sm:max-w-[760px] sm:rounded-lg" : "max-h-[85vh] w-full max-w-[560px] rounded-lg",
         )}
       >
         <Dialog className="flex min-h-0 flex-1 flex-col outline-none">

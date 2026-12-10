@@ -1,18 +1,21 @@
 "use client";
 
-import { AlertTriangle, Braces, CheckCircle2, History, Monitor, RotateCcw, Save, Smartphone, Sparkles } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, Mail, RotateCcw, Save } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { fillTemplate, sampleValues, validateTemplate, type TemplateSpec } from "@/lib/email/custom";
 import { cx } from "@/utils/cx";
 import { resetEmailTemplate, saveEmailTemplate } from "./actions";
 import { CodeEditor, type CodeEditorHandle } from "./code-editor";
+
+const FIXED_VARIABLES = ["baseUrl", "logoUrl", "link", "linkNormal", "linkChange"];
 
 export type DesignerTemplate = {
   spec: TemplateSpec;
@@ -61,6 +64,8 @@ export function TemplateDesigner({ templates, baseUrl }: { templates: DesignerTe
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(templates.map((t) => [t.spec.kind, initialDraft(t)])));
   // What is stored right now, to tell whether there are unsaved changes.
   const [baseline, setBaseline] = useState<Record<string, Draft | null>>(() => Object.fromEntries(templates.map((t) => [t.spec.kind, t.custom ? { subject: t.custom.subject, html: t.custom.html, enabled: t.custom.enabled } : null])));
+  // Values the preview uses for each variable, editable per email. Starts from the built-in samples.
+  const [overrides, setOverrides] = useState<Record<string, Record<string, string>>>({});
   const [device, setDevice] = useState("desktop");
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -120,7 +125,9 @@ export function TemplateDesigner({ templates, baseUrl }: { templates: DesignerTe
       live = false;
     };
   }, []);
-  const values = useMemo<Record<string, string>>(() => ({ ...sampleValues(template.spec, origin), ...(logo ? { logoUrl: logo } : {}) }), [template.spec, origin, logo]);
+  const kindOverrides = overrides[activeKind];
+  const values = useMemo<Record<string, string>>(() => ({ ...sampleValues(template.spec, origin), ...(logo ? { logoUrl: logo } : {}), ...kindOverrides }), [template.spec, origin, logo, kindOverrides]);
+  const baseSamples = useMemo(() => sampleValues(template.spec, origin), [template.spec, origin]);
   const previewHtml = useMemo(() => fillTemplate(deferredHtml, values), [deferredHtml, values]);
   const previewSubject = useMemo(() => fillTemplate(draft.subject, values).replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"'), [draft.subject, values]);
   const prompt = useMemo(() => aiPrompt(template, draft.html), [template, draft.html]);
@@ -154,213 +161,202 @@ export function TemplateDesigner({ templates, baseUrl }: { templates: DesignerTe
     return b.enabled ? { label: "Custom", tone: "success" as const } : { label: "Off", tone: "warning" as const };
   };
 
+  const [panel, setPanel] = useState("variables");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const paneHeight = "h-[560px] xl:h-[calc(100dvh-10.5rem)] xl:min-h-[520px]";
+  const options = templates.map((t) => {
+    const s = statusOf(t);
+    const d = drafts[t.spec.kind]!;
+    const b = baseline[t.spec.kind];
+    const changed = b ? b.subject !== d.subject || b.html !== d.html || b.enabled !== d.enabled : d.html !== t.defaultHtml || d.subject !== t.spec.defaultSubject;
+    return { value: t.spec.kind, label: `${t.spec.label}${s.label === "Built-in" ? "" : ` · ${s.label}`}${changed ? " · unsaved" : ""}` };
+  });
+
   return (
-    <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
-      {/* Email list */}
-      <nav aria-label="Emails" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
-        {templates.map((t) => {
-          const active = t.spec.kind === activeKind;
-          const s = statusOf(t);
-          const d = drafts[t.spec.kind]!;
-          const b = baseline[t.spec.kind];
-          const changed = b ? b.subject !== d.subject || b.html !== d.html || b.enabled !== d.enabled : d.html !== t.defaultHtml || d.subject !== t.spec.defaultSubject;
-          return (
-            <button
-              key={t.spec.kind}
-              type="button"
-              aria-current={active ? "true" : undefined}
-              onClick={() => {
-                setActiveKind(t.spec.kind);
-                setNotice(null);
-              }}
-              className={cx(
-                "flex shrink-0 flex-col items-start gap-1 rounded-[12px] border px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-accent/25 lg:w-full",
-                active ? "border-accent-soft-border bg-accent-soft" : "border-line bg-surface hover:bg-subtle",
-              )}
-            >
-              <span className="flex w-full items-center justify-between gap-2">
-                <span className={cx("text-base font-medium", active ? "text-accent-text" : "text-fg")}>{t.spec.label}</span>
-                <span className="flex items-center gap-1.5">
-                  {changed && <span className="size-2 rounded-full bg-warning" title="Unsaved changes" />}
-                  <Badge tone={s.tone}>{s.label}</Badge>
+    <div className="flex min-w-0 flex-col gap-3">
+      {/* One toolbar: pick the email, edit the subject, act. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          aria-label="Email to design"
+          size="sm"
+          className="w-[250px]"
+          options={options}
+          value={activeKind}
+          onChange={(k) => {
+            setActiveKind(k as typeof activeKind);
+            setNotice(null);
+          }}
+        />
+        <Input aria-label="Subject line" placeholder="Subject line (variables work here too)" icon={<Mail aria-hidden />} value={draft.subject} onChange={(subject) => setDraft({ subject })} maxLength={300} className="min-w-[240px] flex-1" />
+        <Switch isSelected={draft.enabled} onChange={(enabled) => setDraft({ enabled })} aria-label="Send this custom design instead of the built-in email">
+          Use this design
+        </Switch>
+        <span aria-hidden className="mx-1 hidden h-5 w-px bg-line md:block" />
+        <Button size="sm" leadingIcon={<Eye aria-hidden />} onPress={() => setPreviewOpen(true)}>
+          Preview
+        </Button>
+        <CopyButton text={prompt} label="ChatGPT prompt" copiedLabel="Prompt copied" size="sm" />
+        <Button size="sm" variant="ghost" iconOnly aria-label={isCustom ? "Go back to the built-in design" : "Discard edits"} leadingIcon={<RotateCcw aria-hidden />} onPress={reset} isDisabled={pending || (!isCustom && !dirty)} />
+        <Button size="sm" variant="primary" leadingIcon={<Save aria-hidden />} onPress={save} isPending={pending} isDisabled={pending || problems.length > 0 || (!dirty && isCustom)}>
+          {dirty ? "Save changes" : "Saved"}
+        </Button>
+      </div>
+
+      {notice && <Alert size="sm" tone={notice.tone} title={notice.text} />}
+
+      <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <section aria-label="Template code" className={cx("flex min-w-0 flex-col overflow-hidden rounded-[12px] border border-line-strong bg-inverse", paneHeight)}>
+          <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 text-sm text-fg-disabled">
+            <span className="font-medium">{template.spec.label} · HTML</span>
+            <span className="flex items-center gap-3">
+              {problems.length === 0 ? (
+                <span className="flex items-center gap-1.5 text-success">
+                  <CheckCircle2 className="size-4" aria-hidden /> Checks passed
                 </span>
-              </span>
-              <span className="hidden text-sm text-fg-secondary lg:block">{t.spec.description}</span>
-            </button>
-          );
-        })}
-        <p className="hidden px-1 pt-2 text-sm text-fg-muted lg:block">Staff and helpdesk emails always use the built-in design.</p>
-      </nav>
-
-      {/* Workspace */}
-      <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-fg">{template.spec.label}</h2>
-            <p className="text-base text-fg-secondary">{template.spec.when}</p>
+              ) : (
+                <span className="flex items-center gap-1.5 text-warning">
+                  <AlertTriangle className="size-4" aria-hidden /> {problems.length} to fix
+                </span>
+              )}
+              <span className="tabular">{draft.html.length.toLocaleString("en-AU")} chars</span>
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Switch isSelected={draft.enabled} onChange={(enabled) => setDraft({ enabled })} aria-label="Send this custom design">
-              Send this design
-            </Switch>
-            <CopyButton text={prompt} label="Copy prompt for ChatGPT" copiedLabel="Prompt copied" size="sm" />
-            <Button size="sm" variant="ghost" leadingIcon={<RotateCcw aria-hidden />} onPress={reset} isDisabled={pending || (!isCustom && !dirty)}>
-              {isCustom ? "Back to built-in" : "Discard edits"}
-            </Button>
-            <Button size="sm" variant="primary" leadingIcon={<Save aria-hidden />} onPress={save} isPending={pending} isDisabled={pending || problems.length > 0 || (!dirty && isCustom)}>
-              {isCustom ? "Save changes" : "Save custom design"}
-            </Button>
-          </div>
-        </div>
-
-        {notice && <Alert size="sm" tone={notice.tone} title={notice.text} />}
-
-        {!isCustom && (
-          <Alert tone="info" title="You're looking at the built-in design.">
-            Edit it directly, or click “Copy prompt for ChatGPT”, ask for the look you want, paste the new HTML below and save. Until you save, nothing changes.
-          </Alert>
-        )}
-        {isCustom && !draft.enabled && (
-          <Alert tone="warning" title="This design is saved but switched off.">
-            The built-in email is still being sent. Turn on “Send this design” and save to use it.
-          </Alert>
-        )}
-
-        <Input label="Subject line" value={draft.subject} onChange={(subject) => setDraft({ subject })} description="Variables work here too. Leave it empty to keep the standard subject." maxLength={300} />
-
-        <div className="grid gap-4 xl:grid-cols-2">
-          {/* Code */}
-          <section aria-label="Template code" className="flex min-w-0 flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-medium text-fg">HTML</h3>
-              <span className="tabular text-sm text-fg-muted">{draft.html.length.toLocaleString("en-AU")} characters</span>
-            </div>
-            <CodeEditor label="Email HTML" value={draft.html} onChange={(html) => setDraft({ html })} onReady={(h) => (editor.current = h)} className="h-[620px]" />
-          </section>
-
-          {/* Preview */}
-          <section aria-label="Preview" className="flex min-w-0 flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-medium text-fg">Live preview</h3>
-              <SegmentedControl
-                aria-label="Preview size"
-                size="sm"
-                value={device}
-                onChange={setDevice}
-                options={[
-                  { id: "desktop", label: "Desktop" },
-                  { id: "mobile", label: "Mobile" },
-                ]}
-              />
-            </div>
-            <div className="flex h-[620px] min-w-0 flex-col overflow-hidden rounded-[10px] border border-line-strong bg-muted">
-              <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-2.5">
-                {device === "mobile" ? <Smartphone className="size-4 shrink-0 text-fg-muted" aria-hidden /> : <Monitor className="size-4 shrink-0 text-fg-muted" aria-hidden />}
-                <div className="min-w-0 text-sm">
-                  <div className="truncate font-medium text-fg">{previewSubject || template.spec.defaultSubject}</div>
-                  <div className="truncate text-fg-muted">
-                    {values.companyName} · to {values.contactName ? `${values.contactName}` : "the client"} · sample data
-                  </div>
-                </div>
-              </div>
-              <div className="flex min-h-0 flex-1 justify-center overflow-auto p-3">
-                {/* sandbox="" means no scripts, no forms, no top navigation: a pasted template can't do anything but display. */}
-                <iframe
-                  title={`Preview of the ${template.spec.label} email`}
-                  sandbox=""
-                  srcDoc={previewHtml}
-                  className={cx("h-full min-h-full rounded-[10px] border border-line bg-white shadow-sm transition-[width] duration-300", device === "mobile" ? "w-[375px] max-w-full" : "w-full")}
-                />
-              </div>
-            </div>
-          </section>
-        </div>
-
-        {/* Checks */}
-        {problems.length > 0 ? (
-          <Alert tone="error" title={problems.length === 1 ? "One thing to fix before you can save" : `${problems.length} things to fix before you can save`}>
-            <ul className="mt-1 list-disc pl-5">
+          {problems.length > 0 && (
+            <ul role="alert" className="shrink-0 list-disc border-b border-white/10 bg-error-soft py-2 pl-8 pr-3 text-sm text-error-text">
               {problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}
             </ul>
-          </Alert>
-        ) : (
-          <p className="flex items-center gap-2 text-sm text-success-text">
-            <CheckCircle2 className="size-4" aria-hidden /> Template checks passed: every variable is recognised{template.spec.requiresOneOf.length ? " and the link is in place" : ""}.
-          </p>
-        )}
+          )}
+          <CodeEditor label="Email HTML" value={draft.html} onChange={(html) => setDraft({ html })} onReady={(h) => (editor.current = h)} className="min-h-0 flex-1 rounded-none border-0" />
+        </section>
 
-        <div className="grid gap-4 xl:grid-cols-2">
-          {/* Variables */}
-          <section aria-label="Variables" className="rounded-[12px] border border-line bg-surface p-4">
-            <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-fg">
-              <Braces className="size-4 text-fg-secondary" aria-hidden /> Variables
-            </h3>
-            <p className="mb-3 text-sm text-fg-secondary">
-              Click one to put it where your cursor is. Wrap optional parts in <code className="font-mono text-fg">{"{{#if name}}…{{/if}}"}</code> so they vanish when empty.
-            </p>
-            <ul className="flex flex-col gap-1.5">
-              {template.spec.variables.map((v) => (
-                <li key={v.key} className="flex items-start gap-2">
-                  <button
-                    type="button"
-                    onClick={() => editor.current?.insertAtCursor(`{{${v.key}}}`)}
-                    className="shrink-0 rounded-md bg-accent-soft px-2 py-0.5 font-mono text-sm text-accent-text outline-none hover:bg-accent-soft-border focus-visible:ring-3 focus-visible:ring-accent/25"
-                  >
-                    {`{{${v.key}}}`}
-                  </button>
-                  <span className="pt-0.5 text-sm text-fg-secondary">{v.label}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {/* How it works + history */}
-          <div className="flex flex-col gap-4">
-            <section aria-label="How to use ChatGPT" className="rounded-[12px] border border-line bg-surface p-4">
-              <h3 className="mb-2 flex items-center gap-2 text-base font-medium text-fg">
-                <Sparkles className="size-4 text-fg-secondary" aria-hidden /> Redesign it with ChatGPT
-              </h3>
-              <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-fg-secondary">
-                <li>Click “Copy prompt for ChatGPT”. It already contains the current HTML and the rules.</li>
-                <li>Paste it into ChatGPT and replace the line in &lt;&lt;&lt; &gt;&gt;&gt; with what you want changed.</li>
-                <li>Copy the HTML it gives back and paste it over the code here. The preview updates as you paste.</li>
-                <li>Fix anything the checks flag, then save. You can restore any earlier version below.</li>
-              </ol>
-            </section>
-
-            <section aria-label="Version history" className="rounded-[12px] border border-line bg-surface p-4">
-              <h3 className="mb-2 flex items-center gap-2 text-base font-medium text-fg">
-                <History className="size-4 text-fg-secondary" aria-hidden /> Saved versions
-              </h3>
-              {template.versions.length === 0 ? (
-                <p className="text-sm text-fg-secondary">Nothing saved yet. Each save is kept here so a bad paste is never final.</p>
-              ) : (
-                <ul className="flex flex-col divide-y divide-line-subtle">
-                  {template.versions.map((v, i) => (
-                    <li key={v.id} className="flex items-center justify-between gap-3 py-2">
-                      <span className="text-sm text-fg-secondary">
-                        <span className="text-fg">{fmt(v.createdAt)}</span>
-                        {v.savedBy ? ` · ${v.savedBy}` : ""}
-                        {i === 0 && " · latest"}
-                      </span>
-                      <Button size="2xs" variant="ghost" onPress={() => setDraft({ html: v.html, subject: v.subject })}>
-                        Load
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {isCustom && saved && (
-                <p className="mt-2 flex items-center gap-1.5 text-sm text-fg-muted">
-                  <AlertTriangle className="size-3.5" aria-hidden /> “Load” puts a version in the editor. It isn&apos;t live until you save.
+        <aside aria-label="Variables, versions and help" className={cx("flex min-w-0 flex-col overflow-hidden rounded-[12px] border border-line bg-surface", "h-[440px] xl:h-[calc(100dvh-10.5rem)] xl:min-h-[520px]")}>
+          <div className="shrink-0 border-b border-line px-3 py-2.5">
+            <SegmentedControl
+              aria-label="Side panel"
+              size="sm"
+              value={panel}
+              onChange={setPanel}
+              className="w-full [&>*]:flex-1"
+              options={[
+                { id: "variables", label: "Variables" },
+                { id: "versions", label: "Versions" },
+                { id: "help", label: "Help" },
+              ]}
+            />
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            {panel === "variables" && (
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-fg-secondary">
+                  Click a name to insert it at your cursor. Type in a box to try the preview with other data (never sent). Hide optional parts with <code className="font-mono text-fg">{"{{#if name}}…{{/if}}"}</code>.
                 </p>
-              )}
-            </section>
+                {kindOverrides && Object.keys(kindOverrides).length > 0 && (
+                  <Button size="2xs" variant="ghost" className="self-start" onPress={() => setOverrides((o) => ({ ...o, [activeKind]: {} }))}>
+                    Reset preview values
+                  </Button>
+                )}
+                <ul className="flex flex-col divide-y divide-line-subtle">
+                  {template.spec.variables.map((v) => {
+                    const editable = !FIXED_VARIABLES.includes(v.key);
+                    const current = kindOverrides?.[v.key] ?? baseSamples[v.key] ?? "";
+                    return (
+                      <li key={v.key} className="flex flex-col gap-1 py-2.5 first:pt-0">
+                        <button
+                          type="button"
+                          title={v.label}
+                          onClick={() => editor.current?.insertAtCursor(`{{${v.key}}}`)}
+                          className="self-start rounded-md bg-accent-soft px-2 py-0.5 font-mono text-sm text-accent-text outline-none hover:bg-accent-soft-border focus-visible:ring-3 focus-visible:ring-accent/25"
+                        >
+                          {`{{${v.key}}}`}
+                        </button>
+                        <span className="text-sm text-fg-secondary">{v.label}</span>
+                        {editable && (
+                          <input
+                            aria-label={`Preview value for ${v.key}`}
+                            value={current}
+                            onChange={(e) => setOverrides((o) => ({ ...o, [activeKind]: { ...o[activeKind], [v.key]: e.target.value } }))}
+                            className="h-8 min-w-0 rounded-md border border-line-strong bg-surface px-2.5 text-sm text-fg outline-none focus:border-accent focus:ring-3 focus:ring-accent/25"
+                          />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {panel === "versions" && (
+              <div className="flex flex-col gap-2">
+                {template.versions.length === 0 ? (
+                  <p className="text-sm text-fg-secondary">Nothing saved yet. Every save is kept here so a bad paste is never final.</p>
+                ) : (
+                  <ul className="flex flex-col divide-y divide-line-subtle">
+                    {template.versions.map((v, i) => (
+                      <li key={v.id} className="flex items-center justify-between gap-3 py-2">
+                        <span className="text-sm text-fg-secondary">
+                          <span className="text-fg">{fmt(v.createdAt)}</span>
+                          {v.savedBy ? ` · ${v.savedBy}` : ""}
+                          {i === 0 && " · latest"}
+                        </span>
+                        <Button size="2xs" variant="ghost" onPress={() => setDraft({ html: v.html, subject: v.subject })}>
+                          Load
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-sm text-fg-muted">“Load” puts a version in the editor. It isn&apos;t live until you save.</p>
+              </div>
+            )}
+
+            {panel === "help" && (
+              <div className="flex flex-col gap-3 text-sm text-fg-secondary">
+                <p>
+                  <span className="font-medium text-fg">{template.spec.label}:</span> {template.spec.description} {template.spec.when}
+                </p>
+                <ol className="flex list-decimal flex-col gap-1.5 pl-5">
+                  <li>Click “ChatGPT prompt”. It contains the current HTML and the rules.</li>
+                  <li>Paste it into ChatGPT and replace the line in &lt;&lt;&lt; &gt;&gt;&gt; with what you want changed.</li>
+                  <li>Paste the HTML it returns over the code here, then check the preview.</li>
+                  <li>Fix anything the checks flag, then save.</li>
+                </ol>
+                <p className="text-fg-muted">
+                  {isCustom ? (draft.enabled ? "This design is live." : "Saved but switched off: the built-in email is still sent.") : "You're editing the built-in design. Nothing changes until you save."} Staff and helpdesk emails always keep the built-in design.
+                </p>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      <Modal title={`${template.spec.label} preview`} description={previewSubject || template.spec.defaultSubject} size="xl" isOpen={previewOpen} onOpenChange={setPreviewOpen}>
+        <div className="flex h-[calc(92vh-9rem)] min-h-[360px] flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-fg-muted">Sample data. Change it in the Variables panel.</p>
+            <SegmentedControl
+              aria-label="Preview size"
+              size="sm"
+              value={device}
+              onChange={setDevice}
+              options={[
+                { id: "desktop", label: "Desktop" },
+                { id: "mobile", label: "Mobile" },
+              ]}
+            />
+          </div>
+          <div className="flex min-h-0 flex-1 justify-center overflow-auto rounded-[10px] bg-muted p-4">
+            {/* sandbox="" means no scripts, no forms, no top navigation: a pasted template can't do anything but display. */}
+            <iframe
+              title={`Preview of the ${template.spec.label} email`}
+              sandbox=""
+              srcDoc={previewHtml}
+              className={cx("h-full min-h-full rounded-[10px] border border-line bg-white shadow-sm transition-[width] duration-300", device === "mobile" ? "w-[375px] max-w-full" : "w-full max-w-[760px]")}
+            />
           </div>
         </div>
-      </div>
+      </Modal>
     </div>
   );
 }

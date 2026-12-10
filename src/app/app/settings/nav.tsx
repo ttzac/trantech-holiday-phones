@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/utils/cx";
 
-export function SettingsNav({ admin }: { admin: boolean }) {
+export function SettingsNav({ admin, className }: { admin: boolean; className?: string }) {
   const pathname = usePathname();
   const tabs = [
     { href: "/app/settings", label: "General" },
@@ -19,7 +19,7 @@ export function SettingsNav({ admin }: { admin: boolean }) {
       : []),
   ];
   return (
-    <nav aria-label="Settings" className="flex gap-6 overflow-x-auto border-b border-line">
+    <nav aria-label="Settings" className={cx("flex gap-6 overflow-x-auto", className)}>
       {tabs.map((t) => {
         const active = pathname === t.href;
         return (
