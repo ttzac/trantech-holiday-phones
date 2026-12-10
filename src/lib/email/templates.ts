@@ -364,7 +364,18 @@ export function renderEmail(input: RenderInput): EmailContent | null {
       const statusLine = `Current status in Phone Planner: <strong>${esc(p.statusLabel)}</strong>${p.assignedName ? ` · assigned to ${esc(p.assignedName)}` : " · not assigned"}`;
       const warning = p.notConfigured && type !== "restore" ? `<strong>Not configured yet.</strong> This request hasn't been marked configured in Phone Planner.` : "";
       const lines = (v: unknown) => (Array.isArray(v) ? v.map((x) => `• ${esc(x)}`).join("<br>") : "");
-      if (type === "new" || type === "amended") {
+      if (type === "test") {
+        l = {
+          ...common,
+          preheader: "Test ticket from Phone Planner",
+          heading: "Test support ticket",
+          paragraphs: [
+            `This is a <strong>test</strong> support ticket from TranTech Phone Planner, sent by ${esc(p.sentBy)}. No client or request is involved and nothing needs to be actioned.`,
+            "If this arrived as a ticket in your helpdesk, real tickets will arrive the same way. You can close it.",
+          ],
+          footnote: "Sent manually from Settings in TranTech Phone Planner.",
+        };
+      } else if (type === "new" || type === "amended") {
         l = {
           ...common,
           preheader: `${p.businessName} — ${p.reference}`,

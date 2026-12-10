@@ -10,6 +10,8 @@ import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Switch } from "@/components/ui/switch";
 import { asStaff, assertStaff, audit, can, PermissionError, requireStaff } from "@/lib/auth/staff";
+import { dispatchOutboxSoon } from "@/lib/email/dispatch";
+import { enqueueEmail } from "@/lib/email/outbox";
 import { logError } from "@/lib/http";
 import { JURISDICTIONS, JURISDICTION_NAME } from "@/lib/labels";
 import { AU_TIMEZONES } from "@/lib/time";
@@ -76,6 +78,35 @@ async function saveSettings(_: State, form: FormData): Promise<State> {
     if (e instanceof PermissionError) return { error: e.message };
     logError("settings.save", e);
     return { error: "Couldn't save settings." };
+  }
+}
+
+async function sendTestTicket(): Promise<State> {
+  "use server";
+  try {
+    const staff = await assertStaff("admin");
+    const to = await asStaff(staff, async (tx) => {
+      const [s] = await tx<{ supportTicketEmail: string }[]>`select support_ticket_email from app.settings where id = 1`;
+      const address = s?.supportTicketEmail?.trim();
+      if (!address) return null;
+      await enqueueEmail(tx, {
+        kind: "support_ticket",
+        dedupeKey: `ticket:test:${crypto.randomUUID()}`,
+        to: address,
+        subject: "Phone Planner: TEST support ticket (ignore)",
+        params: { ticketType: "test", sentBy: staff.fullName ?? staff.email },
+        createdBy: staff.id,
+      });
+      await audit(tx, "settings.test_ticket", { type: "settings" }, "Queued a test support ticket");
+      return address;
+    });
+    if (!to) return { error: "Save a support mailbox first, then send the test." };
+    dispatchOutboxSoon();
+    return { ok: true, message: `Test ticket queued for ${to}. Check Settings → Email for whether the provider accepted it.` };
+  } catch (e) {
+    if (e instanceof PermissionError) return { error: e.message };
+    logError("settings.testTicket", e);
+    return { error: "Couldn't queue the test ticket." };
   }
 }
 
@@ -148,6 +179,15 @@ export default async function SettingsPage() {
           )}
         </fieldset>
       </ActionForm>
+      {admin && (
+        <Panel title="Test the support mailbox" description="Sends one clearly marked test ticket to the saved support mailbox, so you can confirm your helpdesk creates a ticket from it. Save any mailbox change above first.">
+          <ActionForm action={sendTestTicket}>
+            <SubmitButton variant="secondary" pendingLabel="Queuing…">
+              Send test support ticket
+            </SubmitButton>
+          </ActionForm>
+        </Panel>
+      )}
       <p className="text-sm text-fg-muted">
         TranTech Phone Planner v{pkg.version} · {process.env.VERCEL_GIT_COMMIT_SHA ? `build ${process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7)}` : "local build"} · {process.env.VERCEL_ENV ?? "development"}
       </p>
