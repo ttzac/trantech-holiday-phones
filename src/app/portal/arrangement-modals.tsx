@@ -1,8 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ChevronDown } from "lucide-react";
-import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceCard, ChoiceCardGroup } from "@/components/ui/choice-card";
@@ -34,7 +32,6 @@ export type ModalCtx = {
 };
 
 const newId = () => crypto.randomUUID();
-const EASE = [0.32, 0.72, 0, 1] as const;
 const ALL_DAY = "";
 
 const longDate = (d: string) => formatDate(d, { year: false });
@@ -86,30 +83,91 @@ function DayBoxes({ first, last, firstLabel, lastLabel, anchor = null }: { first
   );
 }
 
-function Disclosure({ label, isOpen, onToggle, children }: { label: string; isOpen: boolean; onToggle: () => void; children: ReactNode }) {
-  const reduce = useReducedMotion();
-  const id = useId();
+/**
+ * The first thing in the shutdown dialog: two big boxes, "Closing" and "Reopening". Each shows its
+ * date and has its own time choice right inside it, so there is nothing to hunt for. The box that
+ * needs the next tap on the calendar is highlighted and says what to do.
+ */
+function ShutdownBoxes({
+  first,
+  last,
+  anchor,
+  closeAt,
+  resumeAt,
+  onCloseAt,
+  onResumeAt,
+  tzLabel,
+}: {
+  first: string | null;
+  last: string | null;
+  anchor: string | null;
+  closeAt: string;
+  resumeAt: string;
+  onCloseAt: (v: string) => void;
+  onResumeAt: (v: string) => void;
+  tzLabel: string;
+}) {
+  const shownFirst = anchor ?? first;
+  const shownLast = anchor ? null : last;
+  // 1 = waiting for the first day, 2 = waiting for the last day, 0 = both chosen.
+  const waiting = anchor ? 2 : first ? 0 : 1;
+  const date = (value: string | null, prompt: string, active: boolean) =>
+    value ? (
+      <p className="text-lg font-semibold text-fg">
+        <span className="sm:hidden">{formatShortDate(value)}</span>
+        <span className="max-sm:hidden">{longDate(value)}</span>
+      </p>
+    ) : (
+      <p className={cx("text-lg font-semibold", active ? "text-accent-text" : "text-fg-muted")}>{prompt}</p>
+    );
+  const box = (n: 1 | 2, title: string, value: string | null, prompt: string, time: ReactNode) => (
+    <div
+      className={cx(
+        "flex min-w-0 flex-1 flex-col gap-item rounded-lg p-3 ring-1 ring-inset transition-colors duration-150 motion-reduce:transition-none sm:p-4",
+        waiting === n ? "bg-accent-soft ring-2 ring-accent" : value ? "bg-surface ring-line" : "bg-subtle ring-line-subtle",
+      )}
+    >
+      <div>
+        <p className="text-sm font-medium text-fg-secondary">
+          {n}. {title}
+        </p>
+        {date(value, prompt, waiting === n)}
+      </div>
+      {time}
+    </div>
+  );
   return (
-    <div className="flex flex-col gap-item">
-      <LinkButton size="sm" className="self-start" aria-expanded={isOpen} aria-controls={id} onPress={onToggle}>
-        <ChevronDown aria-hidden className={cx("mr-1 size-4 transition-transform duration-200 motion-reduce:transition-none", isOpen && "rotate-180")} />
-        {label}
-      </LinkButton>
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            id={id}
-            key="body"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: reduce ? 0 : 0.2, ease: EASE }}
-            className="-mx-1 overflow-hidden px-1"
-          >
-            <div className="pb-1">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+    <div className="flex flex-col gap-item sm:flex-row" aria-live="polite">
+      {box(
+        1,
+        "Closing",
+        shownFirst,
+        "Tap a day below",
+        <Select
+          label="Phones close"
+          size="sm"
+          isDisabled={!shownFirst}
+          options={[{ value: ALL_DAY, label: "At the start of the day" }, ...timeOptions(closeAt || undefined).map((o) => ({ value: o.value, label: `From ${o.label}` }))]}
+          value={closeAt}
+          onChange={onCloseAt}
+          description={`Times are ${tzLabel}.`}
+        />,
+      )}
+      {box(
+        2,
+        "Reopening",
+        shownLast,
+        anchor ? "Now tap your last closed day" : "Tap a day below",
+        <Select
+          label="Phones go back to normal"
+          size="sm"
+          isDisabled={!shownLast}
+          options={[{ value: ALL_DAY, label: "The next morning" }, ...timeOptions(resumeAt || undefined).map((o) => ({ value: o.value, label: `At ${o.label}` }))]}
+          value={resumeAt}
+          onChange={onResumeAt}
+          description="Your last closed day is included."
+        />,
+      )}
     </div>
   );
 }
@@ -138,7 +196,7 @@ export function ShutdownModal({
   onRemove?: () => void;
 }) {
   return (
-    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} size="lg" title={initial ? "Change your shutdown" : "Add a shutdown"} description="Select your first and last closed days.">
+    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} size="lg" title={initial ? "Change your shutdown" : "Add a shutdown"} description="Tap your first closed day, then your last.">
       {isOpen && <ShutdownBody key={initial?.id ?? "new"} initial={initial} suggested={suggested} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} />}
     </Modal>
   );
@@ -165,7 +223,6 @@ function ShutdownBody({
   const [range, setRange] = useState<IsoRange | null>(start ? { start: start.first, end: start.last } : null);
   const [closeAt, setCloseAt] = useState(start?.closeAt ?? ALL_DAY);
   const [resumeAt, setResumeAt] = useState(start?.resumeAt ?? ALL_DAY);
-  const [timesOpen, setTimesOpen] = useState(Boolean(start?.closeAt || start?.resumeAt));
   const [tried, setTried] = useState(false);
   const [anchor, setAnchor] = useState<string | null>(null);
   const onAnchor = useCallback((a: string | null) => setAnchor(a), []);
@@ -222,7 +279,7 @@ function ShutdownBody({
 
   return (
     <div className="flex flex-col gap-group">
-      <DayBoxes first={range?.start ?? null} last={range?.end ?? null} firstLabel="First closed day" lastLabel="Last closed day" anchor={anchor} />
+      <ShutdownBoxes first={range?.start ?? null} last={range?.end ?? null} anchor={anchor} closeAt={closeAt} resumeAt={resumeAt} onCloseAt={setCloseAt} onResumeAt={setResumeAt} tzLabel={ctx.tzLabel} />
 
       <div className="flex min-h-12 flex-col gap-related" aria-live="polite">
         {anchor ? null : period && days ? (
@@ -265,35 +322,6 @@ function ShutdownBody({
         className="self-center"
       />
 
-      <Disclosure label="Set specific closing or reopening times" isOpen={timesOpen} onToggle={() => setTimesOpen((o) => !o)}>
-        <div className="grid gap-item sm:grid-cols-2">
-          <Select
-            label={range ? `On ${longDate(range.start)}, close` : "On your first day, close"}
-            options={[
-              { value: ALL_DAY, label: "All day" },
-              ...timeOptions(closeAt || undefined).map((o) => ({
-                value: o.value,
-                label: `From ${o.label}`,
-              })),
-            ]}
-            value={closeAt}
-            onChange={setCloseAt}
-          />
-          <Select
-            label={range ? `On ${longDate(range.end)}, phones back to normal` : "On your last day, phones back to normal"}
-            options={[
-              { value: ALL_DAY, label: "The next morning (closed all day)" },
-              ...timeOptions(resumeAt || undefined).map((o) => ({
-                value: o.value,
-                label: `At ${o.label}`,
-              })),
-            ]}
-            value={resumeAt}
-            onChange={setResumeAt}
-          />
-        </div>
-        <p className="mt-item text-sm text-fg-muted">For example, close at 12 pm on your last working day. All times are {ctx.tzLabel}.</p>
-      </Disclosure>
       <Footer onCancel={onClose} onRemove={onRemove} primary={initial ? "Save changes" : "Add shutdown"} onPrimary={save} />
     </div>
   );

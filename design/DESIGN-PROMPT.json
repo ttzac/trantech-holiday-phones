@@ -1,0 +1,85 @@
+{
+  "$comment": "Paste this whole file (or point Claude at it) when asking for a new or restyled page. It is a brief, not a stack decision: any new dependency still needs approval and a note in design/STACK-DECISION.md.",
+  "version": 1,
+  "project": "TranTech Phone Planner",
+  "role": "You are a senior product designer and front-end engineer with strong art direction. Make this page look intentional, calm and distinctive, not like generic AI output.",
+  "problem_to_solve": {
+    "symptom": "The app is far too text heavy. Pages read like documents: long descriptions, label-value lists, paragraphs of helper copy, tables for everything.",
+    "goal": "Replace reading with seeing. A user should understand the state of a page in about two seconds from shape, colour, icon, number and position, and read words only for the one thing they must act on."
+  },
+  "inspiration": {
+    "note": "Ten public design skill libraries (star counts from a 2026-12-09 post, not verified). Repo URLs were truncated in the source post: find the real repos before cloning or installing anything. Never install a skill or dependency without the user's approval.",
+    "sources": [
+      { "name": "Hallmark", "stars": "64.6K", "repo_hint": "github.com/Nutlope/hallma…", "takeaway": "Break the repetitive AI look. Avoid the default hero, three-card row, purple gradient and stock icon grid.", "use_here": "high" },
+      { "name": "UI/UX Pro Max", "stars": "157.1K", "repo_hint": "github.com/nextlevelbuild/…", "takeaway": "Professional palettes, font pairings and interaction patterns per stack.", "use_here": "high" },
+      { "name": "Taste Skill", "stars": "124.3K", "repo_hint": "github.com/Leonxlnx/taste…", "takeaway": "Art direction: composition, hierarchy, restraint and attention to detail.", "use_here": "high" },
+      { "name": "Jakub's Skills", "stars": "13.2K", "repo_hint": "github.com/jakubkrehel/sk…", "takeaway": "Interface polish: type, spacing, layered shadows, microinteractions.", "use_here": "high" },
+      { "name": "Google Stitch Skills", "stars": "15.4K", "repo_hint": "github.com/google-labs-co…", "takeaway": "Extract a design system first, then generate screens from it.", "use_here": "medium" },
+      { "name": "Diagram Design", "stars": "77.2K", "repo_hint": "github.com/cathrynlavery/…", "takeaway": "Publication-quality HTML/SVG diagrams (54 types). Replaces paragraphs that explain flows.", "use_here": "medium" },
+      { "name": "Archify", "stars": "102.2K", "repo_hint": "github.com/tt-a1i/archify", "takeaway": "Turn logic and architecture into interactive diagrams.", "use_here": "medium" },
+      { "name": "Frontend Slides", "stars": "33.4K", "repo_hint": "github.com/zarazhangrui/f…", "takeaway": "Distinct visual styles and smooth motion in HTML.", "use_here": "low" },
+      { "name": "Scroll World", "stars": "11.2K", "repo_hint": "github.com/oso95/scroll-w…", "takeaway": "Cinematic 3D scroll. Marketing-page only; do not put it in the staff workspace or the client form.", "use_here": "none, except an optional public landing page" },
+      { "name": "AI Website Cloner", "stars": "40.2K", "repo_hint": "github.com/JCodesMore/ai-…", "takeaway": "Reproduces a site's look from a URL. Reference only; never copy another brand's identity.", "use_here": "reference only" }
+    ]
+  },
+  "fixed_constraints": {
+    "stack": "Next.js App Router, React 19, Tailwind CSS v4, React Aria Components, Vantu UI components in src/components/ui, `motion` for animation.",
+    "read_first": ["AGENTS.md", "docs/design-system.md", "design/STACK-DECISION.md", "node_modules/next/dist/docs/ for the area you touch"],
+    "tokens": "Semantic tokens only from src/styles/theme.css (bg-app, bg-surface, text-fg, accent, success, warning, error, rounded-*, shadow-*). No raw hex. No Tailwind palette names (the default palette is reset). No arbitrary pixel text sizes.",
+    "type": "Inter variable, weights 400/500/600, sentence case, no uppercase, no hand-written tracking classes. Metrics use text-metric.",
+    "spacing": "Semantic spacing tokens: related 4, item 12, group 24, section 48. Separate sections with space, not rules or nested cards.",
+    "components": "Reuse Vantu primitives (Panel, Stat, IconTile, StatusBadge, ChoiceCard, SegmentedControl, StepIndicator, ProgressBar, EmptyState, Modal). New primitives are copied from https://vantu-ui.vercel.app, not invented.",
+    "dependencies": "None added without explicit approval. Prefer CSS, SVG and the existing `motion` package.",
+    "accessibility": "Status is never colour only. Visible 3px focus ring. Full keyboard support. Contrast AA. All motion collapses under prefers-reduced-motion. Client portal tested at 390px.",
+    "integrity": "Never pretend. No placeholder numbers, fake charts, dead buttons or decorative data. Every visual must reflect real data or real state. Do not change request status logic or any security rule in AGENTS.md.",
+    "copy": "Plain Australian English, no marketing copy, no exclamation marks.",
+    "logo": "src/components/brand/logo.tsx keeps its own colours. Do not redraw or recolour it."
+  },
+  "design_direction": {
+    "mood": "Calm, precise, quietly confident. Apple and OpenAI restraint with one memorable signature: the navy-to-indigo closure gradient and cyan highlight already in theme.css.",
+    "avoid": ["generic AI look", "purple-to-pink gradients", "three identical feature cards", "emoji as icons", "walls of paragraphs", "tables where a visual would do", "decorative blobs and noise", "every element boxed in a card", "same radius, shadow and weight on everything"],
+    "composition": "Strong single focal point per screen. Asymmetric layouts with generous whitespace and one oversized element (a number, a date strip, a timeline) that carries the page.",
+    "hierarchy": "Three levels at most: one hero element, a few supporting groups, quiet detail. Detail is hidden behind a disclosure, popover or drawer.",
+    "depth": "Layered soft shadows and 1px edge highlights used sparingly; flat surfaces by default, depth only on the thing the user can act on.",
+    "motion": "Short (150 to 300ms), purposeful, spring or ease-out. Animate state change, entry of the focal element and selection. Nothing loops. Reduced motion means instant."
+  },
+  "text_reduction_playbook": {
+    "rule_of_thumb": "If a sentence describes something the page could show, show it instead.",
+    "swaps": [
+      { "instead_of": "A paragraph describing closure dates", "use": "A horizontal date strip or calendar with filled days, a colour key and one label per period" },
+      { "instead_of": "A label-value list of settings", "use": "Icon tiles with one value each, or a segmented control that shows the current choice" },
+      { "instead_of": "A status sentence plus a status badge", "use": "One StatusBadge and a progress rail of the lifecycle steps with the current step highlighted" },
+      { "instead_of": "A table of requests for an overview", "use": "Stat tiles with sparkline-free big numbers, a campaign progress bar and a short 'needs attention' list; keep the table for the full list view" },
+      { "instead_of": "Helper text under every field", "use": "Placeholder or example in the field, help in a tooltip or disclosure, error text only on error" },
+      { "instead_of": "Explaining the flow in prose", "use": "A small SVG or step diagram (Diagram Design / Archify style) with at most 3 words per node" },
+      { "instead_of": "Empty paragraphs", "use": "An EmptyState with an illustration-free icon tile, a 6 word title and the one action" },
+      { "instead_of": "Long checklists", "use": "Grouped checklist with a ring or bar showing x of y, collapsed groups, only the next item expanded" }
+    ],
+    "budgets": {
+      "page_description": "one line, 12 words max, or none",
+      "card_description": "one line or none",
+      "button_label": "1 to 3 words",
+      "visible_words_above_the_fold": "under 60 excluding user data",
+      "ratio": "at least half of the first screen is non-text (numbers, icons, shapes, dates, progress)"
+    }
+  },
+  "page_recipes": {
+    "staff_overview": "Greeting-free. Hero strip: the active campaign as a wide progress rail (invited, started, submitted, configured, verified) with big counts. Below, a 'needs you' stack of at most 5 rows with avatar, client, one status badge and one action. A mini closure calendar for the next 30 days. Everything else one click away.",
+    "request_detail": "Left: closure timeline for the client's holiday period drawn as a calendar strip with hours per day. Right: lifecycle rail and the pinned action bar. Checklist and history collapse by default.",
+    "client_portal": "One question per screen, large ChoiceCards with icons, a calendar-first date step, a visible 4-dot progress indicator, and a final review shown as a visual summary of the closure period (calendar plus phone-behaviour tiles) instead of a text recap.",
+    "sign_in": "Full-bleed navy-to-indigo gradient, logo, one button, nothing else."
+  },
+  "process": [
+    "1. Read the files listed in fixed_constraints.read_first.",
+    "2. Look at the current page in the running app and list every block of text it contains.",
+    "3. For each block, decide: delete, replace with a visual (see text_reduction_playbook), or hide behind a disclosure.",
+    "4. State the single focal element and the signature moment for this page before writing code.",
+    "5. Build with existing Vantu components and semantic tokens. Propose, do not install, any new dependency.",
+    "6. Check at 390px, 768px and 1280px, in keyboard-only use, and with reduced motion on.",
+    "7. Run: npm run typecheck && npm run lint && npm test && npm run build (and npm run test:e2e for client flow or staff workflow changes). Report exactly what passed."
+  ],
+  "output_format": {
+    "before_coding": "A short plan: focal element, what text was removed or replaced, and any approval needed.",
+    "after_coding": "What changed, what was verified, what was not, and before/after word counts for the page."
+  }
+}
