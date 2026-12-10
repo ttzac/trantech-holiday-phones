@@ -29,7 +29,7 @@ export function CallsDialog({ draft, ctx, onSave, onClose }: { draft: Draft; ctx
         today: ctx.today,
         allowedLocationIds: ctx.locations.map((l) => l.id),
         allowedPhoneSystemIds: ctx.phoneSystems.map((p) => p.id),
-      }).issues.filter((i) => i.step === 2),
+      }).issues.filter((i) => i.step === 2 && !i.path.startsWith("periods.")),
     [local, ctx],
   );
   const issueFor = (path: string) => (showIssues ? (issues.find((i) => i.path === path)?.message ?? null) : null);

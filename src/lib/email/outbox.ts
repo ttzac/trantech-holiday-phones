@@ -15,7 +15,8 @@ export type EmailKind =
   | "staff_invite"
   | "verification_code"
   | "support_ticket"
-  | "holiday_notice";
+  | "holiday_notice"
+  | "review_reminder";
 
 export type EnqueueEmail = {
   kind: EmailKind;

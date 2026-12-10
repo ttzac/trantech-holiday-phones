@@ -6,8 +6,8 @@ import type { Draft, Period } from "../portal/schema";
  * public-holiday id for anything left over.
  */
 
-export type PeriodField = "kind" | "label" | "startDate" | "startTime" | "endDate" | "endTime" | "dailyOpen" | "dailyClose";
-const FIELDS: PeriodField[] = ["kind", "label", "startDate", "startTime", "endDate", "endTime", "dailyOpen", "dailyClose"];
+export type PeriodField = "kind" | "label" | "startDate" | "startTime" | "endDate" | "endTime" | "dailyOpen" | "dailyClose" | "calls";
+const FIELDS: Exclude<PeriodField, "calls">[] = ["kind", "label", "startDate", "startTime", "endDate", "endTime", "dailyOpen", "dailyClose"];
 
 export type PeriodChange =
   | { type: "added"; before: null; after: Period; fields: [] }
@@ -77,6 +77,7 @@ export function diffRevisions(
 }
 
 function compare(b: Period, a: Period): PeriodChange {
-  const fields = FIELDS.filter((f) => !same(b[f], a[f]));
+  const fields: PeriodField[] = FIELDS.filter((f) => !same(b[f], a[f]));
+  if (JSON.stringify(b.calls) !== JSON.stringify(a.calls)) fields.push("calls");
   return fields.length ? { type: "changed", before: b, after: a, fields } : { type: "unchanged", before: b, after: a, fields: [] };
 }

@@ -5,7 +5,8 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Panel } from "@/components/ui/panel";
 import { checkForwardingNumber } from "@/lib/phone";
 import { formatDuration } from "@/lib/portal/audio";
-import { CALL_OPTION_LABELS, needsGreeting, type Draft } from "@/lib/portal/schema";
+import { describePeriod } from "@/lib/portal/presets";
+import { CALL_OPTION_LABELS, draftNeedsGreeting, type Draft } from "@/lib/portal/schema";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -21,17 +22,26 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  * a forwarding number only for forwarding, greeting wording only where a greeting is played.
  * Hidden entirely for "open as normal" (nothing to configure).
  */
-export function CallHandlingSummary({ draft, greetingText, scopeLabel, audioSrc }: { draft: Draft; greetingText: string | null; scopeLabel: string; audioSrc?: string }) {
+export function CallHandlingSummary({ draft, greetingText, scopeLabel, timezone, audioSrc }: { draft: Draft; greetingText: string | null; scopeLabel: string; timezone: string; audioSrc?: string }) {
   if (draft.operation === "normal" || draft.operation === null) return null;
-  const option = draft.callOption;
+  const usesDefault = draft.periods.length === 0 || draft.periods.some((p) => !p.calls);
+  const option = usesDefault ? draft.callOption : null;
   const forward = option === "forward" ? checkForwardingNumber(draft.forwardNumber) : null;
-  const greeting = option && needsGreeting(option);
+  const greeting = draftNeedsGreeting(draft);
   const audio = draft.greetingMode === "audio" ? draft.greetingAudio : null;
 
   return (
     <Panel title="Call handling">
       <dl className="divide-y divide-line-subtle">
-        <Row label="Arrangement">{option ? CALL_OPTION_LABELS[option] : "Not specified"}</Row>
+        {usesDefault && <Row label="Default arrangement">{option ? CALL_OPTION_LABELS[option] : "Not specified"}</Row>}
+        {draft.periods.map((p) => p.calls && (
+          <Row key={p.id} label={p.label || describePeriod(p, timezone)}>
+            {p.label && <p className="text-sm text-fg-secondary">{describePeriod(p, timezone)}</p>}
+            <p>{CALL_OPTION_LABELS[p.calls.option]}</p>
+            {p.calls.option === "forward" && <p>Forward to {p.calls.forwardNumber}. Verify on a known contact number before enabling.</p>}
+            {p.calls.instructions.trim() && <p className="whitespace-pre-line">{p.calls.instructions}</p>}
+          </Row>
+        ))}
         <Row label="Applies to">{scopeLabel}</Row>
         {forward && (
           <Row label="Forward calls to">
@@ -42,7 +52,7 @@ export function CallHandlingSummary({ draft, greetingText, scopeLabel, audioSrc 
             </div>
           </Row>
         )}
-        {draft.callInstructions.trim() && <Row label="Instructions">{<span className="whitespace-pre-line">{draft.callInstructions.trim()}</span>}</Row>}
+        {usesDefault && draft.callInstructions.trim() && <Row label="Instructions">{<span className="whitespace-pre-line">{draft.callInstructions.trim()}</span>}</Row>}
         {greeting && (
           <Row label="Greeting">
             {draft.greetingMode === "assist" ? (

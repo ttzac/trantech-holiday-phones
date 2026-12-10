@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { describeArrangement, arrangementTitle, holidayState } from "@/lib/portal/arrangements";
 import type { ArrangementStatus } from "@/lib/portal/request-types";
 import type { Period } from "@/lib/portal/schema";
-import { CALL_OPTION_LABELS, needsGreeting } from "@/lib/portal/schema";
+import { CALL_OPTION_LABELS, draftNeedsGreeting } from "@/lib/portal/schema";
 import { IMPLEMENTATION_STATUS, type Tone } from "@/lib/labels";
 import { daysBetween, formatDate, formatShortDate } from "@/lib/time";
 import type { CalendarSelection, WorkspaceData } from "./contracts";
@@ -86,7 +86,7 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
   const view: CalendarSelection =
     (selection.kind === "arrangement" && !period) || (selection.kind === "holiday" && !holiday) ? { kind: "none" } : selection;
 
-  const greetingApplies = draft.operation !== "normal" && needsGreeting(draft.callOption ?? undefined);
+  const greetingApplies = draft.operation !== "normal" && draftNeedsGreeting(draft);
   const callsButtons = (
     <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" variant="secondary" onPress={onEditCalls}>

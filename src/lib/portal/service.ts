@@ -9,7 +9,7 @@ import { todayIn, localDate, addDays } from "../time";
 import { turnstileMode } from "../env";
 import { captchaSiteKey } from "../turnstile";
 import { GREETING_AUDIO_MAX_BYTES, sniffAudio, type AudioType } from "./audio";
-import { draftSchema, emptyDraft, isMaterialChange, needsGreeting, validateForSubmit, type Draft, type ValidationIssue } from "./schema";
+import { draftSchema, emptyDraft, isMaterialChange, draftNeedsGreeting, validateForSubmit, type Draft, type ValidationIssue } from "./schema";
 
 const SESSION_DAYS = 30;
 
@@ -174,6 +174,34 @@ export async function resolveSession(sessionToken: string | undefined): Promise<
        and c.status in ('scheduled', 'active', 'paused') and not cl.is_archived
     returning s.id as session_id, i.id as invitation_id, i.participant_id, i.campaign_id, i.client_id`;
   return row ?? null;
+}
+
+/** Queue one reminder per unsent revision when a verified client leaves review. */
+export async function queueReviewReminder(s: SessionRow, revisionNumber: number) {
+  await withSystemTx({ type: "client", id: s.invitationId }, async (tx) => {
+    const [request] = await tx<{ id: string; reference: string }[]> `
+      select r.id, r.reference from app.requests r
+      join app.campaign_participants p on p.id = r.participant_id
+      where r.participant_id = ${s.participantId} and r.revision_count = ${revisionNumber}
+        and not p.is_excluded and r.response_status <> 'withdrawn'
+      for update of r`;
+    if (!request) return;
+    const contact = await verifiedContact(tx, s.participantId);
+    if (!contact) return;
+    await enqueueEmail(tx, {
+      kind: "review_reminder",
+      dedupeKey: "review-reminder:" + request.id + ":" + revisionNumber,
+      to: contact.email,
+      toName: contact.fullName,
+      subject: "Your phone arrangements are still waiting to be sent",
+      params: { reference: request.reference, contactName: contact.fullName, revisionNumber },
+      requestId: request.id,
+      invitationId: s.invitationId,
+      campaignId: s.campaignId,
+      clientId: s.clientId,
+      sendAt: new Date(Date.now() + 5 * 60_000),
+    });
+  });
 }
 
 export async function endSession(sessionToken: string | undefined) {
@@ -377,7 +405,7 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
       allowedPhoneSystemIds: allowedSystems,
     });
     // An audio greeting must be a recording that really belongs to this request.
-    const wantsAudio = draft.operation !== "normal" && needsGreeting(draft.callOption ?? undefined) && draft.greetingMode === "audio";
+    const wantsAudio = draft.operation !== "normal" && draftNeedsGreeting(draft) && draft.greetingMode === "audio";
     if (wantsAudio && draft.greetingAudio) {
       const [a] = await tx<{ id: string }[]>`select id from app.greeting_audio where id = ${draft.greetingAudio.id} and request_id = ${req.id}`;
       if (!a) issues.push({ step: 3, path: "greetingAudio", message: "We couldn't find your recording. Please record or upload it again." });
@@ -398,9 +426,13 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
     const isNormal = draft.operation === "normal";
     const forward = draft.callOption === "forward" && !isNormal ? checkForwardingNumber(draft.forwardNumber) : null;
     const riskFlags: string[] = [];
-    if (forward?.ok) {
-      riskFlags.push("forwarding_requires_verification");
-      if (forward.risk === "review") riskFlags.push(`forwarding_${forward.kind.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`);
+    const destinations = isNormal ? [] : [
+      ...(draft.periods.some((p) => !p.calls) || !draft.periods.length ? [forward] : []),
+      ...draft.periods.flatMap((p) => p.calls?.option === "forward" ? [checkForwardingNumber(p.calls.forwardNumber)] : []),
+    ];
+    if (destinations.some((f) => f?.ok)) riskFlags.push("forwarding_requires_verification");
+    for (const f of destinations) {
+      if (f?.ok && f.risk === "review") riskFlags.push(`forwarding_${f.kind.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`);
     }
 
     const revisionNumber = req.revisionCount + 1;

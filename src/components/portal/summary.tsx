@@ -3,7 +3,7 @@ import { ArrowRight, CalendarDays, MessageSquareQuote, PhoneIncoming, UserRound 
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/link-button";
 import { periodDays } from "@/lib/portal/presets";
-import { CALL_OPTION_LABELS, needsGreeting, type Draft, type Period } from "@/lib/portal/schema";
+import { CALL_OPTION_LABELS, draftNeedsGreeting, type Draft, type Period } from "@/lib/portal/schema";
 import { checkForwardingNumber } from "@/lib/phone";
 import { formatDuration } from "@/lib/portal/audio";
 import { addDays, daysBetween, formatDate, formatShortDate, formatTime, timezoneLabel } from "@/lib/time";
@@ -118,7 +118,6 @@ function Period({ period: p, timezone }: { period: Period; timezone: string }) {
           </Field>
           <Field label="Open each day">
             <p className="text-base font-medium text-fg">{p.dailyOpen && p.dailyClose ? `${formatTime(p.dailyOpen)} – ${formatTime(p.dailyClose)}` : "Hours not set"}</p>
-            {p.dailyOpen && p.dailyClose && <p className="text-fg-secondary">Holiday greeting outside these hours</p>}
           </Field>
         </div>
       ) : p.startTime === "00:00" && p.endTime === "00:00" && p.endDate > p.startDate ? (
@@ -137,6 +136,13 @@ function Period({ period: p, timezone }: { period: Period; timezone: string }) {
         <p className="text-base font-medium text-fg">
           {formatShortDate(p.startDate)} – {formatShortDate(p.endDate)}
         </p>
+      )}
+      {p.calls && (
+        <Field label="Incoming calls for this period">
+          <p>{CALL_OPTION_LABELS[p.calls.option]}</p>
+          {p.calls.option === "forward" && <p>Forward to {p.calls.forwardNumber}</p>}
+          {p.calls.instructions.trim() && <p className="whitespace-pre-wrap">{p.calls.instructions}</p>}
+        </Field>
       )}
     </li>
   );
@@ -183,8 +189,8 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
         )}
       </Section>
 
-      {changing && (
-        <Section title="Incoming calls" icon={<PhoneIncoming />} onEdit={edit(2)}>
+      {changing && (draft.periods.length === 0 || draft.periods.some((p) => !p.calls)) && (
+        <Section title="Default incoming calls" icon={<PhoneIncoming />} onEdit={edit(2)}>
           <p className="text-base font-medium">{draft.callOption ? CALL_OPTION_LABELS[draft.callOption] : "Not answered yet"}</p>
           {forward?.ok && (
             <Field label="Forward to">
@@ -202,7 +208,7 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
         </Section>
       )}
 
-      {changing && needsGreeting(draft.callOption ?? undefined) && (
+      {changing && draftNeedsGreeting(draft) && (
         <Section title="What callers will hear" icon={<MessageSquareQuote />} onEdit={edit(3)}>
           {draft.greetingMode === "assist" ? (
             <p className="text-fg-secondary">TranTech will write the greeting for you and include it in our confirmation.</p>

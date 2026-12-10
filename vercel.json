@@ -4,7 +4,7 @@
   "regions": ["hnd1"],
   "schedules": {
     "phone-planner-tick": {
-      "schedule": "*/15 * * * *",
+      "schedule": "* * * * *",
       "path": "/api/jobs/tick",
       "requestMethod": "GET"
     }

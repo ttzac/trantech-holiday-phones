@@ -12,6 +12,9 @@ function Arrangement({ p, strike }: { p: Period; strike?: boolean }) {
     <div className={cx("min-w-0", strike && "text-fg-muted line-through")}>
       <p className="font-medium">{arrangementTitle(p)}</p>
       <p className="tabular text-sm text-fg-secondary">{d.when}{d.detail ? ` · ${d.detail}` : ""}</p>
+      <p className="text-sm text-fg-secondary">{p.calls ? CALL_OPTION_LABELS[p.calls.option] : "Use default call handling"}</p>
+      {p.calls?.option === "forward" && <p className="text-sm text-fg-secondary">{p.calls.forwardNumber}</p>}
+      {p.calls?.instructions.trim() && <p className="whitespace-pre-line text-sm text-fg-secondary">{p.calls.instructions}</p>}
     </div>
   );
 }

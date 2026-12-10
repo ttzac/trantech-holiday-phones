@@ -27,7 +27,7 @@ import { arrangementStatuses, monthOf } from "@/lib/portal/calendar-model";
 import { findOverlap } from "@/lib/portal/overlap";
 import { holidayPeriod } from "@/lib/portal/presets";
 import type { PortalRequestRow } from "@/lib/portal/request-types";
-import { needsGreeting, type Draft, type Period } from "@/lib/portal/schema";
+import { draftNeedsGreeting, type Draft, type Period } from "@/lib/portal/schema";
 import { formatShortDate } from "@/lib/time";
 import { HolidayEditModal, HolidaysModal, HoursModal, ShutdownModal, type ModalCtx } from "./arrangement-modals";
 import { CallsDialog } from "./dialogs/calls-dialog";
@@ -104,6 +104,7 @@ export function PortalWorkspace({
   const [responseStatus, setResponseStatus] = useState(initial.responseStatus);
   const [implementationStatus, setImplementationStatus] = useState(initial.implementationStatus);
   const [view, setViewState] = useState<PortalView>(initialView);
+  const [leftReview, setLeftReview] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(startsOnConfirm ? "review" : null);
   /** True while a calls/greeting dialog was opened from the review, so closing it returns there. */
   const [resumeReview, setResumeReview] = useState(false);
@@ -266,6 +267,7 @@ export function PortalWorkspace({
     setToast({ text: p ? "Change your dates here, then choose Review and send." : "Add your dates on the calendar, then choose Review and send." });
   }
   function onSubmitted(info: { revisionNumber: number; submittedAt: string; draft: Draft }) {
+    setLeftReview(false);
     setSubmitted(info);
     setImplementationStatus(info.draft.operation === "normal" ? "no_change_required" : "awaiting_review");
     setResponseStatus(info.revisionNumber > 1 ? "amended" : "submitted");
@@ -322,7 +324,7 @@ export function PortalWorkspace({
   );
 
   const titles: Record<PortalView, string> = { calendar: "Calendar", requests: "My requests", history: "Request history", help: "Help and support" };
-  const greetingApplies = draft.operation !== "normal" && needsGreeting(draft.callOption ?? undefined);
+  const greetingApplies = draft.operation !== "normal" && draftNeedsGreeting(draft);
   // Hidden once everything is sent, and for a business that said nothing is changing.
   const showChecklist = draft.operation !== "normal" && (!submitted || hasUnsentChanges);
   const canSend = hasUnsentChanges && (periods.length > 0 || draft.operation === "normal");
@@ -393,6 +395,13 @@ export function PortalWorkspace({
         actions={actions}
         panel={view === "calendar" ? <div data-tour-id="details" className="p-4">{panel}</div> : undefined}
       >
+        {leftReview && hasUnsentChanges && (
+          <Alert className="m-4" tone="warning" title={submitted ? "Your changes haven't been sent" : "Your request hasn't been sent"} actions={
+            <Button size="sm" onPress={startReview}>Finish review</Button>
+          }>
+            TranTech will receive it after you send it.
+          </Alert>
+        )}
         {initial.clarification && responseStatus === "amendment_requested" && (
           <Alert tone="warning" title="TranTech needs a little more detail" className="m-4">
             <p className="whitespace-pre-line">{initial.clarification}</p>
@@ -509,7 +518,7 @@ export function PortalWorkspace({
         }}
       />
       {dialog === "review" && (
-        <ReviewDialog sync={sync} ctx={ctx} reference={initial.reference} hasSubmitted={Boolean(submitted)} idemRef={idem} validationCtx={validationCtx} onClose={() => setDialog(null)} onEdit={editFromReview} onSubmitted={onSubmitted} />
+        <ReviewDialog sync={sync} ctx={ctx} reference={initial.reference} hasSubmitted={Boolean(submitted)} revisionNumber={submitted?.revisionNumber ?? 0} idemRef={idem} validationCtx={validationCtx} onClose={() => { setLeftReview(true); setDialog(null); }} onEdit={editFromReview} onSubmitted={onSubmitted} />
       )}
       {dialog === "calls" && <CallsDialog draft={draft} ctx={ctx} onSave={saveEditor} onClose={closeEditor} />}
       {dialog === "greeting" && <GreetingDialog draft={draft} ctx={ctx} gctx={gctx} onSave={saveEditor} onClose={closeEditor} />}

@@ -217,6 +217,20 @@ export function renderEmail(input: RenderInput): EmailContent | null {
       };
       break;
     }
+    case "review_reminder": {
+      if (!input.link) return null;
+      l = {
+        ...common,
+        preheader: "Return to Phone Planner to review and send your request.",
+        heading: "Your request is still waiting to be sent",
+        paragraphs: [
+          "Hi " + esc(p.contactName || "there") + ",",
+          "Your latest phone arrangements for request " + esc(p.reference) + " haven't been sent to TranTech. Return to Phone Planner and choose <strong>Review and send</strong> to finish.",
+        ],
+        button: { label: "Return to Phone Planner", href: input.link },
+      };
+      break;
+    }
     case "holiday_notice": {
       if (!input.link) return null;
       const answer = (a: "normal" | "change") => `${input.link}&a=${a}`;

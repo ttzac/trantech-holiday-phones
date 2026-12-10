@@ -115,7 +115,7 @@ export default async function RequestPage({ params, searchParams }: PageProps<"/
           <ClosureCalendar periods={draft.periods} timezone={tz} />
         </Panel>
       )}
-      <CallHandlingSummary draft={draft} greetingText={current?.greetingText ?? null} scopeLabel={scopeLabel} audioSrc={draft.greetingAudio ? `/api/export/greeting-audio/${draft.greetingAudio.id}` : undefined} />
+      <CallHandlingSummary draft={draft} greetingText={current?.greetingText ?? null} scopeLabel={scopeLabel} timezone={tz} audioSrc={draft.greetingAudio ? `/api/export/greeting-audio/${draft.greetingAudio.id}` : undefined} />
       {diff && current && data.previousDraft && <RevisionChanges diff={diff} revisionNumber={current.revisionNumber} previousNumber={data.previousDraft.revisionNumber} />}
       <Panel title="Internal notes" description="Staff only. Never shown to the customer.">
         {data.notes.length === 0 && !r.verificationNotes && !r.outstandingActions ? (

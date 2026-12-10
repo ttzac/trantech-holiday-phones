@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { greetingVarsFromDraft, renderTemplate } from "@/lib/greeting";
 import type { HolidayOption, TradingDay } from "@/lib/portal/presets";
-import type { Draft } from "@/lib/portal/schema";
+import { callOptionsForDraft, needsGreeting, type Draft } from "@/lib/portal/schema";
 import { Question } from "./question";
 
 export type GreetingTemplate = { id: string; name: string; callOption: string; body: string; isDefault: boolean };
@@ -33,11 +33,13 @@ export function useGreetingTemplate(draft: Draft, ctx: GreetingCtx) {
     () => greetingVarsFromDraft(draft, { businessName: ctx.businessName, holidayName: ctx.holidayName, tradingHours: ctx.tradingHours, holidays: ctx.holidays }),
     [draft, ctx.businessName, ctx.holidayName, ctx.tradingHours, ctx.holidays],
   );
-  const templatesForOption = useMemo(() => ctx.templates.filter((t) => t.callOption === draft.callOption || t.callOption === "any"), [ctx.templates, draft.callOption]);
+  const greetingOptions = [...new Set(callOptionsForDraft(draft).filter(needsGreeting))];
+  const matchOption = greetingOptions.length === 1 ? greetingOptions[0] : undefined;
+  const templatesForOption = useMemo(() => ctx.templates.filter((t) => t.callOption === matchOption || t.callOption === "any"), [ctx.templates, matchOption]);
   const activeTemplate = useMemo(() => {
-    const chosen = ctx.templates.find((t) => t.id === draft.templateId && (t.callOption === draft.callOption || t.callOption === "any"));
+    const chosen = templatesForOption.find((t) => t.id === draft.templateId);
     return chosen ?? templatesForOption.find((t) => t.id === ctx.defaultTemplateId) ?? templatesForOption.find((t) => t.isDefault) ?? templatesForOption[0] ?? null;
-  }, [ctx.templates, ctx.defaultTemplateId, draft.templateId, draft.callOption, templatesForOption]);
+  }, [ctx.defaultTemplateId, draft.templateId, templatesForOption]);
   const renderedTemplate = activeTemplate ? renderTemplate(activeTemplate.body, vars) : "";
   return { vars, templatesForOption, activeTemplate, renderedTemplate };
 }

@@ -4,6 +4,10 @@
 
 The Overview page lists what needs doing. The team also gets a 7 am summary email (Settings → General). Settings → Scheduled jobs warns if no scheduled run happened in the last day.
 
+## Unsent request reminders
+
+When a client chooses to leave Review and send, the portal queues one email per pending request revision. It becomes due five minutes later and is sent on the next job run if the request is still pending and reminders are enabled for the campaign. The production job is scheduled every minute.
+
 ## Support tickets (Maxo reminders)
 
 Phone Planner can email the support mailbox so every Maxo change becomes a helpdesk ticket. Turn it on in **Settings → Support tickets** (it is off after deploying). Tickets raised:
@@ -18,7 +22,7 @@ Phone Planner can email the support mailbox so every Maxo change becomes a helpd
 
 - Times are in the client's timezone. Each ticket carries the full setup brief, the current status, and a warning if the request isn't marked configured yet.
 - Tickets go out whatever the request's status (except *No change required*, *Cancelled* or withdrawn), so a request configured weeks early still gets an on-the-day check.
-- A request submitted inside the lead window gets its ticket on the next run (every 15 minutes). A change already due when tickets were turned on gets none — the request page says so.
+- A request submitted inside the lead window gets its ticket on the next scheduled run. A change already due when tickets were turned on gets none — the request page says so.
 - Each change is ticketed once. Changing dates gives the new times their own tickets; queued tickets for the old times are cancelled.
 - The request page (**Setup → Support tickets**) shows every change, when its ticket will be raised, and whether it was sent.
 - Tickets are sent from the *From address* in Settings → Email sender. Make sure your helpdesk accepts mail from that address and doesn't drop it as internal. Closing tickets in the helpdesk doesn't update Phone Planner: tick the checklist there.

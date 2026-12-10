@@ -16,11 +16,12 @@ type OutboxRow = {
   params: Record<string, unknown>;
   attempts: number;
   invitationId: string | null;
+  requestId: string | null;
 };
 
 const MAX_ATTEMPTS = 5;
 /** Emails that cannot be sent without a working personal link. */
-const NEEDS_LINK = ["invitation", "reminder", "clarification_request", "holiday_notice"];
+const NEEDS_LINK = ["invitation", "reminder", "clarification_request", "holiday_notice", "review_reminder"];
 /** Client emails that carry the personal link (so the client can come back and change things) when it still works. */
 const OPTIONAL_LINK = ["submission_confirmation", "amendment_confirmation", "completion_confirmation"];
 
@@ -73,7 +74,7 @@ export async function processOutbox(limit = 25): Promise<{ sent: number; failed:
         order by next_attempt_at
         limit ${limit}
         for update skip locked)
-    returning o.id, o.kind, o.to_email, o.to_name, o.subject, o.params, o.attempts, o.invitation_id`;
+    returning o.id, o.kind, o.to_email, o.to_name, o.subject, o.params, o.attempts, o.invitation_id, o.request_id`;
   if (!rows.length) return stats;
 
   const [settings] = await db<{ companyName: string; supportEmail: string; supportPhone: string; emailFromName: string; emailFromAddress: string; emailReplyTo: string }[]>`
@@ -83,6 +84,26 @@ export async function processOutbox(limit = 25): Promise<{ sent: number; failed:
 
   for (const row of rows) {
     try {
+      if (row.kind === "review_reminder") {
+        const [pending] = await db<{ id: string }[]>`
+          select r.id from app.requests r
+          left join app.request_revisions v on v.id = r.current_revision_id
+          join app.campaign_participants p on p.id = r.participant_id
+          join app.invitations i on i.participant_id = p.id
+          join app.campaigns c on c.id = p.campaign_id
+          join app.clients cl on cl.id = p.client_id
+          where r.id = ${row.requestId} and i.id = ${row.invitationId}
+            and r.revision_count = ${Number(row.params.revisionNumber)}
+            and (v.id is null or (r.draft - array['step','contactName','contactEmail','contactPhone'])
+              is distinct from (v.payload - array['step','contactName','contactEmail','contactPhone']))
+            and r.response_status <> 'withdrawn' and not p.is_excluded and not cl.is_archived
+            and c.status in ('scheduled', 'active', 'paused') and not c.reminders_paused`;
+        if (!pending) {
+          await db`update app.email_outbox set status = 'cancelled', last_error = 'Review no longer pending' where id = ${row.id}`;
+          stats.skipped++;
+          continue;
+        }
+      }
       let link: string | null = null;
       let linkExpires: string | null = null;
       if (row.invitationId && (NEEDS_LINK.includes(row.kind) || OPTIONAL_LINK.includes(row.kind))) {

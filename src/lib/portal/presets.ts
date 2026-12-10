@@ -92,7 +92,7 @@ export function describePeriod(p: Period, timezone: string): string {
   if (!p.startDate || !p.endDate) return "Dates not set yet";
   if (p.kind === "reduced_hours") {
     const range = p.startDate === p.endDate ? formatDate(p.startDate, { year: false }) : `${formatShortDate(p.startDate)} to ${formatShortDate(p.endDate)}`;
-    return p.dailyOpen && p.dailyClose ? `${range}: open ${formatTime(p.dailyOpen)} to ${formatTime(p.dailyClose)}, holiday greeting outside those hours` : range;
+    return p.dailyOpen && p.dailyClose ? `${range}: open ${formatTime(p.dailyOpen)} to ${formatTime(p.dailyClose)}, call handling applies outside those hours` : range;
   }
   if (!p.startTime || !p.endTime) return `${formatShortDate(p.startDate)} to ${formatShortDate(p.endDate)}`;
   if (p.startTime === "00:00" && p.endTime === "00:00" && p.endDate > p.startDate) {

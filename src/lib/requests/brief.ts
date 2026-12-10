@@ -32,9 +32,19 @@ export function buildBrief(r: BriefInput): string {
       : "All phone systems" + (r.phoneSystems.length ? `: ${r.phoneSystems.map(system).join(", ")}` : "");
   lines.push(`Applies to: ${scope}`);
   lines.push(`Schedule (${timezoneLabel(r.timezone)} time):`);
-  for (const p of d.periods) lines.push(`  - ${p.label ? p.label + ": " : ""}${describePeriod(p, r.timezone)}`);
+  for (const p of d.periods) {
+    lines.push(`  - ${p.label ? p.label + ": " : ""}${describePeriod(p, r.timezone)}`);
+    if (p.calls) {
+      lines.push("    Calls: " + CALL_OPTION_LABELS[p.calls.option]);
+      if (p.calls.option === "forward") {
+        const f = checkForwardingNumber(p.calls.forwardNumber);
+        lines.push("    Forward to: " + (f.ok ? f.e164 : p.calls.forwardNumber) + " (verify with client on a known number before enabling)");
+      }
+      if (p.calls.instructions.trim()) lines.push("    Instructions: " + p.calls.instructions.trim());
+    }
+  }
   if (d.customHours.trim()) lines.push(`Hours notes: ${d.customHours.trim()}`);
-  lines.push(`Call handling: ${d.callOption ? CALL_OPTION_LABELS[d.callOption] : "Not specified"}`);
+  lines.push(`Default call handling: ${d.callOption ? CALL_OPTION_LABELS[d.callOption] : "Not specified"}`);
   if (d.callOption === "forward") {
     const f = checkForwardingNumber(d.forwardNumber);
     lines.push(`Forward to: ${f.ok ? `${f.e164} (${f.kind})` : d.forwardNumber} — VERIFY WITH CLIENT ON A KNOWN NUMBER BEFORE ENABLING`);

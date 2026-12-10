@@ -79,7 +79,7 @@ export function holidayState(h: HolidayOption, periods: Period[], timezone: stri
 /** Adds `p`, or replaces the arrangement with the same id, and keeps the list in date order. */
 export function upsertArrangement(periods: Period[], p: Period, timezone: string): Period[] {
   const exists = periods.some((x) => x.id === p.id);
-  return sortArrangements(exists ? periods.map((x) => (x.id === p.id ? p : x)) : [...periods, p], timezone);
+  return sortArrangements(exists ? periods.map((x) => (x.id === p.id ? { ...p, calls: p.calls ?? x.calls } : x)) : [...periods, p], timezone);
 }
 
 function coveredByClosure(p: Period, periods: Period[], timezone: string): boolean {

@@ -47,6 +47,11 @@ export const periodSchema = z.object({
   endTime: z.string().default(""),
   dailyOpen: z.string().optional().default(""),
   dailyClose: z.string().optional().default(""),
+  calls: z.object({
+    option: z.enum(CALL_OPTIONS),
+    forwardNumber: shortText(40).default(""),
+    instructions: shortText(1500).default(""),
+  }).optional(),
 });
 export type Period = z.infer<typeof periodSchema>;
 
@@ -92,6 +97,15 @@ export const draftSchema = z.object({
 export type Draft = z.infer<typeof draftSchema>;
 
 export const emptyDraft = (): Draft => draftSchema.parse({});
+
+export function callOptionsForDraft(draft: Draft): (CallOption | undefined)[] {
+  const fallback = draft.callOption ?? undefined;
+  return draft.periods.length ? draft.periods.map((p) => p.calls?.option ?? fallback) : [fallback];
+}
+
+export function draftNeedsGreeting(draft: Draft): boolean {
+  return draft.operation !== "normal" && callOptionsForDraft(draft).some(needsGreeting);
+}
 
 export type ValidationIssue = { path: string; message: string; step: 1 | 2 | 3 | 4 };
 
@@ -158,17 +172,30 @@ export function validateForSubmit(
   }
 
   if (draft.operation && draft.operation !== "normal") {
-    if (!draft.callOption) add(2, "callOption", "Choose what should happen to incoming calls.");
-    if (draft.callOption === "forward") {
+    const usesDefault = draft.periods.length === 0 || draft.periods.some((p) => !p.calls);
+    draft.periods.forEach((p, index) => {
+      if (!p.calls) return;
+      const path = "periods." + index + ".calls.";
+      const period = p.label || p.startDate;
+      if (p.calls.option === "forward") {
+        const check = checkForwardingNumber(p.calls.forwardNumber);
+        if (!check.ok) add(2, path + "forwardNumber", period + ": " + check.error);
+      }
+      if (p.calls.option === "custom" && p.calls.instructions.trim().length < 5) {
+        add(2, path + "instructions", period + ": tell us what should happen to calls.");
+      }
+    });
+    if (usesDefault && !draft.callOption) add(2, "callOption", "Choose what should happen to incoming calls.");
+    if (usesDefault && draft.callOption === "forward") {
       const check = checkForwardingNumber(draft.forwardNumber);
       if (!check.ok) add(2, "forwardNumber", check.error);
     }
-    if (draft.callOption === "custom" && draft.callInstructions.trim().length < 5) {
+    if (usesDefault && draft.callOption === "custom" && draft.callInstructions.trim().length < 5) {
       add(2, "callInstructions", "Tell us what should happen to calls.");
     }
-    if (needsGreeting(draft.callOption ?? undefined) && draft.greetingMode === "audio") {
+    if (draftNeedsGreeting(draft) && draft.greetingMode === "audio") {
       if (!draft.greetingAudio) add(3, "greetingAudio", "Record or upload your greeting, or choose another way to give it to us.");
-    } else if (needsGreeting(draft.callOption ?? undefined) && draft.greetingMode !== "assist") {
+    } else if (draftNeedsGreeting(draft) && draft.greetingMode !== "assist") {
       if (draft.greetingText.trim().length < 10) add(3, "greetingText", "Add the greeting callers will hear, or ask us to write it.");
     }
   }
