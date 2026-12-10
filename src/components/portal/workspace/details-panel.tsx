@@ -219,6 +219,7 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
         <div>
           <p className="text-sm text-fg">{formatDate(holiday.holidayDate)}</p>
           {holiday.regionalNote && <p className="text-sm text-fg-secondary">{holiday.regionalNote}</p>}
+          {holiday.tranTechClosed && <p className="mt-related text-sm font-medium text-fg">Our office is closed on this day too.</p>}
         </div>
         {status}
         <div className="flex flex-col items-start gap-2">

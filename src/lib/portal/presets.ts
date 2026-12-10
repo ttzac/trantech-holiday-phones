@@ -2,7 +2,16 @@ import { addDays, formatDate, formatShortDate, formatTime, weekdayIndex, zonedTo
 import type { Period } from "./schema";
 
 export type TradingDay = { weekday: number; isClosed: boolean; opens: string | null; closes: string | null };
-export type HolidayOption = { id: string; name: string; holidayDate: string; regionalNote: string | null; partDayStart: string | null; isSubstitute: boolean };
+export type HolidayOption = {
+  id: string;
+  name: string;
+  holidayDate: string;
+  regionalNote: string | null;
+  partDayStart: string | null;
+  isSubstitute: boolean;
+  /** TranTech's own plan is closed for this holiday, so clients see the same days we do. */
+  tranTechClosed?: boolean;
+};
 
 const DEFAULT_OPEN = "08:30";
 const DEFAULT_CLOSE = "17:00";

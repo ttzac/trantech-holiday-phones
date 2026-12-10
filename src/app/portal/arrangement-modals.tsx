@@ -496,6 +496,7 @@ function HolidaysBody({ periods, kept, ctx, onSave, onClose }: { periods: Period
                       {h.partDayStart ? ` · from ${formatTime(h.partDayStart.slice(0, 5))} (part-day holiday)` : ""}
                       {h.regionalNote ? ` · ${h.regionalNote}` : ""}
                     </span>
+                    {h.tranTechClosed && <span className="text-sm text-fg-secondary">Our office is closed on this day too</span>}
                     {s.status === "covered" && <span className="text-sm font-medium text-success-text">Included in your shutdown</span>}
                   </span>
                 </Checkbox>

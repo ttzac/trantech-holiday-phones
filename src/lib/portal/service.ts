@@ -204,6 +204,11 @@ export async function loadPortal(s: SessionRow) {
 
   const scopeLoc = participant.locationIds;
   const scopeSys = participant.phoneSystemIds;
+  // Holidays TranTech itself is closed for (from its latest saved plan, never the unsaved draft). Clients always see these,
+  // whatever their state, so they see the same days we do. Only holiday ids leave this query.
+  const [ownRev] = await db<{ payload: unknown }[]>`select payload from app.own_plan_revisions order by revision_number desc limit 1`;
+  const ownParsed = ownRev ? draftSchema.safeParse(ownRev.payload) : null;
+  const ownHolidayIds = ownParsed?.success ? ownParsed.data.periods.flatMap((p) => (p.holidayId ? [p.holidayId] : [])) : [];
   const [locations, phoneSystems, holidays, templates, revision, previousGreeting, tradingHours] = await Promise.all([
     db<{ id: string; name: string; timezone: string }[]>`
       select id, name, timezone from app.client_locations
@@ -215,14 +220,16 @@ export async function loadPortal(s: SessionRow) {
        where client_id = ${s.clientId} and not is_archived
          and (cardinality(${scopeSys}::uuid[]) = 0 or id = any(${scopeSys}::uuid[]))
        order by name`,
-    db<{ id: string; name: string; holidayDate: string; regionalNote: string | null; partDayStart: string | null; isSubstitute: boolean }[]>`
-      select distinct h.id, h.name, h.holiday_date, h.regional_note, h.part_day_start::text, h.is_substitute
+    db<{ id: string; name: string; holidayDate: string; regionalNote: string | null; partDayStart: string | null; isSubstitute: boolean; tranTechClosed: boolean }[]>`
+      select distinct h.id, h.name, h.holiday_date, h.regional_note, h.part_day_start::text, h.is_substitute,
+             (h.id = any(${ownHolidayIds}::uuid[])) as tran_tech_closed
         from app.holidays h
        where not h.is_hidden
-         and h.jurisdiction = ${client.jurisdiction}::app.jurisdiction
-         and (h.id in (select holiday_id from app.campaign_holidays where campaign_id = ${s.campaignId})
-              or h.holiday_date between ${addDays(todayIn(client.timezone), -62)}::date and ${addDays(todayIn(client.timezone), 548)}::date
-              or h.holiday_date between ${addDays(campaign.periodStart, -7)}::date and ${addDays(campaign.periodEnd, 7)}::date)
+         and ((h.jurisdiction = ${client.jurisdiction}::app.jurisdiction
+               and (h.id in (select holiday_id from app.campaign_holidays where campaign_id = ${s.campaignId})
+                    or h.holiday_date between ${addDays(todayIn(client.timezone), -62)}::date and ${addDays(todayIn(client.timezone), 548)}::date
+                    or h.holiday_date between ${addDays(campaign.periodStart, -7)}::date and ${addDays(campaign.periodEnd, 7)}::date))
+              or h.id = any(${ownHolidayIds}::uuid[]))
        order by h.holiday_date, h.name`,
     db<{ id: string; name: string; callOption: string; body: string; isDefault: boolean }[]>`
       select id, name, call_option, body, is_default from app.greeting_templates where is_active order by sort_order, name`,
