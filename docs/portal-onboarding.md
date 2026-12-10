@@ -1,3 +1,5 @@
+> **Retired (Phase 1 UX rebuild):** the tour UI described here is archived in `archive/legacy-holiday-workflow-v1/`. Only the `/api/portal/onboarding` endpoint and its stored state remain.
+
 # Portal onboarding (guided tour)
 
 Helps a first-time client find their way around the portal workspace. It points at the real controls and never changes a request.

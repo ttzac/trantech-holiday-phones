@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "./theme.css";
 @import "./typography.css";
+/* Retired code in /archive is reference only: keep its class names out of the stylesheet. */
+@source not "../../archive";
 
 @layer base {
   html {

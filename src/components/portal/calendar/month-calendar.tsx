@@ -2,7 +2,7 @@
 
 import { Ban, Check, ChevronLeft, ChevronRight, Clock, Flag, Globe2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { CalendarSelection } from "@/components/portal/workspace/contracts";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -22,6 +22,8 @@ export type MonthCalendarProps = {
   timezoneLabel?: string;
   /** Client planner opens a workflow directly. Staff use the date details panel. */
   planner?: boolean;
+  /** Overview only: nothing on the grid can be selected, dragged or opened. Used where the calendar doesn't configure anything. */
+  readOnly?: boolean;
   periods: Period[];
   holidays: HolidayOption[];
   statuses: Record<string, ArrangementStatus>;
@@ -48,6 +50,10 @@ function barLabel(e: MonthEvent) {
   return `${e.title}, ${what}, ${rangeLabel(e.firstDate, e.lastDate)}, ${statusWord(e.status)}`;
 }
 
+function AgendaRow({ readOnly, onPress, children }: { readOnly: boolean; onPress: () => void; children: ReactNode }) {
+  return readOnly ? <div className="flex min-h-12 w-full items-center gap-3 py-2 text-left">{children}</div> : <button type="button" className={agendaButton} onClick={onPress}>{children}</button>;
+}
+
 const agendaButton = "flex min-h-12 w-full cursor-pointer items-center gap-3 py-2 text-left outline-none focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-accent";
 
 const barTone: Record<MonthEvent["kind"], Record<ArrangementStatus, string>> = {
@@ -66,6 +72,7 @@ const barTone: Record<MonthEvent["kind"], Record<ArrangementStatus, string>> = {
 /* ------------------------------------------------------------------------------------------ */
 
 type CellProps = {
+  readOnly: boolean;
   date: string;
   column?: number;
   inMonth: boolean;
@@ -80,14 +87,14 @@ type CellProps = {
   onFocusCell: (date: string) => void;
 };
 
-const DayCell = memo(function DayCell({ date, column, inMonth, isToday, focused, selected, edge, holidayName, describedBy, onClick, onPointerDown, onFocusCell }: CellProps) {
+const DayCell = memo(function DayCell({ readOnly, date, column, inMonth, isToday, focused, selected, edge, holidayName, describedBy, onClick, onPointerDown, onFocusCell }: CellProps) {
   const day = Number(date.slice(8));
   const label = formatDate(date, { weekday: true, year: true }).replace(",", "");
   const aria = `${label}${holidayName ? `, ${holidayName}, public holiday` : ""}${describedBy ? `, ${describedBy}` : ""}`;
   const monthWord = day === 1 ? new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", month: "short" }).format(new Date(`${date}T12:00:00Z`)) : "";
   // The client planner passes an explicit grid column; the staff calendar does not.
   const planner = column !== undefined;
-  const hoverBg = planner ? "hover:bg-accent-soft" : inMonth ? "hover:bg-subtle" : "hover:bg-muted";
+  const hoverBg = readOnly ? "" : planner ? "hover:bg-accent-soft" : inMonth ? "hover:bg-subtle" : "hover:bg-muted";
   return (
     <div
       role="gridcell"
@@ -97,8 +104,8 @@ const DayCell = memo(function DayCell({ date, column, inMonth, isToday, focused,
       aria-selected={selected}
       aria-current={isToday ? "date" : undefined}
       tabIndex={focused ? 0 : -1}
-      onClick={() => onClick(date)}
-      onPointerDown={(e) => {
+      onClick={readOnly ? undefined : () => onClick(date)}
+      onPointerDown={readOnly ? undefined : (e) => {
         if (e.button === 0) onPointerDown(date, e.pointerType);
       }}
       onFocus={() => onFocusCell(date)}
@@ -106,7 +113,7 @@ const DayCell = memo(function DayCell({ date, column, inMonth, isToday, focused,
         "relative flex min-h-0 min-w-0 flex-col overflow-hidden border-b border-r outline-none transition-colors motion-reduce:transition-none",
         "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
         planner
-          ? "cursor-pointer border-line px-1 py-1.5 nth-7:border-r-0 focus-visible:z-0 @max-[640px]:items-center @max-[640px]:px-0 @max-[640px]:py-1"
+          ? cx(readOnly ? "cursor-default" : "cursor-pointer", "border-line px-1 py-1.5 nth-7:border-r-0 focus-visible:z-0 @max-[640px]:items-center @max-[640px]:px-0 @max-[640px]:py-1")
           : "cursor-default border-line-subtle px-1 pt-1 focus-visible:z-10",
         selected ? "bg-accent-soft" : inMonth ? "bg-surface" : "bg-subtle",
         hoverBg,
@@ -138,25 +145,24 @@ const DayCell = memo(function DayCell({ date, column, inMonth, isToday, focused,
   );
 });
 
-function Bar({ e, selected, dragging, onPick, planner }: { e: MonthEvent; selected: boolean; dragging: boolean; onPick: (e: MonthEvent) => void; planner: boolean }) {
+function Bar({ e, selected, dragging, onPick, planner, readOnly }: { e: MonthEvent; selected: boolean; dragging: boolean; onPick: (e: MonthEvent) => void; planner: boolean; readOnly: boolean }) {
   const Icon = e.status === "confirmed" ? Check : e.kind === "closed" ? Ban : Clock;
   const style: CSSProperties = { gridColumn: `${e.startCol + 1} / ${e.endCol + 2}`, gridRow: e.lane + (planner ? 2 : 1) };
+  const Tag = readOnly ? "div" : "button";
   return (
-    <button
-      type="button"
+    <Tag
+      {...(readOnly ? { role: "img" } : { type: "button" as const, "aria-pressed": selected, onClick: () => onPick(e) })}
       data-calendar-event
       style={style}
       aria-label={barLabel(e)}
       title={`${e.fullLabel}${e.status === "draft" ? " (draft)" : e.status === "confirmed" ? " (confirmed)" : ""}`}
-      aria-pressed={selected}
-      onClick={() => onPick(e)}
       className={cx(
         "relative flex min-w-0 items-center overflow-hidden text-left font-medium outline-none",
         "before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
         planner
-          ? "min-h-11 cursor-pointer flex-wrap gap-x-1 gap-y-0 self-start mx-[3px] my-px px-2 py-[5px] text-base leading-[1.3] @max-[640px]:mx-px @max-[640px]:justify-center @max-[640px]:p-1 @max-[640px]:[&_span]:hidden @max-[640px]:[&_svg]:size-4"
+          ? cx(!readOnly && "cursor-pointer", "min-h-11 flex-wrap gap-x-1 gap-y-0 self-start mx-[3px] my-px px-2 py-[5px] text-base leading-[1.3] @max-[640px]:mx-px @max-[640px]:justify-center @max-[640px]:p-1 @max-[640px]:[&_span]:hidden @max-[640px]:[&_svg]:size-4")
           : "gap-1 px-1 text-sm sm:px-1.5",
-        dragging ? "pointer-events-none" : "pointer-events-auto",
+        dragging || readOnly ? "pointer-events-none" : "pointer-events-auto",
         e.continuesBefore ? "rounded-l-none border-l-0" : cx("rounded-l-sm", !planner && "ml-0.5"),
         e.continuesAfter ? "rounded-r-none border-r-0" : cx("rounded-r-sm", !planner && "mr-0.5"),
         barTone[e.kind][e.status],
@@ -166,13 +172,13 @@ function Bar({ e, selected, dragging, onPick, planner }: { e: MonthEvent; select
       <Icon aria-hidden className={planner ? "size-3 shrink-0" : "size-2.5 shrink-0 sm:size-3"} />
       <span data-event-label className={planner ? "min-w-0 [overflow-wrap:anywhere]" : "min-w-0 truncate"}>{e.label}</span>
       {e.endCol > e.startCol && (planner || e.status !== "requested") && <span className="hidden shrink-0 font-normal sm:inline">· {e.status === "draft" ? "Draft" : e.status === "requested" ? "Requested" : "Confirmed"}</span>}
-    </button>
+    </Tag>
   );
 }
 
 /* ------------------------------------------------------------------------------------------ */
 
-export function MonthCalendar({ month, onMonthChange, today, timezone, timezoneLabel, planner = false, periods, holidays, statuses, selection, onSelect, onAddRange, className }: MonthCalendarProps) {
+export function MonthCalendar({ month, onMonthChange, today, timezone, timezoneLabel, planner = false, readOnly = false, periods, holidays, statuses, selection, onSelect, onAddRange, className }: MonthCalendarProps) {
   const reduceMotion = useReducedMotion();
   const helpId = useId();
   const weeks = useMemo(() => monthWeeks(month), [month]);
@@ -442,8 +448,8 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, timezoneL
         </p>}
       </div>
       {planner && <p id={helpId} className="mt-1 border-b border-line px-6 pb-4 text-base text-fg-secondary @max-[640px]:px-3 @max-[640px]:pb-3 @max-[640px]:pt-1">
-        {onAddRange ? "Select a date to add an arrangement. You can set an end date in the next step." : "Select an arrangement to view its details."}
-        <span className="sr-only"> Use the arrow keys to move between dates. Hold Shift and use the arrows to select a range, then press Enter.</span>
+        {readOnly ? "Your holiday arrangements and public holidays. Use the arrows to change month." : onAddRange ? "Select a date to add an arrangement. You can set an end date in the next step." : "Select an arrangement to view its details."}
+        {!readOnly && <span className="sr-only"> Use the arrow keys to move between dates. Hold Shift and use the arrows to select a range, then press Enter.</span>}
       </p>}
 
       <div className="grid grid-cols-7 border-b border-line bg-subtle" aria-hidden>
@@ -464,8 +470,8 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, timezoneL
           role="grid"
           aria-label={`${monthLabel(month)} calendar`}
           aria-describedby={planner ? helpId : undefined}
-          aria-multiselectable
-          onKeyDown={onKeyDown}
+          aria-multiselectable={readOnly ? undefined : true}
+          onKeyDown={readOnly ? undefined : onKeyDown}
           style={{ "--weeks": rows } as CSSProperties}
           className={cx(
             "grid h-full min-w-0 select-none",
@@ -483,6 +489,7 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, timezoneL
                 return (
                   <DayCell
                     key={date}
+                    readOnly={readOnly}
                     date={date}
                     column={planner ? column : undefined}
                     inMonth={monthOf(date) === month}
@@ -503,20 +510,21 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, timezoneL
                   {events[w]
                     .filter((e) => e.lane < MAX_LANES)
                     .map((e) => (
-                      <Bar key={`${e.periodId}-${e.weekIndex}`} planner={planner} e={e} selected={selectedBar === e.periodId} dragging={dragging} onPick={pickBar} />
+                      <Bar key={`${e.periodId}-${e.weekIndex}`} planner={planner} readOnly={readOnly} e={e} selected={selectedBar === e.periodId} dragging={dragging} onPick={pickBar} />
                     ))}
                   {overflow[w].map((n, c) =>
                     n > 0 ? (
                       <button
                         key={`more-${c}`}
                         type="button"
+                        disabled={readOnly}
                         style={{ gridColumn: c + 1, gridRow: MAX_LANES + (planner ? 2 : 1) }}
                         aria-label={`${n} more ${n === 1 ? "arrangement" : "arrangements"} on ${formatDate(week[c], { weekday: true, year: true })}`}
                         onClick={() => {
                           setFocusDate(week[c]);
                           commitDate(week[c]);
                         }}
-                        className="pointer-events-auto mx-0.5 truncate rounded-sm px-1 text-left text-sm font-medium text-accent-text outline-none hover:bg-subtle focus-visible:ring-2 focus-visible:ring-accent"
+                        className="pointer-events-auto mx-0.5 truncate rounded-sm px-1 text-left text-sm font-medium text-accent-text outline-none hover:bg-subtle focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:hover:bg-transparent"
                       >
                         +{n} more
                       </button>
@@ -527,29 +535,29 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, timezoneL
               {planner && week.map((date, col) => {
                 const marker = markers.get(date);
                 if (!marker) return null;
-                return <button key={date} type="button"
-                  className="relative flex min-h-11 cursor-pointer items-center gap-1.5 self-end px-2 py-1 text-left text-base leading-[1.25] text-warning-text [overflow-wrap:anywhere] before:absolute before:inset-x-1 before:inset-y-1.5 before:-z-10 before:rounded before:bg-warning-soft before:content-[''] hover:underline @max-[640px]:justify-center @max-[640px]:p-0 @max-[640px]:[&_span]:hidden [&_svg]:shrink-0"
+                const HolidayTag = readOnly ? "div" : "button";
+                return <HolidayTag key={date} {...(readOnly ? { role: "img" } : { type: "button" as const, onClick: () => commitDate(date) })}
+                  className={cx("relative flex min-h-11 items-center gap-1.5 self-end px-2 py-1 text-left text-base leading-[1.25] text-warning-text [overflow-wrap:anywhere] before:absolute before:inset-x-1 before:inset-y-1.5 before:-z-10 before:rounded before:bg-warning-soft before:content-[''] @max-[640px]:justify-center @max-[640px]:p-0 @max-[640px]:[&_span]:hidden [&_svg]:shrink-0", !readOnly && "cursor-pointer hover:underline")}
                   style={{ gridColumn: col + 1, gridRow: "-2 / -1" }}
-                  aria-label={`${marker.holiday.name}, public holiday on ${formatDate(date)}`} title={marker.holiday.name}
-                  onClick={() => commitDate(date)}>
+                  aria-label={`${marker.holiday.name}, public holiday on ${formatDate(date)}`} title={marker.holiday.name}>
                   <Flag size={13} aria-hidden /><span>{marker.holiday.name}</span>
-                </button>;
+                </HolidayTag>;
               })}
             </div>
           ))}
         </motion.div>
       </div>
       {planner && (mobileItems.length > 0 || monthHolidays.length > 0) && <ul className="hidden divide-y divide-line-subtle border-t border-line px-3 @max-[640px]:block" aria-label={`Dates in ${monthLabel(month)}`}>
-        {mobileItems.map((event) => <li key={event.periodId}><button type="button" className={agendaButton} onClick={() => pickBar(event)}>
+        {mobileItems.map((event) => <li key={event.periodId}><AgendaRow readOnly={readOnly} onPress={() => pickBar(event)}>
           <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-text"><Clock size={16} /></span>
           <span className="min-w-0 flex-1"><strong className="block text-base font-medium text-fg">{event.title}</strong><small className="block text-sm text-fg-secondary">{rangeLabel(event.firstDate, event.lastDate)} · {event.status === "draft" ? "Draft" : event.status === "requested" ? "Requested" : "Confirmed"}</small></span>
-          <ChevronRight size={16} aria-hidden className="shrink-0 text-fg-muted" />
-        </button></li>)}
-        {monthHolidays.map(([date, { holiday }]) => <li key={date}><button type="button" className={agendaButton} onClick={() => commitDate(date)}>
+          {!readOnly && <ChevronRight size={16} aria-hidden className="shrink-0 text-fg-muted" />}
+        </AgendaRow></li>)}
+        {monthHolidays.map(([date, { holiday }]) => <li key={date}><AgendaRow readOnly={readOnly} onPress={() => commitDate(date)}>
           <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-warning-soft text-warning-text"><Flag size={16} /></span>
           <span className="min-w-0 flex-1"><strong className="block text-base font-medium text-fg">{holiday.name}</strong><small className="block text-sm text-fg-secondary">{rangeLabel(date, date)} · Public holiday</small></span>
-          <ChevronRight size={16} aria-hidden className="shrink-0 text-fg-muted" />
-        </button></li>)}
+          {!readOnly && <ChevronRight size={16} aria-hidden className="shrink-0 text-fg-muted" />}
+        </AgendaRow></li>)}
       </ul>}
     </div>
   );

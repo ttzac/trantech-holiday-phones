@@ -22,7 +22,7 @@ Clients of TranTech Computers tell TranTech how their phones should behave over 
 src/
   app/
     r/                     invitation landing (token in URL fragment → session)
-    portal/                client flow (flow.tsx is the 4-step form)
+    portal/                customer portal: read-only overview (overview.tsx). Arrangement creation is retired until the new journey is approved; mount it only via components/portal/arrangement-entry.tsx
     staff/                 sign-in, MFA, password reset (+ actions.ts)
     auth/confirm/          Supabase invite/recovery email landing
     app/                   staff workspace (every page calls requireStaff)
@@ -46,6 +46,7 @@ src/
 supabase/migrations        the only way to change the database
 supabase/local             LOCAL ONLY: Supabase stub + fictional seed
 tests/unit tests/integration tests/e2e
+archive/                   retired code, reference only: never import it (see archive/legacy-holiday-workflow-v1/README.md)
 ```
 
 ## Rules that must never be broken

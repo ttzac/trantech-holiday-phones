@@ -144,8 +144,8 @@ export function RequestsView({
   rows: PortalRequestRow[];
   today: string;
   onOpen: (reference: string) => void;
-  onAmend: () => void;
-  onAddArrangements?: () => void;
+  /** Omitted while changing a submitted request is unavailable: no Amend button is shown. */
+  onAmend?: () => void;
 }) {
   const { active } = splitRequests(rows, today);
   if (active.length === 0) {
@@ -153,7 +153,7 @@ export function RequestsView({
       <EmptyState
         icon={<ClipboardList />}
         title="No requests yet"
-        description="Use Add arrangement to request a change to your holiday phone service."
+        description="Requests you send to TranTech will appear here."
       />
     );
   }

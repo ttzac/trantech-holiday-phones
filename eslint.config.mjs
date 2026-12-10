@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Retired code kept for reference only; never compiled or linted (see archive/*/README.md).
+    "archive/**",
   ]),
 ]);
 
