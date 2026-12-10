@@ -38,8 +38,7 @@ const schema = z.object({
   auditRetentionMonths: z.coerce.number().int().min(12).max(240),
   supportTicketsEnabled: z.boolean(),
   supportTicketEmail: email.or(z.literal("")),
-  ticketTiming: z.enum(["lead", "submission"]),
-  ticketActivationLeadDays: z.coerce.number().int().min(1).max(90),
+  ticketActivationLeadDays: z.coerce.number().int().min(0).max(90),
   ticketRestoreLeadDays: z.coerce.number().int().min(1).max(90),
   clientNoticeEnabled: z.boolean(),
   clientNoticeLeadDays: z.coerce.number().int().min(1).max(180),
@@ -65,7 +64,7 @@ async function saveSettings(_: State, form: FormData): Promise<State> {
           configuration_lead_days = ${d.configurationLeadDays}, email_from_name = ${d.emailFromName}, email_from_address = ${d.emailFromAddress},
           email_reply_to = ${d.emailReplyTo}, staff_notification_email = ${d.staffNotificationEmail}, daily_summary_enabled = ${d.dailySummaryEnabled},
           audit_retention_months = ${d.auditRetentionMonths}, support_tickets_enabled = ${d.supportTicketsEnabled}, support_ticket_email = ${d.supportTicketEmail},
-          ticket_on_submission = ${d.ticketTiming === "submission"}, ticket_activation_lead_hours = ${d.ticketActivationLeadDays * 24}, ticket_restore_lead_hours = ${d.ticketRestoreLeadDays * 24},
+          ticket_on_submission = ${d.ticketActivationLeadDays === 0}, ticket_activation_lead_hours = ${Math.max(1, d.ticketActivationLeadDays) * 24}, ticket_restore_lead_hours = ${d.ticketRestoreLeadDays * 24},
           client_notice_enabled = ${d.clientNoticeEnabled}, client_notice_lead_days = ${d.clientNoticeLeadDays},
           updated_by = ${staff.id}
         where id = 1`;
@@ -115,25 +114,15 @@ export default async function SettingsPage() {
             </div>
           </Panel>
           <div id="support-tickets" className="scroll-mt-24">
-            <Panel title="Support tickets" description="Emails the support mailbox so each Maxo change becomes a helpdesk ticket. Waiting until closer to the closure means a client who changes their dates months ahead doesn't raise tickets each time.">
+            <Panel title="Support tickets" description="Emails the support mailbox so each Maxo change becomes a helpdesk ticket. A client can submit months ahead; the ticket only goes out the number of days before their date that you set here.">
               <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
                 <Switch name="supportTicketsEnabled" value="on" defaultSelected={Boolean(s.supportTicketsEnabled)} className="sm:col-span-2">
                   Raise support tickets
                 </Switch>
                 <Input icon={<Ticket aria-hidden />} label="Support mailbox" name="supportTicketEmail" type="email" description="The address your helpdesk turns into tickets." defaultValue={String(s.supportTicketEmail)} className="sm:col-span-2" />
-                <Select
-                  label="When to raise the set-up ticket"
-                  name="ticketTiming"
-                  defaultValue={s.ticketOnSubmission ? "submission" : "lead"}
-                  options={[
-                    { value: "lead", label: "Closer to the closure (recommended)" },
-                    { value: "submission", label: "Straight away when a client submits" },
-                  ]}
-                  description="If a client changes their dates after a ticket has gone out, a CHANGED ticket follows."
-                  className="sm:col-span-2"
-                />
-                <Input icon={<Hash aria-hidden />} label="Activate / switch ticket (days before)" name="ticketActivationLeadDays" type="number" inputMode="numeric" isRequired description="Raised this many days before closed or reduced hours start. Carries the client's latest details." defaultValue={String(Math.max(1, Math.round(Number(s.ticketActivationLeadHours) / 24)))} inputClassName="tabular" />
-                <Input icon={<Hash aria-hidden />} label="Restore ticket (days before)" name="ticketRestoreLeadDays" type="number" inputMode="numeric" isRequired description="Raised this many days before phones go back to normal." defaultValue={String(Math.max(1, Math.round(Number(s.ticketRestoreLeadHours) / 24)))} inputClassName="tabular" />
+                <Input icon={<Hash aria-hidden />} label="Start ticket: days before the client's start date" name="ticketActivationLeadDays" type="number" inputMode="numeric" isRequired description="How far ahead of the closure or reduced hours the ticket is raised. 7 = the week before. Use 0 to raise it as soon as the client submits." defaultValue={s.ticketOnSubmission ? "0" : String(Math.max(1, Math.round(Number(s.ticketActivationLeadHours) / 24)))} inputClassName="tabular" />
+                <Input icon={<Hash aria-hidden />} label="Restore ticket: days before the client's end date" name="ticketRestoreLeadDays" type="number" inputMode="numeric" isRequired description="How far ahead of phones going back to normal the ticket is raised." defaultValue={String(Math.max(1, Math.round(Number(s.ticketRestoreLeadHours) / 24)))} inputClassName="tabular" />
+                <p className="text-sm text-fg-muted sm:col-span-2">If a client changes their dates after a ticket has gone out, a CHANGED ticket follows.</p>
               </div>
             </Panel>
           </div>
