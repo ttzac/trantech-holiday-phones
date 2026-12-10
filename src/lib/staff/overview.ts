@@ -1,8 +1,8 @@
 import "server-only";
 import { asStaff, type Staff } from "../auth/staff";
-import { buildEntries, deadlineState, gridRange, implementationDeadline, isCalendarStatus, nextOwnClosure, parseMonth, ownClosureDays, type CalendarEntry, type CalendarRequest, type DeadlineState } from "./calendar";
+import { buildEntries, deadlineState, gridRange, groupClosureRanges, implementationDeadline, isCalendarStatus, parseMonth, ownClosureDays, type CalendarEntry, type CalendarRequest, type ClosureRange, type DeadlineState } from "./calendar";
 import type { DayState } from "../portal/arrangements";
-import { addDays, todayIn } from "../time";
+import { addDays, isValidDate, todayIn } from "../time";
 
 /** All reads for the staff overview and the customer calendar. Always through asStaff (RLS). */
 
@@ -31,9 +31,9 @@ export type OverviewData = {
   today: string;
   leadDays: number;
   attention: AttentionRow[];
+  /** Work with a closure date that is not waiting on review or the client (set-up queue). */
   upcoming: WorkRow[];
-  closures: { id: string; businessName: string; startDate: string; endDate: string; confirmed: boolean; implementationStatus: string }[];
-  ownNext: { label: string; startDate: string; endDate: string } | null;
+  counts: { awaitingReview: number; inProgress: number };
 };
 
 export async function loadOverview(staff: Staff): Promise<OverviewData> {
@@ -74,33 +74,13 @@ export async function loadOverview(staff: Staff): Promise<OverviewData> {
 
     const upcoming = work
       .filter((r) => !["awaiting_review", "awaiting_clarification"].includes(r.implementationStatus) && r.closureStartsAt)
-      .slice(0, 12);
+      .slice(0, 40);
 
-    // Next customer closures from the current revisions' normalised closed periods.
-    const closureRows = await tx<{ id: string; businessName: string; startDate: string; endDate: string; implementationStatus: string; responseStatus: string }[]>`
-      select r.id, cl.business_name, to_char(min(cp.local_start_date), 'YYYY-MM-DD') as start_date, to_char(max(cp.local_end_date), 'YYYY-MM-DD') as end_date,
-             r.implementation_status, r.response_status
-        from app.closure_periods cp
-        join app.requests r on r.id = cp.request_id and r.current_revision_id = cp.revision_id
-        join app.clients cl on cl.id = r.client_id
-        join app.campaigns c on c.id = r.campaign_id
-       where cp.kind = 'closed' and cp.local_end_date >= ${today}::date and c.status <> 'archived'
-         and r.implementation_status not in ('cancelled')
-       group by r.id, cl.business_name, r.implementation_status, r.response_status
-       order by min(cp.local_start_date), cl.business_name
-       limit 8`;
-    const closures = closureRows.map((r) => ({
-      id: r.id,
-      businessName: r.businessName,
-      startDate: r.startDate,
-      endDate: r.endDate,
-      implementationStatus: r.implementationStatus,
-      // "Confirmed" only once TranTech has reviewed it; before that it is a submitted, pending request.
-      confirmed: ["ready_to_configure", "assigned", "configuration_in_progress", "configured", "verified", "completed"].includes(r.implementationStatus),
-    }));
-
-    const [own] = await tx<{ draft: unknown }[]>`select draft from app.own_plan where id = 1`;
-    return { today, leadDays, attention, upcoming, closures, ownNext: nextOwnClosure(own?.draft ?? {}, today) };
+    const counts = {
+      awaitingReview: work.filter((r) => r.implementationStatus === "awaiting_review").length,
+      inProgress: work.filter((r) => ["ready_to_configure", "assigned", "configuration_in_progress"].includes(r.implementationStatus)).length,
+    };
+    return { today, leadDays, attention, upcoming, counts };
   });
 }
 
@@ -161,7 +141,7 @@ export async function loadCalendar(staff: Staff, f: CalendarFilters): Promise<Ca
 
 export type OverviewExtras = {
   failedEmails: number;
-  campaigns: { id: string; name: string; total: number; started: number; responded: number; configured: number; done: number; responseDeadline: string | null; overdue: boolean }[];
+  campaigns: { id: string; name: string; total: number; responded: number; done: number; status: string; responseDeadline: string | null; overdue: boolean }[];
   restore: { id: string; requestId: string; title: string; dueAt: Date; businessName: string }[];
 };
 
@@ -171,11 +151,9 @@ export async function loadOverviewExtras(staff: Staff, today: string): Promise<O
     const [failed, campaigns, restore] = await Promise.all([
       tx<{ n: number }[]>`select count(*)::int as n from app.email_outbox where status in ('failed', 'bounced') and updated_at > now() - interval '14 days'`,
       tx<OverviewExtras["campaigns"]>`
-        select c.id, c.name, c.response_deadline,
+        select c.id, c.name, c.status, c.response_deadline,
                count(p.id) filter (where not p.is_excluded)::int as total,
-               count(*) filter (where r.response_status in ('in_progress', 'submitted', 'amendment_requested', 'amended'))::int as started,
                count(r.current_revision_id)::int as responded,
-               count(*) filter (where r.implementation_status in ('configured', 'verified', 'completed'))::int as configured,
                count(*) filter (where r.implementation_status in ('completed', 'no_change_required', 'verified'))::int as done,
                coalesce(c.response_deadline < ${today}::date, false) as overdue
           from app.campaigns c left join app.campaign_participants p on p.campaign_id = c.id left join app.requests r on r.participant_id = p.id
@@ -188,3 +166,65 @@ export async function loadOverviewExtras(staff: Staff, today: string): Promise<O
   });
 }
 
+
+export type ScheduleData = {
+  today: string;
+  from: string;
+  to: string;
+  ranges: ClosureRange[];
+  /** Set-up dates per request that fall inside the window. */
+  deadlines: { requestId: string; date: string; overdue: boolean }[];
+  /** TranTech's own closed or reduced-hours runs inside the window. */
+  own: { key: string; kind: "closed" | "reduced"; firstDate: string; lastDate: string }[];
+  truncated: boolean;
+};
+
+export const SCHEDULE_DAYS = 42;
+
+/** The overview schedule: a window of SCHEDULE_DAYS days starting at `fromParam` (a valid date) or today. */
+export async function loadSchedule(staff: Staff, fromParam: string | undefined): Promise<ScheduleData> {
+  return asStaff(staff, async (tx) => {
+    const [settings] = await tx<{ lead: number; tz: string }[]>`select configuration_lead_days as lead, default_timezone as tz from app.settings where id = 1`;
+    const leadDays = settings?.lead ?? 3;
+    const tz = settings?.tz ?? "Australia/Brisbane";
+    const today = todayIn(tz);
+    const from = fromParam && isValidDate(fromParam) && fromParam >= addDays(today, -366) && fromParam <= addDays(today, 730) ? fromParam : today;
+    const to = addDays(from, SCHEDULE_DAYS - 1);
+
+    const rows = await tx<CalendarRequest[]>`
+      select r.id, r.client_id, cl.business_name, cl.timezone, r.implementation_status, r.closure_starts_at, rv.payload
+        from app.requests r
+        join app.clients cl on cl.id = r.client_id
+        join app.campaigns c on c.id = r.campaign_id
+        join app.request_revisions rv on rv.id = r.current_revision_id
+       where c.status <> 'archived'
+         and r.implementation_status not in ('cancelled', 'no_change_required', 'not_started')
+         and (exists (select 1 from app.closure_periods cp where cp.request_id = r.id and cp.revision_id = r.current_revision_id
+                       and cp.local_start_date <= ${to}::date and cp.local_end_date >= ${from}::date)
+              or r.closure_starts_at between ${addDays(from, leadDays - 1)}::date and ${addDays(to, leadDays + 2)}::date)
+       order by r.closure_starts_at asc nulls last
+       limit 301`;
+    const truncated = rows.length > 300;
+    const entries: CalendarEntry[] = buildEntries(rows.slice(0, 300), { from, to, today, leadDays });
+
+    const [own] = await tx<{ draft: unknown }[]>`select draft from app.own_plan where id = 1`;
+    const ownDays = [...ownClosureDays(own?.draft ?? {}, tz, from, to)].sort(([a], [b]) => a.localeCompare(b));
+    const ownRuns: ScheduleData["own"] = [];
+    for (const [date, state] of ownDays) {
+      const kind = state === "reduced" ? "reduced" : "closed";
+      const last = ownRuns[ownRuns.length - 1];
+      if (last && last.kind === kind && addDays(last.lastDate, 1) === date) last.lastDate = date;
+      else ownRuns.push({ key: `own:${date}`, kind, firstDate: date, lastDate: date });
+    }
+
+    return {
+      today,
+      from,
+      to,
+      ranges: groupClosureRanges(entries),
+      deadlines: entries.flatMap((e) => (e.type === "deadline" ? [{ requestId: e.requestId, date: e.date, overdue: e.overdue }] : [])),
+      own: ownRuns,
+      truncated,
+    };
+  });
+}
