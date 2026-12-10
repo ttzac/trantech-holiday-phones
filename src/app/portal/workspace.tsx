@@ -17,6 +17,10 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Menu, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { useGreetingTemplateSync } from "@/components/shared/arrangement-editors/greeting-editor";
 import { BottomSheet } from "@/components/portal/workspace/bottom-sheet";
+import { Checklist } from "@/components/portal/onboarding/checklist";
+import { Tour } from "@/components/portal/onboarding/tour";
+import { useTour, type SavedTour } from "@/components/portal/onboarding/use-tour";
+import { Welcome } from "@/components/portal/onboarding/welcome";
 import { SavedDialog } from "./saved-dialog";
 import { arrangementTitle, deriveOperation, reconcileHolidays, upsertArrangement, type ShutdownDays } from "@/lib/portal/arrangements";
 import { arrangementStatuses, monthOf } from "@/lib/portal/calendar-model";
@@ -61,6 +65,7 @@ export function PortalWorkspace({
   support,
   intent,
   initialView,
+  onboarding,
 }: {
   initial: {
     draft: Draft;
@@ -76,6 +81,7 @@ export function PortalWorkspace({
   support: { supportEmail: string; supportPhone: string; companyName: string };
   intent: "normal" | "change" | null;
   initialView: PortalView;
+  onboarding: SavedTour;
 }) {
   const startsOnConfirm = intent === "normal" && !initial.submitted && !initial.draft.operation;
   const sync = usePortalDraft(startsOnConfirm ? { ...initial.draft, operation: "normal", step: 4 } : initial.draft, initial.version);
@@ -116,6 +122,8 @@ export function PortalWorkspace({
   const [toast, setToast] = useState<Toast | null>(null);
   const [confirm, setConfirm] = useState<{ justId: string | null } | null>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktopNow, () => true);
+  // First visit only, and never for someone who already has arrangements or came to say "nothing is changing".
+  const tour = useTour({ saved: onboarding, eligible: intent !== "normal" && !startsOnConfirm && !initial.submitted && initial.draft.periods.length === 0 });
 
   function setView(v: PortalView) {
     setViewState(v);
@@ -315,6 +323,8 @@ export function PortalWorkspace({
 
   const titles: Record<PortalView, string> = { calendar: "Calendar", requests: "My requests", history: "Request history", help: "Help and support" };
   const greetingApplies = draft.operation !== "normal" && needsGreeting(draft.callOption ?? undefined);
+  // Hidden once everything is sent, and for a business that said nothing is changing.
+  const showChecklist = draft.operation !== "normal" && (!submitted || hasUnsentChanges);
   const canSend = hasUnsentChanges && (periods.length > 0 || draft.operation === "normal");
   const actions = (
     <div className="flex items-center gap-2">
@@ -324,19 +334,24 @@ export function PortalWorkspace({
         </Button>
       )}
       {canSend && view === "calendar" && (
-        <Button variant="secondary" size="sm" aria-label="Review and send" onPress={startReview}>
-          <span className="max-sm:hidden">Review and </span>
-          <span className="sm:hidden">Send</span>
-          <span className="max-sm:hidden">send</span>
-        </Button>
+        <span data-tour-id="review" className="inline-flex">
+          <Button variant="secondary" size="sm" aria-label="Review and send" onPress={startReview}>
+            <span className="max-sm:hidden">Review and </span>
+            <span className="sm:hidden">Send</span>
+            <span className="max-sm:hidden">send</span>
+          </Button>
+        </span>
       )}
       {(view === "calendar" || view === "requests") && (
-        <Button variant="primary" aria-label="Add arrangements" size="sm" leadingIcon={<CalendarPlus aria-hidden />} onPress={() => setOpen({ kind: "add" })}>
-          <span className="max-sm:hidden">Add arrangements</span>
-          <span className="sm:hidden">Add</span>
-        </Button>
+        <span data-tour-id="add" className="inline-flex">
+          <Button variant="primary" aria-label="Add arrangements" size="sm" leadingIcon={<CalendarPlus aria-hidden />} onPress={() => setOpen({ kind: "add" })}>
+            <span className="max-sm:hidden">Add arrangements</span>
+            <span className="sm:hidden">Add</span>
+          </Button>
+        </span>
       )}
       {view === "calendar" && (
+        <span data-tour-id="more-actions" className="inline-flex">
         <MenuTrigger>
           <IconButton variant="secondary" size="sm" aria-label="More actions">
             <Ellipsis />
@@ -352,6 +367,7 @@ export function PortalWorkspace({
             ) : null}
           </Menu>
         </MenuTrigger>
+        </span>
       )}
     </div>
   );
@@ -366,7 +382,7 @@ export function PortalWorkspace({
         title={titles[view]}
         subtitle={view === "calendar" ? ctx.tzLabel : undefined}
         actions={actions}
-        panel={view === "calendar" ? <div className="p-4">{panel}</div> : undefined}
+        panel={view === "calendar" ? <div data-tour-id="details" className="p-4">{panel}</div> : undefined}
       >
         {initial.clarification && responseStatus === "amendment_requested" && (
           <Alert tone="warning" title="TranTech needs a little more detail" className="m-4">
@@ -374,7 +390,20 @@ export function PortalWorkspace({
           </Alert>
         )}
         {view === "calendar" && (
-          <MonthCalendar month={month} onMonthChange={setMonth} today={ctx.today} timezone={ctx.timezone} periods={periods} holidays={ctx.holidays} statuses={statuses} selection={selection} onSelect={setSelection} onAddRange={(start, end) => setOpen({ kind: "shutdown", period: null, range: { start, end } })} />
+          <div className="flex h-full flex-col">
+            {showChecklist && (
+              <Checklist
+                items={[
+                  { id: "dates", label: "Confirm your holiday dates", done: periods.length > 0, onPress: () => setOpen({ kind: "add" }) },
+                  { id: "calls", label: "Choose your phone arrangements", done: draft.callOption !== null, onPress: () => openEditor("calls", false) },
+                  { id: "send", label: "Review and send", done: Boolean(submitted) && !hasUnsentChanges, onPress: startReview },
+                ]}
+              />
+            )}
+            <div data-tour-id="calendar" className="min-h-0 flex-1">
+              <MonthCalendar month={month} onMonthChange={setMonth} today={ctx.today} timezone={ctx.timezone} periods={periods} holidays={ctx.holidays} statuses={statuses} selection={selection} onSelect={setSelection} onAddRange={(start, end) => setOpen({ kind: "shutdown", period: null, range: { start, end } })} />
+            </div>
+          </div>
         )}
         {view === "requests" && (
           <div className="p-4 sm:p-6">
@@ -386,7 +415,7 @@ export function PortalWorkspace({
             <HistoryView rows={liveRows} today={ctx.today} onOpen={(reference) => setDetails({ reference, print: false })} onPrint={(reference) => setDetails({ reference, print: true })} />
           </div>
         )}
-        {view === "help" && <HelpView support={support} businessName={ctx.businessName} />}
+        {view === "help" && <HelpView support={support} businessName={ctx.businessName} onShowTopic={(id) => { setView("calendar"); tour.showTopic(id); }} onReplayTour={() => { setView("calendar"); tour.startMain(); }} />}
       </AppShell>
 
       {/* Mobile: holidays and arrangements open a bottom sheet; an empty day or range shows a compact action bar instead. */}
@@ -485,6 +514,9 @@ export function PortalWorkspace({
           setView("calendar");
         }}
       />
+
+      <Welcome isOpen={tour.welcome} onShow={tour.startMain} onSkip={tour.skipWelcome} />
+      {tour.active && <Tour steps={tour.active.steps} index={tour.active.index} onGo={tour.go} onClose={tour.close} />}
 
       {toast && (
         <div role="status" aria-live="polite" className="fixed bottom-36 left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-lg bg-inverse px-4 py-3 text-sm text-fg-inverse shadow-popover lg:bottom-6 print:hidden">

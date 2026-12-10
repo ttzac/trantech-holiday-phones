@@ -584,3 +584,28 @@ export async function readGreetingAudio(s: SessionRow, audioId: string) {
 }
 
 export { localDate };
+
+// ───────────────────────────────────────────────────────────── guided tour state
+
+export type OnboardingState = { version: number; status: "in_progress" | "completed" | "dismissed"; step: number; lastCompletedStep: number };
+
+/** Where this customer is in the portal tour; null means they have never started or dismissed it. Scoped to the session's client. */
+export async function loadOnboarding(s: SessionRow): Promise<OnboardingState | null> {
+  const [row] = await sql()<OnboardingState[]>`
+    select tour_version as version, status, step, last_completed_step
+      from app.portal_onboarding where client_id = ${s.clientId}`;
+  return row ?? null;
+}
+
+/**
+ * Records tour progress for the session's client. It only ever touches the tour row: arrangement data,
+ * request status and drafts are never read or changed here. The client id comes from the session.
+ */
+export async function saveOnboarding(s: SessionRow, input: { version: number; status: OnboardingState["status"]; step: number; lastCompletedStep: number }) {
+  await sql()`
+    insert into app.portal_onboarding (client_id, tour_version, status, step, last_completed_step)
+    values (${s.clientId}, ${input.version}, ${input.status}, ${input.step}, ${input.lastCompletedStep})
+    on conflict (client_id) do update
+       set tour_version = excluded.tour_version, status = excluded.status, step = excluded.step,
+           last_completed_step = excluded.last_completed_step, updated_at = now()`;
+}

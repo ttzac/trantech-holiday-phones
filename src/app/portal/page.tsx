@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { PortalShell } from "@/components/portal/shell";
 import { PORTAL_SESSION_COOKIE } from "@/lib/http";
-import { loadPortal, resolveSession } from "@/lib/portal/service";
+import { loadOnboarding, loadPortal, resolveSession } from "@/lib/portal/service";
 import { sql } from "@/lib/db";
 import { emailConfigured } from "@/lib/env";
 import { loadRequestRows } from "@/lib/portal/requests";
@@ -29,10 +29,11 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
       </PortalShell>
     );
   }
-  const [ctx, rows] = await Promise.all([loadPortal(session), loadRequestRows(session)]);
+  const [ctx, rows, onboarding] = await Promise.all([loadPortal(session), loadRequestRows(session), loadOnboarding(session)]);
   return (
     <PortalWorkspace
       intent={intent}
+      onboarding={onboarding}
       initialView={initialView}
       rows={rows}
       support={ctx.support}
