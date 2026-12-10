@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, Check, Ellipsis, PhoneIncoming, MessageSquareText, Undo2, X } from "lucide-react";
+import { CalendarPlus, Check, CircleHelp, Ellipsis, PhoneIncoming, MessageSquareText, Undo2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MonthCalendar } from "@/components/portal/calendar/month-calendar";
 import { AddArrangementsModal } from "@/components/portal/workspace/add-arrangements-modal";
@@ -356,7 +356,16 @@ export function PortalWorkspace({
           <IconButton variant="secondary" size="sm" aria-label="More actions">
             <Ellipsis />
           </IconButton>
-          <Menu onAction={(key) => (key === "calls" ? openEditor("calls", false) : openEditor("greeting", false))}>
+          <Menu
+            onAction={(key) => {
+              if (key === "calls") openEditor("calls", false);
+              else if (key === "greeting") openEditor("greeting", false);
+              else if (key === "onboarding") tour.startMain();
+            }}
+          >
+            <MenuItem id="onboarding" icon={<CircleHelp />}>
+              Show onboarding tour
+            </MenuItem>
             <MenuItem id="calls" icon={<PhoneIncoming />}>
               Edit incoming calls
             </MenuItem>
