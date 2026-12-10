@@ -38,9 +38,11 @@ const schema = z.object({
   auditRetentionMonths: z.coerce.number().int().min(12).max(240),
   supportTicketsEnabled: z.boolean(),
   supportTicketEmail: email.or(z.literal("")),
-  ticketOnSubmission: z.boolean(),
-  ticketActivationLeadHours: z.coerce.number().int().min(1).max(336),
-  ticketRestoreLeadHours: z.coerce.number().int().min(1).max(336),
+  ticketTiming: z.enum(["lead", "submission"]),
+  ticketActivationLeadDays: z.coerce.number().int().min(1).max(90),
+  ticketRestoreLeadDays: z.coerce.number().int().min(1).max(90),
+  clientNoticeEnabled: z.boolean(),
+  clientNoticeLeadDays: z.coerce.number().int().min(1).max(180),
 }).refine((d) => !d.supportTicketsEnabled || d.supportTicketEmail, { path: ["supportTicketEmail"], message: "Enter the support mailbox to send tickets to." });
 
 async function saveSettings(_: State, form: FormData): Promise<State> {
@@ -49,7 +51,7 @@ async function saveSettings(_: State, form: FormData): Promise<State> {
     ...Object.fromEntries(form),
     dailySummaryEnabled: form.get("dailySummaryEnabled") === "on",
     supportTicketsEnabled: form.get("supportTicketsEnabled") === "on",
-    ticketOnSubmission: form.get("ticketOnSubmission") === "on",
+    clientNoticeEnabled: form.get("clientNoticeEnabled") === "on",
   });
   if (!p.success) return zodFail(p.error);
   try {
@@ -63,7 +65,8 @@ async function saveSettings(_: State, form: FormData): Promise<State> {
           configuration_lead_days = ${d.configurationLeadDays}, email_from_name = ${d.emailFromName}, email_from_address = ${d.emailFromAddress},
           email_reply_to = ${d.emailReplyTo}, staff_notification_email = ${d.staffNotificationEmail}, daily_summary_enabled = ${d.dailySummaryEnabled},
           audit_retention_months = ${d.auditRetentionMonths}, support_tickets_enabled = ${d.supportTicketsEnabled}, support_ticket_email = ${d.supportTicketEmail},
-          ticket_on_submission = ${d.ticketOnSubmission}, ticket_activation_lead_hours = ${d.ticketActivationLeadHours}, ticket_restore_lead_hours = ${d.ticketRestoreLeadHours},
+          ticket_on_submission = ${d.ticketTiming === "submission"}, ticket_activation_lead_hours = ${d.ticketActivationLeadDays * 24}, ticket_restore_lead_hours = ${d.ticketRestoreLeadDays * 24},
+          client_notice_enabled = ${d.clientNoticeEnabled}, client_notice_lead_days = ${d.clientNoticeLeadDays},
           updated_by = ${staff.id}
         where id = 1`;
       await audit(tx, "settings.updated", { type: "settings" }, "Updated application settings");
@@ -112,20 +115,36 @@ export default async function SettingsPage() {
             </div>
           </Panel>
           <div id="support-tickets" className="scroll-mt-24">
-            <Panel title="Support tickets" description="Emails the support mailbox so each Maxo change becomes a helpdesk ticket: one when a request is submitted or changed, then one before each change is due.">
+            <Panel title="Support tickets" description="Emails the support mailbox so each Maxo change becomes a helpdesk ticket. Waiting until closer to the closure means a client who changes their dates months ahead doesn't raise tickets each time.">
               <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
                 <Switch name="supportTicketsEnabled" value="on" defaultSelected={Boolean(s.supportTicketsEnabled)} className="sm:col-span-2">
                   Raise support tickets
                 </Switch>
                 <Input icon={<Ticket aria-hidden />} label="Support mailbox" name="supportTicketEmail" type="email" description="The address your helpdesk turns into tickets." defaultValue={String(s.supportTicketEmail)} className="sm:col-span-2" />
-                {num("ticketActivationLeadHours", "Activate / switch ticket (hours before)", "Raised this long before closed or reduced hours start.")}
-                {num("ticketRestoreLeadHours", "Restore ticket (hours before)", "Raised this long before phones go back to normal.")}
-                <Switch name="ticketOnSubmission" value="on" defaultSelected={Boolean(s.ticketOnSubmission)} className="sm:col-span-2">
-                  Also raise a ticket when a client submits or changes a request
-                </Switch>
+                <Select
+                  label="When to raise the set-up ticket"
+                  name="ticketTiming"
+                  defaultValue={s.ticketOnSubmission ? "submission" : "lead"}
+                  options={[
+                    { value: "lead", label: "Closer to the closure (recommended)" },
+                    { value: "submission", label: "Straight away when a client submits" },
+                  ]}
+                  description="If a client changes their dates after a ticket has gone out, a CHANGED ticket follows."
+                  className="sm:col-span-2"
+                />
+                <Input icon={<Hash aria-hidden />} label="Activate / switch ticket (days before)" name="ticketActivationLeadDays" type="number" inputMode="numeric" isRequired description="Raised this many days before closed or reduced hours start. Carries the client's latest details." defaultValue={String(Math.max(1, Math.round(Number(s.ticketActivationLeadHours) / 24)))} inputClassName="tabular" />
+                <Input icon={<Hash aria-hidden />} label="Restore ticket (days before)" name="ticketRestoreLeadDays" type="number" inputMode="numeric" isRequired description="Raised this many days before phones go back to normal." defaultValue={String(Math.max(1, Math.round(Number(s.ticketRestoreLeadHours) / 24)))} inputClassName="tabular" />
               </div>
             </Panel>
           </div>
+          <Panel title="Holiday heads-up emails" description="Emails clients who haven't answered yet, once a campaign's holidays are close, to say they're coming up and to start setting their dates. Sent once per client, weekdays 9 am to 5 pm their time, with their personal link.">
+            <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
+              <Switch name="clientNoticeEnabled" value="on" defaultSelected={Boolean(s.clientNoticeEnabled)} className="sm:col-span-2">
+                Send holiday heads-up emails
+              </Switch>
+              {num("clientNoticeLeadDays", "Days before the holidays start", "For example 42 is six weeks ahead.")}
+            </div>
+          </Panel>
           <Panel title="Email sender" description="Must match a domain verified in your email provider.">
             <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
               <Input icon={<User aria-hidden />} label="From name" name="emailFromName" isRequired defaultValue={String(s.emailFromName)} />

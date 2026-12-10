@@ -145,8 +145,13 @@ export async function enqueueSubmissionTicket(tx: Tx, requestId: string, o: { re
      where request_id = ${requestId} and kind = 'support_ticket' and params ? 'eventKey' and status <> 'cancelled'
        and dedupe_key not like '%:superseded:%'`;
   const obsolete: string[] = [];
+  let helpdeskHasIt = false;
   for (const e of earlier) {
-    if (keys.has(e.dedupeKey)) continue;
+    if (keys.has(e.dedupeKey)) {
+      // A still-valid ticket the helpdesk already received now carries an out-of-date brief.
+      if (["sending", "sent", "delivered"].includes(e.status)) helpdeskHasIt = true;
+      continue;
+    }
     if (e.status === "queued") {
       // Free the dedupe key, so the same change at the same time can be ticketed again if the client changes back.
       await tx`update app.email_outbox set status = 'cancelled', last_error = 'Superseded by a client change', dedupe_key = dedupe_key || ':cancelled:' || id where id = ${e.id} and status = 'queued'`;
@@ -157,7 +162,8 @@ export async function enqueueSubmissionTicket(tx: Tx, requestId: string, o: { re
     }
   }
 
-  if (!s.onSubmission && !obsolete.length) return null;
+  // Waiting for the lead window: stay quiet about changes made well ahead, unless the helpdesk already holds a ticket that is now wrong.
+  if (!s.onSubmission && !obsolete.length && !helpdeskHasIt) return null;
   const type = o.firstSubmission ? "new" : "amended";
   const upcoming = eventsFor(ctx, s).filter((e) => e.dueAt > now);
   return enqueueEmail(tx, {

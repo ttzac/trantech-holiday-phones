@@ -5,8 +5,9 @@ import { resolveSession, submitRequest } from "@/lib/portal/service";
 import { emptyDraft, type Draft } from "@/lib/portal/schema";
 import { addParticipants, createCampaign, launchCampaign, revealInvitationLink } from "@/lib/staff/campaigns";
 import { getRequest } from "@/lib/staff/requests";
+import { queueHolidayNotices } from "@/lib/jobs/tick";
 import { queueDueTickets } from "@/lib/tickets/service";
-import { admin, CLIENT_B, futurePeriod, invitationForClient, meta, startSession, tokenFromLink } from "../support/fixtures";
+import { admin, CLIENT_A, CLIENT_B, futurePeriod, invitationForClient, meta, startSession, tokenFromLink } from "../support/fixtures";
 
 const { start, end, year } = futurePeriod();
 const SUPPORT = "helpdesk@example.test";
@@ -117,5 +118,48 @@ describe("support tickets", () => {
     await sql()`update app.settings set support_tickets_enabled = false where id = 1`;
     const [p] = await periods();
     expect(await raise(new Date(p.endsAt.getTime() - 1 * HOUR))).toBe("disabled");
+  });
+});
+
+describe("waiting for the lead window", () => {
+  it("raises no ticket when a client submits well ahead, and none when they change their dates", async () => {
+    await sql()`update app.settings set support_tickets_enabled = true, ticket_on_submission = false, ticket_activation_lead_hours = 168 where id = 1`;
+    await sql()`delete from app.email_outbox where request_id = ${requestId} and kind = 'support_ticket'`;
+    const r = await submitRequest(session, draft(`${year}-12-21`, `${year + 1}-01-07`), crypto.randomUUID(), meta);
+    expect(r.ok).toBe(true);
+    expect(await tickets()).toHaveLength(0);
+  });
+
+  it("raises the activate ticket a week ahead, with the latest dates, and a CHANGED ticket for later edits", async () => {
+    const [p] = await periods();
+    expect(await raise(new Date(p.startsAt.getTime() - 8 * 24 * HOUR))).toBe(0);
+    expect(await raise(new Date(p.startsAt.getTime() - 6 * 24 * HOUR))).toBe(1);
+    const [t] = await tickets();
+    expect(t.params.ticketType).toBe("activate");
+    // The helpdesk has it (pretend the provider accepted it), so a later change must be flagged.
+    await sql()`update app.email_outbox set status = 'sent' where id = ${t.id}`;
+    const r = await submitRequest(session, draft(`${year}-12-21`, `${year + 1}-01-09`), crypto.randomUUID(), meta);
+    expect(r.ok).toBe(true);
+    expect((await tickets()).filter((x) => x.params.ticketType === "amended")).toHaveLength(1);
+  });
+
+  it("emails clients who haven't answered once the holidays are inside the notice window, exactly once", async () => {
+    await sql()`update app.settings set client_notice_enabled = true, client_notice_lead_days = 42 where id = 1`;
+    // Ridgeway has already submitted, so they are not nagged; Harbourside hasn't answered.
+    await addParticipants(admin, campaignId, [CLIENT_A]);
+    const inv = { id: (await invitationForClient(campaignId, CLIENT_A))! };
+    await sql()`update app.invitations set status = 'sent', sent_at = now() - interval '10 days', last_reminder_at = null where id = ${inv.id}`;
+    await sql()`update app.invitations set status = 'sent', sent_at = now() - interval '10 days', last_reminder_at = null where campaign_id = ${campaignId} and client_id = ${CLIENT_B}`;
+    const tooEarly = new Date(`${year}-10-01T01:00:00Z`);
+    expect(await queueHolidayNotices(tooEarly)).toBe(0);
+    // 11 am in Brisbane on the first weekday of December.
+    let when = new Date(`${year}-12-01T01:00:00Z`);
+    while ([0, 6].includes(new Date(when.getTime() + 10 * HOUR).getUTCDay())) when = new Date(when.getTime() + 24 * HOUR);
+    expect(await queueHolidayNotices(when)).toBe(1);
+    expect(await queueHolidayNotices(when)).toBe(0);
+    const n = await sql()<{ subject: string; params: Record<string, unknown> }[]>`select subject, params from app.email_outbox where invitation_id = ${inv.id} and kind = 'holiday_notice'`;
+    expect(n).toHaveLength(1);
+    expect(n[0].subject).toMatch(/coming up/);
+    expect(n[0].params.daysAway).toBeGreaterThan(0);
   });
 });

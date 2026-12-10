@@ -20,7 +20,7 @@ type OutboxRow = {
 
 const MAX_ATTEMPTS = 5;
 /** Emails that cannot be sent without a working personal link. */
-const NEEDS_LINK = ["invitation", "reminder", "clarification_request"];
+const NEEDS_LINK = ["invitation", "reminder", "clarification_request", "holiday_notice"];
 /** Client emails that carry the personal link (so the client can come back and change things) when it still works. */
 const OPTIONAL_LINK = ["submission_confirmation", "amendment_confirmation", "completion_confirmation"];
 

@@ -36,6 +36,7 @@ export async function runTick(trigger: "schedule" | "manual") {
   await step("scheduledLaunches", launchScheduled);
   await step("expiredInvitations", expireInvitations);
   await step("reminders", queueReminders);
+  await step("holidayNotices", queueHolidayNotices);
   await step("configurationReminders", queueConfigurationReminders);
   await step("restorationReminders", queueRestorationReminders);
   await step("supportTickets", () => queueDueTickets());
@@ -67,6 +68,70 @@ async function expireInvitations() {
   return rows.length;
 }
 
+/** Weekdays between 9 am and 5 pm in the client's own timezone. */
+function inClientBusinessHours(timezone: string, now: Date) {
+  const localDay = localDate(now, timezone);
+  const hour = Number(new Intl.DateTimeFormat("en-AU", { timeZone: timezone, hour: "numeric", hourCycle: "h23" }).format(now));
+  const weekday = new Date(`${localDay}T12:00:00Z`).getUTCDay();
+  return hour >= 9 && hour < 17 && weekday !== 0 && weekday !== 6;
+}
+
+/**
+ * "Holidays are coming up" emails: once an active campaign's period is within the configured number of days,
+ * each client who hasn't answered yet gets one email with their personal link. Never repeated for an invitation,
+ * and held back if they were emailed in the last few days (an invitation or reminder already prompted them).
+ */
+export async function queueHolidayNotices(now = new Date()) {
+  const [cfg] = await sql()<{ enabled: boolean; leadDays: number }[]>`select client_notice_enabled as enabled, client_notice_lead_days as lead_days from app.settings where id = 1`;
+  if (!cfg?.enabled) return "disabled";
+  const candidates = await sql()<{ invitationId: string; clientId: string; businessName: string; timezone: string; campaignId: string; campaignName: string; holidayPhrase: string; deadline: string | null; periodStart: string; contactName: string | null; contactEmail: string | null }[]>`
+    select i.id as invitation_id, cl.id as client_id, cl.business_name, cl.timezone, c.id as campaign_id, c.name as campaign_name,
+           c.holiday_phrase, c.response_deadline as deadline, c.period_start,
+           ct.full_name as contact_name, ct.email as contact_email
+      from app.invitations i
+      join app.campaigns c on c.id = i.campaign_id
+      join app.campaign_participants p on p.id = i.participant_id
+      join app.clients cl on cl.id = i.client_id
+      left join app.requests r on r.participant_id = p.id
+      left join lateral (select c2.full_name, c2.email from app.client_contacts c2
+         where (p.recipient_contact_id is not null and c2.id = p.recipient_contact_id)
+            or (p.recipient_contact_id is null and c2.client_id = p.client_id and c2.receives_invitations and c2.email is not null)
+         order by c2.is_primary desc limit 1) ct on true
+     where c.status = 'active' and not c.reminders_paused and not p.is_excluded and not cl.is_archived
+       and i.status = 'sent' and i.expires_at > now()
+       and c.period_start > (${now}::timestamptz)::date - 1 and c.period_start <= (${now}::timestamptz)::date + ${cfg.leadDays}::int + 1
+       and coalesce(r.response_status, 'awaiting_response') in ('awaiting_response', 'in_progress')
+       and coalesce(i.last_reminder_at, i.sent_at) <= now() - interval '3 days'
+       and not exists (select 1 from app.email_outbox o where o.dedupe_key = 'notice:' || i.id::text)`;
+  let queued = 0;
+  for (const r of candidates) {
+    if (!r.contactEmail) continue;
+    const localDay = localDate(now, r.timezone);
+    const daysAway = Math.round((Date.parse(`${r.periodStart}T00:00:00Z`) - Date.parse(`${localDay}T00:00:00Z`)) / 86_400_000);
+    if (daysAway <= 0 || daysAway > cfg.leadDays) continue;
+    if (!inClientBusinessHours(r.timezone, now)) continue;
+    await withSystemTx({ type: "system" }, async (tx) => {
+      const id = await enqueueEmail(tx, {
+        kind: "holiday_notice",
+        dedupeKey: `notice:${r.invitationId}`,
+        to: r.contactEmail!,
+        toName: r.contactName,
+        subject: `${r.holidayPhrase ? `${r.holidayPhrase.charAt(0).toUpperCase()}${r.holidayPhrase.slice(1)}` : r.campaignName} is coming up: set your phone dates`,
+        params: { businessName: r.businessName, contactName: r.contactName, campaignName: r.campaignName, holidayPhrase: r.holidayPhrase, periodStart: formatDate(r.periodStart), daysAway, deadline: r.deadline ? formatDate(r.deadline) : null },
+        campaignId: r.campaignId,
+        invitationId: r.invitationId,
+        clientId: r.clientId,
+      });
+      // Counts as contact, so the next reminder is spaced from it.
+      if (id) {
+        await tx`update app.invitations set last_reminder_at = now() where id = ${r.invitationId}`;
+        queued++;
+      }
+    });
+  }
+  return queued;
+}
+
 /** Response reminders, only on weekdays between 9 am and 5 pm in each client's own timezone. */
 async function queueReminders() {
   const candidates = await sql()<{ invitationId: string; clientId: string; businessName: string; timezone: string; campaignId: string; campaignName: string; deadline: string | null; periodStart: string; interval: number; max: number; remindersSent: number; contactName: string | null; contactEmail: string | null; lastContact: Date }[]>`
@@ -93,9 +158,7 @@ async function queueReminders() {
     const localDay = todayIn(r.timezone);
     const lastDay = r.deadline ?? r.periodStart;
     if (localDay > lastDay) continue;
-    const hour = Number(new Intl.DateTimeFormat("en-AU", { timeZone: r.timezone, hour: "numeric", hourCycle: "h23" }).format(now));
-    const weekday = new Date(`${localDay}T12:00:00Z`).getUTCDay();
-    if (hour < 9 || hour >= 17 || weekday === 0 || weekday === 6) continue;
+    if (!inClientBusinessHours(r.timezone, now)) continue;
     await withSystemTx({ type: "system" }, async (tx) => {
       const id = await enqueueEmail(tx, {
         kind: "reminder",

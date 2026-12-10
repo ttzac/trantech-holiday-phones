@@ -216,6 +216,31 @@ export function renderEmail(input: RenderInput): EmailContent | null {
       };
       break;
     }
+    case "holiday_notice": {
+      if (!input.link) return null;
+      const answer = (a: "normal" | "change") => `${input.link}&a=${a}`;
+      const deadline = p.deadline ? ` Please let us know by <strong>${esc(p.deadline)}</strong>.` : "";
+      const days = Number(p.daysAway);
+      const soon = Number.isFinite(days) && days > 0 ? ` starting in about ${days} day${days === 1 ? "" : "s"}` : "";
+      l = {
+        ...common,
+        preheader: `${p.holidayPhrase || p.campaignName} is coming up. Start setting your phone dates for ${p.businessName}.`,
+        eyebrow: String(p.campaignName),
+        heading: `${String(p.holidayPhrase || p.campaignName)} is coming up: set your phone dates`,
+        paragraphs: [
+          `Hi ${esc(p.contactName || "there")},`,
+          `${esc(p.campaignName)} is on its way${soon} (from <strong>${esc(p.periodStart)}</strong>). Now is a good time to tell us when <strong>${esc(p.businessName)}</strong> will be closed or on different hours, and how calls should be handled.`,
+          `It only takes a minute, and you can change your dates later if your plans move.${deadline}`,
+        ],
+        choices: [
+          { label: "Set my dates", href: answer("change"), hint: "Tell us your closed dates and how calls should be handled.", style: "solid" },
+          { label: "No changes: we're open as normal", href: answer("normal"), hint: "One tap to confirm. Your phones stay exactly as they are.", style: "outline" },
+        ],
+        callout: comeBackCallout(input, { lead: "Not sure of your dates yet? That's fine." }),
+        footnote: `This link is personal to ${esc(p.businessName)}, so please don't forward it. TranTech never changes your phone system without a request from you.`,
+      };
+      break;
+    }
     case "verification_code": {
       const code = String(p.code ?? "");
       if (!/^\d{6}$/.test(code)) return null;

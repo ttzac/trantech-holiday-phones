@@ -22,6 +22,12 @@ Phone Planner can email the support mailbox so every Maxo change becomes a helpd
 - Each change is ticketed once. Changing dates gives the new times their own tickets; queued tickets for the old times are cancelled.
 - The request page (**Setup → Support tickets**) shows every change, when its ticket will be raised, and whether it was sent.
 - Tickets are sent from the *From address* in Settings → Email sender. Make sure your helpdesk accepts mail from that address and doesn't drop it as internal. Closing tickets in the helpdesk doesn't update Phone Planner: tick the checklist there.
+- **When tickets go out is configurable** (Settings → Support tickets). *Closer to the closure* (default) holds the set-up ticket until the activate lead time (default 7 days) before the closure starts, so a client changing dates months ahead raises nothing; the ticket carries their latest details. If they change anything after a ticket has been sent, a CHANGED ticket follows. *Straight away* raises the set-up ticket on submission, as before. Lead times are in days, up to 90.
+
+## Holiday heads-up emails (clients)
+
+Settings → Holiday heads-up emails (off by default). Once an active campaign's period starts within the chosen number of days (default 42), each client who hasn't answered gets one "holidays are coming up, set your dates" email with their personal link. Sent once per invitation, weekdays 9 am to 5 pm in the client's timezone, skipped if the campaign's reminders are paused or the client was emailed in the last 3 days (it counts as a contact for reminder spacing). Clients who have already submitted are not emailed.
+
 
 ## Troubleshooting
 
