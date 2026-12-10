@@ -12,6 +12,7 @@ export function SettingsNav({ admin }: { admin: boolean }) {
       ? [
           { href: "/app/settings/staff", label: "Staff" },
           { href: "/app/settings/email", label: "Email" },
+          { href: "/app/settings/email-templates", label: "Email designs" },
           { href: "/app/settings/audit", label: "Audit log" },
           { href: "/app/settings/jobs", label: "Scheduled jobs" },
         ]

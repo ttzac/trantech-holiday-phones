@@ -1,4 +1,5 @@
 import "server-only";
+import { buildVariables, fillTemplate, htmlToText, isCustomizable, specFor } from "./custom";
 
 /**
  * Branded transactional email templates. Short, plain and table-based for email clients.
@@ -416,4 +417,52 @@ export function renderEmail(input: RenderInput): EmailContent | null {
       return null;
   }
   return { subject: input.subject, html: layout(l), text: toText(l) };
+}
+
+export type CustomTemplate = { subject: string; html: string };
+
+/** Renders an administrator's custom template for a real send. Returns null for kinds it doesn't cover or when a required link is missing. */
+export function renderCustomEmail(input: RenderInput, template: CustomTemplate): EmailContent | null {
+  const spec = specFor(input.kind);
+  if (!spec) return null;
+  const values = buildVariables(input);
+  // Same guard as the built-in emails: never send a "click here" email with nothing to click.
+  if (spec.requiresOneOf.length && spec.requiresOneOf.every((k) => !values[k])) return null;
+  if (input.kind === "verification_code" && !/^\d{6}$/.test(values.code ?? "")) return null;
+  const html = fillTemplate(template.html, values);
+  const subject = template.subject.trim() ? fillTemplate(template.subject, values).replace(/<br>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">") : input.subject;
+  return { subject, html, text: htmlToText(html) };
+}
+
+/**
+ * The built-in design of an email written as an editable template: {{variables}} in place of real
+ * values. This is what the editor starts from and what "Reset to built-in" restores.
+ */
+export function defaultTemplateSource(kind: string): string | null {
+  if (!isCustomizable(kind)) return null;
+  const spec = specFor(kind)!;
+  const params: Record<string, unknown> = {};
+  for (const v of spec.variables) params[v.key] = `{{${v.key}}}`;
+  // Values the built-in layout parses rather than just prints.
+  delete params.introMessage;
+  params.daysAway = "";
+  if (kind === "verification_code") params.code = "000000";
+  if (kind === "submission_confirmation" || kind === "amendment_confirmation") params.operation = "change";
+  const mail = renderEmail({
+    kind,
+    subject: "",
+    params,
+    baseUrl: "{{baseUrl}}",
+    company: { name: "{{companyName}}", email: "{{companyEmail}}", phone: "{{companyPhone}}" },
+    link: "{{link}}",
+    linkExpires: "{{linkExpires}}",
+  });
+  if (!mail) return null;
+  return mail.html
+    .replace("{{baseUrl}}/brand/trantech-logo.png", "{{logoUrl}}")
+    .replaceAll("{{link}}&amp;a=normal", "{{linkNormal}}")
+    .replaceAll("{{link}}&amp;a=change", "{{linkChange}}")
+    .replace("000000", "{{code}}")
+    .replace(" Please let us know by <strong>{{deadline}}</strong>.", "{{#if deadline}} Please let us know by <strong>{{deadline}}</strong>.{{/if}}")
+    .replace(" It keeps working until <strong>{{linkExpires}}</strong>.", "{{#if linkExpires}} It keeps working until <strong>{{linkExpires}}</strong>.{{/if}}");
 }

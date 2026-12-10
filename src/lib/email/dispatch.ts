@@ -5,7 +5,7 @@ import { sql } from "../db";
 import { emailConfigured, env } from "../env";
 import { logError } from "../http";
 import { formatDate, localDate } from "../time";
-import { renderEmail } from "./templates";
+import { renderCustomEmail, renderEmail } from "./templates";
 
 type OutboxRow = {
   id: string;
@@ -79,6 +79,7 @@ export async function processOutbox(limit = 25): Promise<{ sent: number; failed:
   const [settings] = await db<{ companyName: string; supportEmail: string; supportPhone: string; emailFromName: string; emailFromAddress: string; emailReplyTo: string }[]>`
     select company_name, support_email, support_phone, email_from_name, email_from_address, email_reply_to from app.settings where id = 1`;
   const configured = emailConfigured();
+  const custom = new Map((await db<{ kind: string; subject: string; html: string }[]>`select kind, subject, html from app.email_templates where enabled`).map((t) => [t.kind, t]));
 
   for (const row of rows) {
     try {
@@ -118,7 +119,10 @@ export async function processOutbox(limit = 25): Promise<{ sent: number; failed:
         }
         params = { ...row.params, code: decryptToken(ch.ciphertext) };
       }
-      const content = renderEmail({ kind: row.kind, subject: row.subject, params, baseUrl: env().APP_BASE_URL, company: { name: settings.companyName, email: settings.supportEmail, phone: settings.supportPhone }, link, linkExpires });
+      const renderInput = { kind: row.kind, subject: row.subject, params, baseUrl: env().APP_BASE_URL, company: { name: settings.companyName, email: settings.supportEmail, phone: settings.supportPhone }, link, linkExpires };
+      // An administrator's custom design wins when there is one; otherwise (or if it can't render) the built-in email is sent.
+      const tpl = custom.get(row.kind);
+      const content = (tpl && renderCustomEmail(renderInput, tpl)) || renderEmail(renderInput);
       if (!content) {
         await db`update app.email_outbox set status = 'failed', failed_at = now(), last_error = 'Template could not be rendered' where id = ${row.id}`;
         stats.failed++;
