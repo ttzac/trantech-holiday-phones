@@ -84,19 +84,19 @@ export function StaffShell({ name, role, counts, signOutAction, localMode, child
       </div>
 
       <ModalOverlay isOpen={open} onOpenChange={setOpen} isDismissable className="overlay-motion fixed inset-0 z-50 bg-inverse/40 backdrop-blur-sm lg:hidden">
-        <Modal className="nav-drawer-motion absolute inset-y-0 left-0 flex w-sidebar max-w-[85vw] flex-col overflow-hidden bg-surface text-fg shadow-popover outline-none">
+        <Modal className="nav-drawer-motion bg-sidebar-surface absolute inset-y-0 left-0 flex w-sidebar max-w-[85vw] flex-col overflow-hidden rounded-r-2xl text-sidebar-fg shadow-popover outline-none">
           <Dialog aria-label="Menu" className="flex h-full flex-col outline-none">
             <div className="relative flex h-topbar shrink-0 items-center justify-between px-4">
-              <TranTechLogo tone="light" className="h-7 w-auto" />
+              <TranTechLogo tone="dark" className="h-7 w-auto" />
               <button
                 type="button"
                 aria-label="Close menu"
                 onClick={() => setOpen(false)}
-                className="inline-flex size-8 items-center justify-center rounded-sm text-fg-muted transition-colors duration-150 hover:bg-subtle hover:text-fg focus-visible:outline-none focus-visible:shadow-focus"
+                className="inline-flex size-8 items-center justify-center rounded-sm text-sidebar-fg-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-accent"
               >
                 <X aria-hidden className="size-4" />
               </button>
-              <span aria-hidden className="absolute inset-x-3 bottom-0 h-px bg-line" />
+              <span aria-hidden className="absolute inset-x-3 bottom-0 h-px bg-sidebar-line" />
             </div>
             <div className="flex-1 overflow-y-auto px-3 py-4">
               <NavList pathname={pathname} reviewCount={counts.review} collapsed={false} />
