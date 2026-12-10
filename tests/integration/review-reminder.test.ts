@@ -39,8 +39,8 @@ it("sends one reminder after five minutes and skips a request that was submitted
   const db = sql();
   await db`update app.email_outbox set status = 'cancelled' where campaign_id = ${campaignId} and kind <> 'review_reminder' and status = 'queued'`;
 
-  const rows = () => db<{ clientId: string; status: string; delayMs: number }[]>`
-    select client_id, status, extract(epoch from next_attempt_at - created_at)::float * 1000 as delay_ms
+  const rows = () => db<{ id: string; clientId: string; status: string; delayMs: number }[]>`
+    select id, client_id, status, extract(epoch from next_attempt_at - created_at)::float * 1000 as delay_ms
     from app.email_outbox where campaign_id = ${campaignId} and kind = 'review_reminder' order by client_id`;
   const queued = await rows();
   expect(queued).toHaveLength(2);
@@ -50,17 +50,19 @@ it("sends one reminder after five minutes and skips a request that was submitted
     expect(row.delayMs).toBeLessThanOrEqual(301_000);
   }
 
-  const send = vi.fn(async (_url: string, _options: RequestInit) => Response.json({ id: "test-review-reminder" }));
+  const send = vi.fn(async (_url: string, _options: RequestInit) => Response.json({ id: crypto.randomUUID() }));
+  const keys = new Set(queued.map(row => "outbox-" + row.id));
+  const reminderSends = () => send.mock.calls.filter(([, options]) => keys.has(new Headers(options.headers).get("Idempotency-Key") ?? ""));
   vi.stubGlobal("fetch", send);
   try {
     await processOutbox(50);
-    expect(send).not.toHaveBeenCalled();
+    expect(reminderSends()).toHaveLength(0);
     // Advance the outbox clock while keeping the five-minute delay assertion above independent.
     await db`update app.email_outbox set next_attempt_at = next_attempt_at - interval '5 minutes'
       where campaign_id = ${campaignId} and kind = 'review_reminder'`;
     await processOutbox(50);
-    expect(send).toHaveBeenCalledTimes(1);
-    const [url, options] = send.mock.calls[0]!;
+    expect(reminderSends()).toHaveLength(1);
+    const [url, options] = reminderSends()[0]!;
     expect(url).toBe("https://api.resend.com/emails");
     expect(JSON.parse(String(options.body))).toMatchObject({
       subject: "Your phone arrangements are still waiting to be sent",

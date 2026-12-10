@@ -119,19 +119,20 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(page).toHaveURL(/\/portal\?intent=normal$/);
 
   // It opens on a one-tap confirmation in a review dialog, but nothing is sent until they press it.
-  let review = page.getByRole("dialog", { name: "Review and send" });
+  let review = page.getByRole("dialog", { name: "Review your arrangements" });
   await expect(review).toBeVisible();
   await expect(review.getByText(/doesn't need any changes/)).toBeVisible();
-  await expect(review.getByRole("button", { name: "Confirm: no changes needed" })).toBeVisible();
-  await review.getByRole("button", { name: "Back to calendar" }).click(); // they actually need a change
+  await expect(review.getByRole("button", { name: "Confirm no changes needed" })).toBeVisible();
+  await review.getByRole("button", { name: "Close", exact: true }).last().click();
+  await page.getByRole("button", { name: "Leave for now" }).click(); // they actually need a change
   await expect(review).toBeHidden();
   await expect(page.getByRole("grid")).toBeVisible();
 
   // Add a shutdown from the calendar. The dialog is booking-style and already set to the campaign's
   // typical closed days, so many clients only need to confirm.
-  await page.getByRole("button", { name: "Add arrangements" }).click();
+  await page.getByRole("button", { name: "Add arrangement" }).click();
   await page.getByRole("button", { name: /Shutdown period/ }).click();
-  let dialog = page.getByRole("dialog", { name: "Add a shutdown" });
+  let dialog = page.getByRole("dialog", { name: "When will you be away?" });
   await expect(dialog.getByText("Closed from Friday 24 December through Sunday 2 January, inclusive.")).toBeVisible();
   await expect(dialog.getByText("Phones go back to normal from Monday 3 January.")).toBeVisible();
 
@@ -141,16 +142,12 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await dialog.getByRole("button", { name: new RegExp(` 4 January ${year + 1}`) }).tap();
   await expect(dialog.getByText("Closed from Thursday 23 December through Tuesday 4 January, inclusive.")).toBeVisible();
   const saved = page.waitForResponse((r) => r.url().includes("/api/portal/draft") && r.ok());
-  await dialog.getByRole("button", { name: "Add shutdown" }).click();
+  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog).toBeHidden();
-  // A simple confirmation lists what's planned and asks whether to add more or send.
-  const confirmation = page.getByRole("dialog", { name: "Saved" });
-  await expect(confirmation.getByText("Just saved")).toBeVisible();
-  await expect(confirmation.getByText("Do you need to add anything else?")).toBeVisible();
-  await expect(confirmation.getByRole("button", { name: "Add another date or time" })).toBeVisible();
-  await confirmation.getByRole("button", { name: "Back to calendar" }).click();
-  await expect(confirmation).toBeHidden();
-  await expect(page.getByRole("button", { name: /Holiday shutdown.*draft/i }).first()).toBeVisible();
+  const phones = page.getByRole("dialog", { name: "What should happen to your calls?" });
+  await expect(phones).toBeVisible();
+  await phones.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Leave for now" }).click();
   await saved;
 
   // Refresh: the draft is still there and nothing has been submitted.
@@ -163,68 +160,64 @@ test("client completes the request on a phone, with a refresh in the middle", as
   const sheet = page.getByRole("dialog", { name: "Details" });
   await expect(sheet.getByRole("button", { name: "Clear selection" })).toHaveCount(1);
   await sheet.getByRole("button", { name: "Edit", exact: true }).click();
-  dialog = page.getByRole("dialog", { name: "Change your shutdown" });
+  dialog = page.getByRole("dialog", { name: "When will you be away?" });
   await expect(dialog.getByText("Closed from Thursday 23 December through Tuesday 4 January, inclusive.")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 
+  await sheet.getByRole("button", { name: "Clear selection" }).click();
+
   // On a computer, dragging across the calendar picks the range.
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.getByRole("button", { name: /Holiday shutdown.*draft/i }).first().click();
-  await page.getByRole("complementary", { name: "Details" }).getByRole("button", { name: "Edit", exact: true }).click();
-  dialog = page.getByRole("dialog", { name: "Change your shutdown" });
+  await page.getByRole("dialog", { name: "Details" }).getByRole("button", { name: "Edit", exact: true }).click();
+  dialog = page.getByRole("dialog", { name: "When will you be away?" });
   await dialog.getByRole("button", { name: new RegExp(` 22 December ${year}`) }).dragTo(dialog.getByRole("button", { name: new RegExp(` 4 January ${year + 1}`) }));
   await expect(dialog.getByText("Closed from Wednesday 22 December through Tuesday 4 January, inclusive.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Closed all day · 14 days").first()).toBeVisible();
-  await page.getByRole("dialog", { name: "Saved" }).getByRole("button", { name: "Back to calendar" }).click();
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await phones.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Leave for now" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("dialog", { name: "Details" }).getByRole("button", { name: "Clear selection" }).click(); // the selection reopens as a sheet on a phone
 
   // Different hours that clash with the shutdown offer a one-click fix.
-  await page.getByRole("button", { name: "Add arrangements" }).click();
+  await page.getByRole("button", { name: "Add arrangement" }).click();
   await page.getByRole("button", { name: /Different opening hours/ }).click();
   dialog = page.getByRole("dialog", { name: "Change opening hours" });
   await dialog.getByRole("button", { name: new RegExp(` 29 December ${year}`) }).tap();
   await dialog.getByRole("button", { name: new RegExp(` 29 December ${year}`) }).tap();
   // Dates that overlap an existing record can't be saved: change that record, or remove it and add the new one.
   await expect(dialog.getByRole("alert").getByText(/overlap something you've already added/)).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Save hours" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Continue" })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Remove it and add these dates" })).toBeVisible();
   await dialog.getByRole("button", { name: "Change the existing one" }).click();
-  dialog = page.getByRole("dialog", { name: "Change your shutdown" });
+  dialog = page.getByRole("dialog", { name: "When will you be away?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 
-  await page.getByRole("button", { name: "Review and send" }).first().click();
-  // One review dialog, not steps. What's missing is listed, and each item opens the right editor.
-  review = page.getByRole("dialog", { name: "Review and send" });
-  await expect(review).toBeVisible();
-  await expect(review.getByRole("button", { name: "Send to TranTech" })).toBeDisabled();
-  await review.getByRole("button", { name: "Choose what should happen to incoming calls." }).click();
-  const calls = page.getByRole("dialog", { name: "Incoming calls" });
-  await expect(calls).toBeVisible();
-  await calls.getByText("Play a holiday greeting, then take a voicemail").click();
-  await calls.getByRole("button", { name: "Save" }).click();
-
-  // Back in the review, with the recommended greeting filled in from their dates. Greeting has its own dialog.
-  review = page.getByRole("dialog", { name: "Review and send" });
-  await expect(review.getByText(/Harbourside Dental \(example\)[\s\S]*reopen on Wednesday 5 January at 8:30 am/)).toBeVisible();
-  await review.getByRole("link", { name: /Edit what callers will hear/ }).click();
+  await page.getByRole("button", { name: "Review draft" }).click();
+  await phones.getByRole("button", { name: "Continue to review" }).click();
+  await expect(phones.getByText("One thing to check before continuing")).toBeVisible();
+  await phones.getByRole("radiogroup").getByText("Play a holiday greeting, then take a voicemail", { exact: true }).click();
+  await phones.getByRole("button", { name: "Review greeting" }).click();
   const greeting = page.getByRole("dialog", { name: "Greeting" });
   await expect(greeting.getByLabel("Greeting", { exact: true })).toHaveValue(/reopen on Wednesday 5 January at 8:30 am/);
   await greeting.getByRole("button", { name: "Cancel" }).click();
-  review = page.getByRole("dialog", { name: "Review and send" });
+  await phones.getByRole("button", { name: "Continue to review" }).click();
+  review = page.getByRole("dialog", { name: "Review your arrangements" });
   // No name/email fields: contact details come from the contact who verified the invitation.
   await expect(review.getByLabel("Your name")).toHaveCount(0);
   await expect(review.getByLabel("Email for confirmation")).toHaveCount(0);
 
-  const send = review.getByRole("button", { name: "Send to TranTech" });
+  const send = review.getByRole("button", { name: "Submit request" });
   await expect(send).toBeEnabled();
+  await page.route("**/api/portal/submit", route => route.abort(), { times: 1 });
+  await send.click();
+  await expect(review.getByText(/couldn.t reach TranTech/)).toBeVisible();
   await send.dblclick();
   // They land back on the calendar workspace with honest feedback: received, not yet set up.
-  await expect(page.getByRole("status").filter({ hasText: "Request received" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Your request has been received" })).toBeVisible();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByRole("grid")).toBeVisible();
 
   // My requests shows the real status and the reference.

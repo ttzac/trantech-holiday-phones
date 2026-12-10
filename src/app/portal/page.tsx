@@ -40,6 +40,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
       initial={{
         draft: ctx.draft,
         version: ctx.request.draftVersion,
+        now: ctx.now,
         reference: ctx.request.reference,
         responseStatus: ctx.request.responseStatus,
         implementationStatus: ctx.request.implementationStatus,

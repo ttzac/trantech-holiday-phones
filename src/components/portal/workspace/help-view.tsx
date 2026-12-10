@@ -7,7 +7,7 @@ import { HELP_TOPICS, type StepId } from "@/components/portal/onboarding/steps";
 
 export function HelpView({ support, businessName, onShowTopic, onReplayTour }: { support: { supportEmail: string; supportPhone: string; companyName: string }; businessName: string; onShowTopic: (step: StepId) => void; onReplayTour: () => void }) {
   return (
-    <div className="max-w-xl space-y-8 p-6">
+    <div className="max-w-xl space-y-8">
       <section aria-labelledby="help-contact">
         <h2 id="help-contact" className="text-lg font-medium">
           Contact {support.companyName}
@@ -16,7 +16,7 @@ export function HelpView({ support, businessName, onShowTopic, onReplayTour }: {
         <dl className="mt-4 space-y-2 text-base">
           {support.supportPhone && (
             <div className="flex gap-3">
-              <dt className="w-14 text-fg-muted">Phone</dt>
+              <dt className="w-14 text-fg-secondary">Phone</dt>
               <dd>
                 <LinkButton href={`tel:${support.supportPhone.replace(/\s/g, "")}`}>{support.supportPhone}</LinkButton>
               </dd>
@@ -24,7 +24,7 @@ export function HelpView({ support, businessName, onShowTopic, onReplayTour }: {
           )}
           {support.supportEmail && (
             <div className="flex gap-3">
-              <dt className="w-14 text-fg-muted">Email</dt>
+              <dt className="w-14 text-fg-secondary">Email</dt>
               <dd>
                 <LinkButton href={`mailto:${support.supportEmail}`}>{support.supportEmail}</LinkButton>
               </dd>
@@ -36,20 +36,20 @@ export function HelpView({ support, businessName, onShowTopic, onReplayTour }: {
         <h2 id="help-guide" className="text-lg font-medium">
           Show me how
         </h2>
-        <p className="mt-1 text-base text-fg-secondary">Pick a question and we&apos;ll point to it on your calendar. Nothing you do here changes your arrangements.</p>
+        <p className="mt-1 text-base text-fg-secondary">Choose a topic for a short guide on your calendar.</p>
         <ul className="mt-3 flex flex-col">
           {HELP_TOPICS.map((t) => (
             <li key={t.step} className="border-b border-line-subtle last:border-0">
               <button type="button" onClick={() => onShowTopic(t.step)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-sm text-left text-base text-fg outline-none hover:text-accent-text focus-visible:shadow-focus">
                 <span>{t.label}</span>
-                <span className="text-sm text-fg-muted">Show me</span>
+                <span className="text-base text-fg-secondary">Show me</span>
               </button>
             </li>
           ))}
         </ul>
         <div className="mt-4">
           <Button variant="secondary" leadingIcon={<PlayCircle aria-hidden />} onPress={onReplayTour}>
-            Replay the quick tour
+            Open the quick tour
           </Button>
         </div>
       </section>
@@ -60,9 +60,11 @@ export function HelpView({ support, businessName, onShowTopic, onReplayTour }: {
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-base text-fg-secondary">
           <li>Click or drag dates on the calendar to add an arrangement.</li>
           <li>We review your requests and set up your phones.</li>
-          <li>You can change a request any time.</li>
+          <li>Select a request to see its status and available changes.</li>
         </ul>
       </section>
     </div>
   );
 }
+
+

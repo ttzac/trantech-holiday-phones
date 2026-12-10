@@ -4,7 +4,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Divider } from "@/components/ui/divider";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { describeArrangement, arrangementTitle, holidayState } from "@/lib/portal/arrangements";
 import type { ArrangementStatus } from "@/lib/portal/request-types";
@@ -60,8 +59,8 @@ function Facts({ items }: { items: { label: string; value: ReactNode }[] }) {
     <dl className="flex flex-col gap-3">
       {items.map((i) => (
         <div key={i.label}>
-          <dt className="text-sm font-medium text-fg-secondary">{i.label}</dt>
-          <dd className="mt-0.5 text-sm text-fg">{i.value}</dd>
+          <dt className="text-base font-medium text-fg-secondary">{i.label}</dt>
+          <dd className="mt-0.5 text-base text-fg">{i.value}</dd>
         </div>
       ))}
     </dl>
@@ -70,9 +69,8 @@ function Facts({ items }: { items: { label: string; value: ReactNode }[] }) {
 
 export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onConfigureHoliday, onEdit, onViewRequest, onReviewAndSend, onEditCalls, onEditGreeting, onClearSelection }: DetailsPanelProps) {
   const reduce = useReducedMotion();
-  const { draft, holidays, statuses, request, timezone, today } = data;
+  const { draft, holidays, statuses, request, timezone } = data;
 
-  const callText = draft.callOption ? CALL_OPTION_LABELS[draft.callOption] : "Not chosen yet";
   const statusFor = (p: Period) => statusOf(statuses[p.id] ?? "draft", request.implementationStatus);
   const reviewButton = request.hasUnsentChanges ? (
     <Button variant="primary" onPress={onReviewAndSend}>
@@ -100,23 +98,22 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
     </div>
   );
 
-  function arrangementBlock(p: Period, compact = false) {
+  function arrangementBlock(p: Period) {
     const d = describeArrangement(p);
     const s = statusFor(p);
     return (
       <div key={p.id} className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-fg">{arrangementTitle(p, holidays)}</p>
-            <p className="text-sm text-fg-secondary">{d.when}</p>
-            {d.detail && <p className="text-sm text-fg-secondary">{d.detail}</p>}
+            <p className="text-base font-medium text-fg">{arrangementTitle(p, holidays)}</p>
+            <p className="text-base text-fg-secondary">{d.when}</p>
+            {d.detail && <p className="text-base text-fg-secondary">{d.detail}</p>}
           </div>
           <StatusBadge tone={s.tone}>{s.badge}</StatusBadge>
         </div>
-        {!compact && <p className="text-sm text-fg-secondary">{s.note}</p>}
-        {compact && <p className="text-sm text-fg-secondary">{s.note}</p>}
+        <p className="text-base text-fg-secondary">{s.note}</p>
         <div>
-          <Button size="sm" variant={compact ? "secondary" : "primary"} onPress={() => onEdit(p.id)}>
+          <Button size="sm" variant="secondary" onPress={() => onEdit(p.id)}>
             Edit
           </Button>
         </div>
@@ -125,41 +122,9 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
   }
 
   let body: ReactNode;
-  let heading = "Your next arrangements";
-
-  if (view.kind === "none") {
-    const upcoming = draft.periods
-      .filter((p) => p.startDate && p.endDate >= today)
-      .sort((a, b) => a.startDate.localeCompare(b.startDate))
-      .slice(0, 3);
-    body =
-      upcoming.length === 0 ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-fg-secondary">Normal phone arrangements apply.</p>
-          <Button variant="primary" onPress={() => onAddShutdown()}>
-            Add shutdown
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          {upcoming.map((p, i) => (
-            <div key={p.id} className="flex flex-col gap-4">
-              {i > 0 && <Divider />}
-              {arrangementBlock(p, true)}
-            </div>
-          ))}
-          <Divider />
-          <Facts items={[{ label: "Incoming calls", value: callText }]} />
-          {callsButtons}
-          <div className="flex flex-col items-start gap-2">
-            {reviewButton}
-            <Button variant="secondary" onPress={onViewRequest}>
-              View request details
-            </Button>
-          </div>
-        </div>
-      );
-  } else if (view.kind === "date" || view.kind === "range") {
+  let heading = "Details";
+  if (view.kind === "none") return null;
+  if (view.kind === "date" || view.kind === "range") {
     const start = view.kind === "date" ? view.date : view.start;
     const end = view.kind === "date" ? view.date : view.end;
     const days = daysBetween(start, end) + 1;
@@ -167,14 +132,14 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
     const covering = draft.periods.find((p) => p.startDate && p.startDate <= end && p.endDate >= start && !(p.kind === "closed" && p.endDate === start && p.endTime === "00:00"));
     body = (
       <div className="flex flex-col gap-4">
-        {days > 1 && <p className="text-sm text-fg-secondary">{days} days</p>}
+        {days > 1 && <p className="text-base text-fg-secondary">{days} days</p>}
         {covering ? (
           <>
-            <p className="text-sm text-fg-secondary">This overlaps an arrangement you already have.</p>
-            {arrangementBlock(covering, true)}
+            <p className="text-base text-fg-secondary">This overlaps an arrangement you already have.</p>
+            {arrangementBlock(covering)}
           </>
         ) : (
-          <p className="text-sm text-fg-secondary">Normal phone arrangements apply.</p>
+          <p className="text-base text-fg-secondary">Normal phone arrangements apply.</p>
         )}
         <div className="flex flex-col items-start gap-2">
           <Button variant="primary" onPress={() => onAddShutdown({ start, end })}>
@@ -193,8 +158,8 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
     if (state.status === "selected") {
       status = (
         <div className="flex flex-col items-start gap-2">
-          <StatusBadge tone={statusFor(state.period).tone}>You&apos;re closed</StatusBadge>
-          <p className="text-sm text-fg-secondary">{statusFor(state.period).note}</p>
+          <StatusBadge tone={statusFor(state.period).tone}>{statusFor(state.period).badge}</StatusBadge>
+          <p className="text-base text-fg-secondary">{statusFor(state.period).note}</p>
           <Button size="sm" variant="secondary" onPress={() => onEdit(state.period.id)}>
             Edit
           </Button>
@@ -203,8 +168,8 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
     } else if (state.status === "covered") {
       status = (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-sm text-fg">
-            You&apos;re closed: covered by <span className="font-medium">{arrangementTitle(state.by, holidays)}</span> ({describeArrangement(state.by).when}).
+          <p className="text-base text-fg">
+            Included in <span className="font-medium">{arrangementTitle(state.by, holidays)}</span> ({describeArrangement(state.by).when}).
           </p>
           <Button size="sm" variant="secondary" onPress={() => onEdit(state.by.id)}>
             Edit
@@ -212,14 +177,14 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
         </div>
       );
     } else {
-      status = <p className="text-sm text-fg-secondary">No arrangement yet. Phones work as normal unless you configure this holiday.</p>;
+      status = <p className="text-base text-fg-secondary">No arrangement yet. Phones work as normal unless you configure this holiday.</p>;
     }
     body = (
       <div className="flex flex-col gap-4">
         <div>
-          <p className="text-sm text-fg">{formatDate(holiday.holidayDate)}</p>
-          {holiday.regionalNote && <p className="text-sm text-fg-secondary">{holiday.regionalNote}</p>}
-          {holiday.tranTechClosed && <p className="mt-related text-sm font-medium text-fg">Our office is closed on this day too.</p>}
+          <p className="text-base text-fg">{formatDate(holiday.holidayDate)}</p>
+          {holiday.regionalNote && <p className="text-base text-fg-secondary">{holiday.regionalNote}</p>}
+          {holiday.tranTechClosed && <p className="mt-related text-base font-medium text-fg">Our office is closed on this day too.</p>}
         </div>
         {status}
         <div className="flex flex-col items-start gap-2">
@@ -234,13 +199,15 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
     heading = arrangementTitle(period, holidays);
     const d = describeArrangement(period);
     const s = statusFor(period);
+    const option = period.calls?.option ?? draft.callOption;
+    const instruction = option === "forward" ? period.calls?.forwardNumber ?? draft.forwardNumber : option === "custom" ? period.calls?.instructions ?? draft.callInstructions : "";
     body = (
       <div className="flex flex-col gap-4">
         <Facts
           items={[
             { label: "Dates", value: d.when },
             ...(period.kind === "reduced_hours" && d.detail ? [{ label: "Opening hours", value: d.detail }] : d.detail ? [{ label: "What happens", value: d.detail }] : []),
-            { label: "Incoming calls", value: callText },
+            { label: "Incoming calls", value: [option ? CALL_OPTION_LABELS[option] : "Not chosen yet", instruction].filter(Boolean).join(" · ") },
             { label: "Status", value: <span className="inline-flex flex-wrap items-center gap-2"><StatusBadge tone={s.tone}>{s.badge}</StatusBadge><span className="text-fg-secondary">{s.note}</span></span> },
           ]}
         />
@@ -250,6 +217,7 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
           </Button>
           {callsButtons}
           {reviewButton}
+          {request.submittedAt && <Button variant="ghost" onPress={onViewRequest}>View request</Button>}
         </div>
       </div>
     );
@@ -262,11 +230,9 @@ export function DetailsPanel({ data, selection, onAddShutdown, onAddHours, onCon
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-2">
         <Title>{heading}</Title>
-        {view.kind !== "none" && (
-          <Button size="2xs" variant="ghost" iconOnly aria-label="Clear selection" onPress={onClearSelection}>
+        <Button size="lg" variant="ghost" iconOnly aria-label="Clear selection" onPress={onClearSelection}>
             <X />
-          </Button>
-        )}
+        </Button>
       </div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div

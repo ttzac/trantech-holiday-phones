@@ -6,17 +6,10 @@ import { MAIN_TOUR, TOUR_VERSION, type StepId } from "./steps";
 export type SavedTour = { version: number; status: "in_progress" | "completed" | "dismissed"; step: number; lastCompletedStep: number } | null;
 type Active = { steps: StepId[]; index: number; /** The first tour is remembered; a single help topic is not. */ remember: boolean };
 
-/**
- * Where the guided tour is and what it remembers. The saved state is only about the tour (never arrangement data) and is sent
- * to the server in the background: a failed save never blocks or interrupts the customer.
- *
- * - Nothing saved and the customer has nothing yet: offer the welcome.
- * - Left partway last time: carry on from that step.
- * - Finished or skipped: never shown on its own again. They can replay it from Help.
- */
-export function useTour({ saved, eligible }: { saved: SavedTour; eligible: boolean }) {
-  const [welcome, setWelcome] = useState(() => eligible && saved === null);
-  const [active, setActive] = useState<Active | null>(() => (saved?.status === "in_progress" && saved.step > 0 && saved.step < MAIN_TOUR.length ? { steps: MAIN_TOUR, index: saved.step, remember: true } : null));
+/** Start guidance from Help. An interrupted tour can be resumed without covering the calendar on entry. */
+export function useTour(saved: SavedTour) {
+  const [active, setActive] = useState<Active | null>(null);
+  const resumeAt = useRef(saved?.status === "in_progress" && saved.step >= 0 && saved.step < MAIN_TOUR.length ? saved.step : 0);
   const lastDone = useRef(saved?.lastCompletedStep ?? -1);
 
   const persist = useCallback((status: "in_progress" | "completed" | "dismissed", step: number) => {
@@ -30,35 +23,28 @@ export function useTour({ saved, eligible }: { saved: SavedTour; eligible: boole
     }).catch(() => {});
   }, []);
 
-  const skipWelcome = useCallback(() => {
-    setWelcome(false);
-    persist("dismissed", 0);
-  }, [persist]);
   const startMain = useCallback(() => {
-    setWelcome(false);
-    setActive({ steps: MAIN_TOUR, index: 0, remember: true });
-    persist("in_progress", 0);
+    const index = resumeAt.current;
+    resumeAt.current = 0;
+    setActive({ steps: MAIN_TOUR, index, remember: true });
+    persist("in_progress", index);
   }, [persist]);
   const showTopic = useCallback((step: StepId) => setActive({ steps: [step], index: 0, remember: false }), []);
 
-  const go = useCallback(
-    (index: number) =>
-      setActive((a) => {
-        if (!a) return a;
-        const next = Math.max(0, Math.min(index, a.steps.length - 1));
-        if (a.remember && next !== a.index) persist("in_progress", next);
-        return { ...a, index: next };
-      }),
-    [persist],
-  );
-  const close = useCallback(
-    (finished: boolean) =>
-      setActive((a) => {
-        if (a?.remember) persist(finished ? "completed" : "dismissed", a.index);
-        return null;
-      }),
-    [persist],
-  );
+  const go = useCallback((index: number) => {
+    if (!active) return;
+    const next = Math.max(0, Math.min(index, active.steps.length - 1));
+    if (active.index === next) return;
+    setActive({ ...active, index: next });
+    if (active.remember) persist("in_progress", next);
+  }, [active, persist]);
 
-  return { welcome, active, skipWelcome, startMain, showTopic, go, close };
+  const close = useCallback((finished: boolean) => {
+    if (active?.remember) persist(finished ? "completed" : "dismissed", active.index);
+    setActive(null);
+  }, [active, persist]);
+
+  return { active, startMain, showTopic, go, close };
 }
+
+

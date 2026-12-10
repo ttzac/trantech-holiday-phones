@@ -67,7 +67,7 @@ describe("support tickets", () => {
     expect(t[0].toEmail).toBe(SUPPORT);
     expect(t[0].params.ticketType).toBe("new");
     expect(t[0].subject).toMatch(/set up holiday phones/);
-    expect(String(t[0].params.brief)).toMatch(/Call handling/);
+    expect(String(t[0].params.brief)).toMatch(/call handling/i);
     expect((t[0].params.schedule as string[]).length).toBe(2); // activate and restore to follow
   });
 

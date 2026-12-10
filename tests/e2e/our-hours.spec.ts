@@ -52,8 +52,11 @@ test("a technician sees hours as not configured, then sets them", async ({ page 
   await pick(page, /Monday opens/, "9 am");
   await pick(page, /Monday closes/, "5 pm");
   await dialog.getByRole("button", { name: "Copy Monday to other days" }).click();
-  await dialog.getByRole("switch", { name: "Saturday closed" }).click({ force: true });
-  await dialog.getByRole("switch", { name: "Sunday closed" }).click({ force: true });
+  for (const day of ["Saturday", "Sunday"]) {
+    const closed = dialog.getByRole("switch", { name: day + " closed" });
+    if (!(await closed.isChecked())) await closed.press("Space");
+    await expect(closed).toBeChecked();
+  }
   await dialog.getByRole("button", { name: "Save hours" }).click();
   await expect(page.getByText("Normal hours saved.")).toBeVisible();
   await expect(page.getByText("9 am – 5 pm").first()).toBeVisible();

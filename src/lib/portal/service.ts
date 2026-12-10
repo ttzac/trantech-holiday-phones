@@ -293,6 +293,7 @@ export async function loadPortal(s: SessionRow) {
     tradingHours,
     support,
     confirmEmail: contact?.email ?? null,
+    now: Date.now(),
     today: todayIn(client.timezone),
   };
 }
@@ -348,7 +349,7 @@ export async function saveDraft(s: SessionRow, input: unknown, baseVersion: numb
 }
 
 export type SubmitResult =
-  | { ok: true; reference: string; revisionNumber: number; submittedAt: string; duplicate: boolean; draftVersion?: number }
+  | { ok: true; reference: string; revisionNumber: number; submittedAt: string; duplicate: boolean; responseStatus: string; implementationStatus: string; draftVersion?: number }
   | { ok: false; reason: "invalid"; issues: ValidationIssue[] }
   | { ok: false; reason: "conflict" | "locked" | "unchanged" };
 
@@ -380,7 +381,7 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
       select revision_number, submitted_at, request_id from app.request_revisions where idempotency_key = ${idempotencyKey}`;
     if (existing) {
       if (existing.requestId !== req.id) return { ok: false as const, reason: "conflict" as const };
-      return { ok: true as const, reference: req.reference, revisionNumber: existing.revisionNumber, submittedAt: existing.submittedAt.toISOString(), duplicate: true, draftVersion: req.draftVersion };
+      return { ok: true as const, reference: req.reference, revisionNumber: existing.revisionNumber, submittedAt: existing.submittedAt.toISOString(), duplicate: true, responseStatus: req.responseStatus, implementationStatus: req.implementationStatus, draftVersion: req.draftVersion };
     }
 
     const [ctx] = await tx<{ timezone: string; businessName: string; periodStart: string; periodEnd: string; locationIds: string[]; phoneSystemIds: string[]; campaignName: string }[]>`
@@ -482,7 +483,7 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
     const ends = periods.length ? new Date(Math.max(...periods.map((p) => p.endsAt.getTime()))) : null;
 
     await tx`select set_config('app.status_reason', ${firstSubmission ? "Submitted by client" : `Client amendment (revision ${revisionNumber})`}, true)`;
-    const [updated] = await tx<{ draftVersion: number }[]>`
+    const [updated] = await tx<{ draftVersion: number; responseStatus: string; implementationStatus: string }[]>`
       update app.requests set
         response_status = ${nextResponse}::app.response_status,
         implementation_status = ${nextImplementation}::app.implementation_status,
@@ -499,7 +500,7 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
         closure_starts_at = ${starts},
         closure_ends_at = ${ends}
       where id = ${req.id}
-      returning draft_version`;
+      returning draft_version, response_status, implementation_status`;
 
     await tx`insert into app.invitation_events (invitation_id, kind, detail, client_fingerprint)
              values (${s.invitationId}, 'submitted', ${tx.json({ revision: revisionNumber })}, ${meta.fingerprint})`;
@@ -541,7 +542,7 @@ export async function submitRequest(s: SessionRow, input: unknown, idempotencyKe
     // A ticket in the support mailbox, and timed tickets made wrong by this change taken back.
     await enqueueSubmissionTicket(tx, req.id, { revisionId: rev.id, firstSubmission, material });
 
-    return { ok: true as const, reference: req.reference, revisionNumber, submittedAt: rev.submittedAt.toISOString(), duplicate: false, draftVersion: updated.draftVersion };
+    return { ok: true as const, reference: req.reference, revisionNumber, submittedAt: rev.submittedAt.toISOString(), duplicate: false, responseStatus: updated.responseStatus, implementationStatus: updated.implementationStatus, draftVersion: updated.draftVersion };
   });
 }
 

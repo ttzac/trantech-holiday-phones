@@ -4,7 +4,6 @@ import { motion, useReducedMotion, AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/utils/cx";
-import { Illustration } from "./illustrations";
 import { STEPS, type StepId } from "./steps";
 
 type Box = { top: number; left: number; width: number; height: number };
@@ -172,7 +171,7 @@ export function Tour({ steps, index, onGo, onClose }: { steps: StepId[]; index: 
           "fixed z-[45] flex flex-col bg-surface shadow-popover outline-none",
           phone
             ? "inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-h-[70dvh] rounded-t-xl border-t border-line"
-            : "w-[360px] max-w-[calc(100vw-2rem)] rounded-lg border border-line",
+            : "w-[360px] max-w-[calc(100vw-2rem)] rounded-sm border border-line",
         )}
         style={phone ? undefined : { top: 0, left: 0 }}
         initial={false}
@@ -192,7 +191,7 @@ export function Tour({ steps, index, onGo, onClose }: { steps: StepId[]; index: 
             ) : (
               <span className="flex-1" />
             )}
-            <button type="button" onClick={() => close(false)} className="-my-2 -mr-2 flex min-h-11 items-center rounded-sm px-2 text-sm text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus">
+            <button type="button" onClick={() => close(false)} className="-my-2 -mr-2 flex min-h-11 items-center rounded-sm px-2 text-base text-fg-secondary outline-none hover:text-fg focus-visible:shadow-focus">
               {steps.length > 1 ? "Skip tour" : "Close"}
             </button>
           </div>
@@ -206,9 +205,6 @@ export function Tour({ steps, index, onGo, onClose }: { steps: StepId[]; index: 
               transition={reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
               className="flex flex-col gap-3"
             >
-              <div className="hidden justify-center rounded-md bg-subtle py-2 [@media(min-height:700px)]:flex">
-                <Illustration kind={step.illustration} className="h-20 w-auto" />
-              </div>
               <h2 id={titleId} className="text-xl font-semibold text-fg">
                 {step.title}
               </h2>
@@ -233,3 +229,4 @@ export function Tour({ steps, index, onGo, onClose }: { steps: StepId[]; index: 
     </div>
   );
 }
+

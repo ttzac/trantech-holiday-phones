@@ -6,7 +6,7 @@ The Overview page lists what needs doing. The team also gets a 7 am summary emai
 
 ## Unsent request reminders
 
-When a client chooses to leave Review and send, the portal queues one email per pending request revision. It becomes due five minutes later and is sent on the next job run if the request is still pending and reminders are enabled for the campaign. The production job is scheduled every minute.
+When a client chooses to leave Review and send, the portal queues one email per pending request revision. It becomes due five minutes later and is sent on the next job run if the request is still pending and reminders are enabled for the campaign. The production job runs on a 15-minute schedule. Vercel Hobby can delay a run within its 15-minute jitter window, so a reminder may arrive later than five minutes.
 
 ## Support tickets (Maxo reminders)
 

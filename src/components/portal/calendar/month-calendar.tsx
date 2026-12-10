@@ -1,8 +1,8 @@
 "use client";
 
-import { Ban, Check, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { Ban, Check, ChevronLeft, ChevronRight, Clock, Flag, Globe2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { CalendarSelection } from "@/components/portal/workspace/contracts";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -12,6 +12,7 @@ import type { ArrangementStatus } from "@/lib/portal/request-types";
 import type { Period } from "@/lib/portal/schema";
 import { addDays, formatDate } from "@/lib/time";
 import { cx } from "@/utils/cx";
+import styles from "./month-calendar.module.css";
 
 export type MonthCalendarProps = {
   /** First of the month shown, YYYY-MM-01. */
@@ -19,12 +20,15 @@ export type MonthCalendarProps = {
   onMonthChange: (month: string) => void;
   today: string;
   timezone: string;
+  timezoneLabel?: string;
+  /** Client planner opens a workflow directly. Staff use the date details panel. */
+  planner?: boolean;
   periods: Period[];
   holidays: HolidayOption[];
   statuses: Record<string, ArrangementStatus>;
   selection: CalendarSelection;
   onSelect: (selection: CalendarSelection) => void;
-  /** Called when Enter is pressed while a range is selected, so the parent can start adding an arrangement for it. */
+  /** Create an arrangement with these inclusive dates in the customer's timezone. */
   onAddRange?: (start: string, end: string) => void;
   className?: string;
 };
@@ -62,6 +66,7 @@ const barTone: Record<MonthEvent["kind"], Record<ArrangementStatus, string>> = {
 
 type CellProps = {
   date: string;
+  column?: number;
   inMonth: boolean;
   isToday: boolean;
   focused: boolean;
@@ -74,7 +79,7 @@ type CellProps = {
   onFocusCell: (date: string) => void;
 };
 
-const DayCell = memo(function DayCell({ date, inMonth, isToday, focused, selected, edge, holidayName, describedBy, onClick, onPointerDown, onFocusCell }: CellProps) {
+const DayCell = memo(function DayCell({ date, column, inMonth, isToday, focused, selected, edge, holidayName, describedBy, onClick, onPointerDown, onFocusCell }: CellProps) {
   const day = Number(date.slice(8));
   const label = formatDate(date, { weekday: true, year: true }).replace(",", "");
   const aria = `${label}${holidayName ? `, ${holidayName}, public holiday` : ""}${describedBy ? `, ${describedBy}` : ""}`;
@@ -83,6 +88,7 @@ const DayCell = memo(function DayCell({ date, inMonth, isToday, focused, selecte
     <div
       role="gridcell"
       data-date={date}
+      style={column === undefined ? undefined : { gridColumn: column + 1, gridRow: "1 / -1" }}
       aria-label={aria}
       aria-selected={selected}
       aria-current={isToday ? "date" : undefined}
@@ -113,8 +119,8 @@ const DayCell = memo(function DayCell({ date, inMonth, isToday, focused, selecte
         </span>
         {monthWord && <span className={cx("text-sm uppercase", inMonth ? "text-fg-secondary" : "text-fg-muted")}>{monthWord}</span>}
       </span>
-      {holidayName && (
-        <span aria-hidden className="absolute inset-x-1 bottom-1 flex items-center gap-1 text-sm text-fg-secondary">
+      {holidayName && column === undefined && (
+        <span aria-hidden data-holiday-marker className="absolute inset-x-1 bottom-1 flex items-center gap-1 text-sm text-fg-secondary">
           <span className="size-1.5 shrink-0 rounded-full bg-fg-muted" />
           <span className="hidden truncate sm:inline">{holidayName}</span>
         </span>
@@ -123,12 +129,13 @@ const DayCell = memo(function DayCell({ date, inMonth, isToday, focused, selecte
   );
 });
 
-function Bar({ e, selected, dragging, onPick }: { e: MonthEvent; selected: boolean; dragging: boolean; onPick: (e: MonthEvent) => void }) {
+function Bar({ e, selected, dragging, onPick, planner }: { e: MonthEvent; selected: boolean; dragging: boolean; onPick: (e: MonthEvent) => void; planner: boolean }) {
   const Icon = e.status === "confirmed" ? Check : e.kind === "closed" ? Ban : Clock;
-  const style: CSSProperties = { gridColumn: `${e.startCol + 1} / ${e.endCol + 2}`, gridRow: e.lane + 1 };
+  const style: CSSProperties = { gridColumn: `${e.startCol + 1} / ${e.endCol + 2}`, gridRow: e.lane + (planner ? 2 : 1) };
   return (
     <button
       type="button"
+      data-calendar-event
       style={style}
       aria-label={barLabel(e)}
       title={`${e.fullLabel}${e.status === "draft" ? " (draft)" : e.status === "confirmed" ? " (confirmed)" : ""}`}
@@ -145,17 +152,17 @@ function Bar({ e, selected, dragging, onPick }: { e: MonthEvent; selected: boole
       )}
     >
       <Icon aria-hidden className="size-2.5 shrink-0 sm:size-3" />
-      <span className="min-w-0 truncate">{e.label}</span>
-      {e.status === "draft" && e.endCol > e.startCol && <span className="hidden shrink-0 font-normal sm:inline">· Draft</span>}
-      {e.status === "confirmed" && e.endCol > e.startCol && <span className="hidden shrink-0 font-normal sm:inline">· Confirmed</span>}
+      <span data-event-label className="min-w-0 truncate">{e.label}</span>
+      {e.endCol > e.startCol && (planner || e.status !== "requested") && <span className="hidden shrink-0 font-normal sm:inline">· {e.status === "draft" ? "Draft" : e.status === "requested" ? "Requested" : "Confirmed"}</span>}
     </button>
   );
 }
 
 /* ------------------------------------------------------------------------------------------ */
 
-export function MonthCalendar({ month, onMonthChange, today, timezone, periods, holidays, statuses, selection, onSelect, onAddRange, className }: MonthCalendarProps) {
+export function MonthCalendar({ month, onMonthChange, today, timezone, timezoneLabel, planner = false, periods, holidays, statuses, selection, onSelect, onAddRange, className }: MonthCalendarProps) {
   const reduceMotion = useReducedMotion();
+  const helpId = useId();
   const weeks = useMemo(() => monthWeeks(month), [month]);
   const events = useMemo(() => buildMonthEvents({ weeks, periods, holidays, timezone, statuses }), [weeks, periods, holidays, timezone, statuses]);
   // Bars beyond MAX_LANES are hidden; each day they cover gets a "+N more" button instead.
@@ -190,6 +197,7 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
   if (shown.month !== month) setShown({ month, dir: month > shown.month ? 1 : -1 });
 
   const [focusDate, setFocusDate] = useState(today);
+  const [keyboardRange, setKeyboardRange] = useState<{ start: string; end: string } | null>(null);
   const inGrid = weeks[0][0] <= focusDate && focusDate <= weeks[weeks.length - 1][6] && monthOf(focusDate) === month;
   const focus = inGrid ? focusDate : monthOf(today) === month ? today : month;
 
@@ -221,10 +229,11 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
 
   const selectedRange = useMemo(() => {
     if (drag) return orderRange(drag.anchor, drag.over);
+    if (keyboardRange) return keyboardRange;
     if (selection.kind === "date" || selection.kind === "holiday") return { start: selection.date, end: selection.date };
     if (selection.kind === "range") return orderRange(selection.start, selection.end);
     return null;
-  }, [drag, selection]);
+  }, [drag, keyboardRange, selection]);
 
   const commitDate = useCallback(
     (date: string) => {
@@ -238,6 +247,11 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
     (date: string) => {
       setFocusDate(date);
       kbAnchor.current = null;
+      setKeyboardRange(null);
+      if (planner && onAddRange) {
+        onAddRange(date, date);
+        return;
+      }
       if (pending && pending !== date) {
         const r = orderRange(pending, date);
         setPending(null);
@@ -247,11 +261,12 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
       commitDate(date);
       setPending(pending === date ? null : date);
     },
-    [pending, onSelect, commitDate],
+    [pending, onSelect, commitDate, planner, onAddRange],
   );
 
   const handlePointerDown = useCallback((date: string, pointerType: string) => {
     if (pointerType === "touch") return;
+    setKeyboardRange(null);
     dragRef.current = { anchor: date, over: date };
     setDrag({ anchor: date, over: date });
   }, []);
@@ -275,7 +290,8 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
         setPending(null);
         setFocusDate(cur.over);
         if (monthOf(cur.over) !== month) onMonthChange(monthOf(cur.over));
-        onSelect({ kind: "range", start: r.start, end: r.end });
+        if (planner && onAddRange) onAddRange(r.start, r.end);
+        else onSelect({ kind: "range", start: r.start, end: r.end });
       }
     };
     const cancel = () => {
@@ -290,11 +306,12 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
     };
-  }, [active, month, onMonthChange, onSelect]);
+  }, [active, month, onMonthChange, onSelect, planner, onAddRange]);
 
   const pickBar = useCallback(
     (e: MonthEvent) => {
       setPending(null);
+      setKeyboardRange(null);
       kbAnchor.current = null;
       const date = weeks[e.weekIndex][e.startCol];
       setFocusDate(date);
@@ -312,10 +329,14 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
         const anchor = kbAnchor.current ?? focus;
         kbAnchor.current = anchor;
         const r = orderRange(anchor, date);
-        onSelect({ kind: "range", start: r.start, end: r.end });
-      } else kbAnchor.current = null;
+        if (planner) setKeyboardRange(r);
+        else onSelect({ kind: "range", start: r.start, end: r.end });
+      } else {
+        kbAnchor.current = null;
+        setKeyboardRange(null);
+      }
     },
-    [month, focus, onMonthChange, onSelect],
+    [month, focus, onMonthChange, onSelect, planner],
   );
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -336,7 +357,11 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
       case "PageDown": monthJump(1); break;
       case "Enter":
       case " ":
-        if (e.key === "Enter" && selection.kind === "range" && onAddRange && selection.start <= focus && focus <= selection.end) onAddRange(selection.start, selection.end);
+        if (planner && onAddRange) {
+          onAddRange(keyboardRange?.start ?? focus, keyboardRange?.end ?? focus);
+          kbAnchor.current = null;
+          setKeyboardRange(null);
+        } else if (e.key === "Enter" && selection.kind === "range" && onAddRange && selection.start <= focus && focus <= selection.end) onAddRange(selection.start, selection.end);
         else {
           setPending(null);
           commitDate(focus);
@@ -344,6 +369,7 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
         break;
       case "Escape":
         kbAnchor.current = null;
+        setKeyboardRange(null);
         setPending(null);
         onSelect({ kind: "none" });
         break;
@@ -356,18 +382,27 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
   const selectedBar = selection.kind === "arrangement" ? selection.periodId : null;
   const rows = weeks.length;
   const todayMonth = monthOf(today);
+  const changeMonth = (newMonth: string) => {
+    setKeyboardRange(null);
+    kbAnchor.current = null;
+    onMonthChange(newMonth);
+  };
+  const mobileItems = planner ? events.flat().filter((event, index, all) =>
+    event.lastDate >= month && event.firstDate < shiftMonth(month, 1) && all.findIndex((item) => item.periodId === event.periodId) === index,
+  ) : [];
+  const monthHolidays = planner ? [...markers.entries()].filter(([date]) => monthOf(date) === month).sort(([a], [b]) => a.localeCompare(b)) : [];
 
   return (
-    <div className={cx("flex h-full min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-lg bg-surface shadow-card", className)}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 sm:px-4">
+    <div className={cx("flex min-w-0 flex-col bg-surface", planner ? styles.planner : "h-full min-h-[28rem] overflow-hidden rounded-lg shadow-card", className)}>
+      <div className={cx("flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 sm:px-4", planner ? styles.toolbar : "border-b border-line")}>
         <h2 className="text-lg font-semibold text-fg" aria-live="polite">
           {monthLabel(month)}
         </h2>
         <div className="flex items-center gap-1">
-          <IconButton size="sm" aria-label={`Previous month, ${monthLabel(shiftMonth(month, -1))}`} onPress={() => onMonthChange(shiftMonth(month, -1))}>
+          <IconButton size="sm" variant={planner ? "ghost" : "secondary"} aria-label={`Previous month, ${monthLabel(shiftMonth(month, -1))}`} onPress={() => changeMonth(shiftMonth(month, -1))}>
             <ChevronLeft aria-hidden />
           </IconButton>
-          <IconButton size="sm" aria-label={`Next month, ${monthLabel(shiftMonth(month, 1))}`} onPress={() => onMonthChange(shiftMonth(month, 1))}>
+          <IconButton size="sm" variant={planner ? "ghost" : "secondary"} aria-label={`Next month, ${monthLabel(shiftMonth(month, 1))}`} onPress={() => changeMonth(shiftMonth(month, 1))}>
             <ChevronRight aria-hidden />
           </IconButton>
           <Button
@@ -377,27 +412,30 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
             onPress={() => {
               moveFocus.current = false;
               setFocusDate(today);
-              if (month !== todayMonth) onMonthChange(todayMonth);
+              changeMonth(todayMonth);
             }}
           >
             Today
           </Button>
         </div>
-        <p role="status" className="ml-auto min-h-5 text-sm text-accent-text">
+        {planner ? <span className={styles.zone}><Globe2 aria-hidden size={16} />{timezoneLabel ?? timezone}</span> : <p role="status" className="ml-auto min-h-5 text-sm text-accent-text">
           {pending ? "Select the last day" : ""}
-        </p>
+        </p>}
       </div>
+      {planner && <p id={helpId} className={styles.instruction}>
+        {onAddRange ? "Select a date to add an arrangement. You can set an end date in the next step." : "Select an arrangement to view its details."}
+        <span className="sr-only"> Use the arrow keys to move between dates. Hold Shift and use the arrows to select a range, then press Enter.</span>
+      </p>}
 
       <div className="grid grid-cols-7 border-b border-line bg-subtle" aria-hidden>
         {WEEKDAYS.map((d) => (
-          <div key={d} className="px-1 py-1.5 text-center text-sm font-medium uppercase text-fg-secondary sm:normal-case">
-            <span className="sm:hidden">{d[0]}</span>
-            <span className="hidden sm:inline">{d.slice(0, 3)}</span>
+          <div key={d} className={cx("px-1 py-1.5 text-center text-sm font-medium text-fg-secondary", planner && styles.weekday)}>
+            {d.slice(0, 3)}
           </div>
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+      <div className={planner ? "min-w-0" : "min-h-0 flex-1 overflow-x-hidden overflow-y-auto"}>
         <motion.div
           key={month}
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: shown.dir * 14 }}
@@ -406,17 +444,19 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
           ref={gridRef}
           role="grid"
           aria-label={`${monthLabel(month)} calendar`}
+          aria-describedby={planner ? helpId : undefined}
           aria-multiselectable
           onKeyDown={onKeyDown}
           style={{ "--weeks": rows } as CSSProperties}
           className={cx(
             "grid h-full min-w-0 select-none",
-            tall ? "grid-rows-[repeat(var(--weeks),minmax(92px,1fr))] sm:grid-rows-[repeat(var(--weeks),minmax(120px,1fr))]" : "grid-rows-[repeat(var(--weeks),minmax(64px,1fr))] sm:grid-rows-[repeat(var(--weeks),minmax(96px,1fr))]",
+            !planner && (tall ? "grid-rows-[repeat(var(--weeks),minmax(92px,1fr))] sm:grid-rows-[repeat(var(--weeks),minmax(120px,1fr))]" : "grid-rows-[repeat(var(--weeks),minmax(64px,1fr))] sm:grid-rows-[repeat(var(--weeks),minmax(96px,1fr))]"),
           )}
         >
           {weeks.map((week, w) => (
-            <div key={week[0]} role="row" className="relative grid min-h-0 grid-cols-7">
-              {week.map((date) => {
+            <div key={week[0]} role="row" className={cx("relative grid min-h-0 grid-cols-7", planner && styles.week)}
+              style={planner ? { gridTemplateRows: `2.5rem ${events[w].length ? `repeat(${Math.min(MAX_LANES + 1, Math.max(...events[w].map(e => e.lane + 1)))}, auto)` : ""} minmax(0,1fr)` } : undefined}>
+              {week.map((date, column) => {
                 const marker = markers.get(date);
                 const multi = selectedRange !== null && selectedRange.start !== selectedRange.end;
                 const inRange = selectedRange !== null && date >= selectedRange.start && date <= selectedRange.end;
@@ -425,12 +465,13 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
                   <DayCell
                     key={date}
                     date={date}
+                    column={planner ? column : undefined}
                     inMonth={monthOf(date) === month}
                     isToday={date === today}
                     focused={date === focus}
                     selected={inRange}
                     edge={edge}
-                    holidayName={marker && !marker.arranged ? marker.holiday.name : null}
+                    holidayName={marker && (planner || !marker.arranged) ? marker.holiday.name : null}
                     describedBy={(dayText.get(date) ?? []).join("; ")}
                     onClick={handleClick}
                     onPointerDown={handlePointerDown}
@@ -439,18 +480,18 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
                 );
               })}
               {events[w].length > 0 && (
-                <div role="presentation" className="pointer-events-none absolute inset-x-0 top-8 grid grid-cols-7 auto-rows-[16px] gap-y-0.5 sm:auto-rows-[20px]">
+                <div role="presentation" className={planner ? "contents" : "pointer-events-none absolute inset-x-0 top-8 grid grid-cols-7 auto-rows-[16px] gap-y-0.5 sm:auto-rows-[20px]"}>
                   {events[w]
                     .filter((e) => e.lane < MAX_LANES)
                     .map((e) => (
-                      <Bar key={`${e.periodId}-${e.weekIndex}`} e={e} selected={selectedBar === e.periodId} dragging={dragging} onPick={pickBar} />
+                      <Bar key={`${e.periodId}-${e.weekIndex}`} planner={planner} e={e} selected={selectedBar === e.periodId} dragging={dragging} onPick={pickBar} />
                     ))}
                   {overflow[w].map((n, c) =>
                     n > 0 ? (
                       <button
                         key={`more-${c}`}
                         type="button"
-                        style={{ gridColumn: c + 1, gridRow: MAX_LANES + 1 }}
+                        style={{ gridColumn: c + 1, gridRow: MAX_LANES + (planner ? 2 : 1) }}
                         aria-label={`${n} more ${n === 1 ? "arrangement" : "arrangements"} on ${formatDate(week[c], { weekday: true, year: true })}`}
                         onClick={() => {
                           setFocusDate(week[c]);
@@ -464,10 +505,27 @@ export function MonthCalendar({ month, onMonthChange, today, timezone, periods, 
                   )}
                 </div>
               )}
+              {planner && week.map((date, col) => {
+                const marker = markers.get(date);
+                if (!marker) return null;
+                return <button key={date} type="button" className={styles.holiday} style={{ gridColumn: col + 1, gridRow: "-2 / -1" }}
+                  aria-label={`${marker.holiday.name}, public holiday on ${formatDate(date)}`} title={marker.holiday.name}
+                  onClick={() => commitDate(date)}>
+                  <Flag size={13} aria-hidden /><span>{marker.holiday.name}</span>
+                </button>;
+              })}
             </div>
           ))}
         </motion.div>
       </div>
+      {planner && (mobileItems.length > 0 || monthHolidays.length > 0) && <ul className={styles.agenda} aria-label={`Dates in ${monthLabel(month)}`}>
+        {mobileItems.map((event) => <li key={event.periodId}><button type="button" onClick={() => pickBar(event)}>
+          <Clock aria-hidden size={16} /><span><strong>{event.title}</strong><small>{rangeLabel(event.firstDate, event.lastDate)} · {event.status === "draft" ? "Draft" : event.status === "requested" ? "Requested" : "Confirmed"}</small></span><ChevronRight size={16} aria-hidden />
+        </button></li>)}
+        {monthHolidays.map(([date, { holiday }]) => <li key={date}><button type="button" onClick={() => commitDate(date)}>
+          <Flag aria-hidden size={16} /><span><strong>{holiday.name}</strong><small>{rangeLabel(date, date)} · Public holiday</small></span><ChevronRight size={16} aria-hidden />
+        </button></li>)}
+      </ul>}
     </div>
   );
 }

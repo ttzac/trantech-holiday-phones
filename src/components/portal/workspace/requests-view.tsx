@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, Plus } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Cell, Column, Row, Table, TableBody, TableContainer, TableHeader } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -53,16 +53,16 @@ export function canAmend(r: PortalRequestRow): boolean {
 function RowActions({ row, onOpen, onAmend, onPrint }: { row: PortalRequestRow; onOpen: (ref: string) => void; onAmend?: () => void; onPrint?: (ref: string) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" onPress={() => onOpen(row.reference)}>
+      <Button size="lg" variant="ghost" onPress={() => onOpen(row.reference)}>
         View<span className="sr-only"> {row.campaignName}</span>
       </Button>
       {onAmend && canAmend(row) && (
-        <Button size="sm" onPress={onAmend}>
+        <Button size="lg" variant="ghost" onPress={onAmend}>
           Amend<span className="sr-only"> {row.campaignName}</span>
         </Button>
       )}
       {onPrint && (
-        <Button size="sm" onPress={() => onPrint(row.reference)}>
+        <Button size="lg" variant="ghost" onPress={() => onPrint(row.reference)}>
           Print<span className="sr-only"> {row.campaignName}</span>
         </Button>
       )}
@@ -95,8 +95,8 @@ export function RequestList({
                 <p className="min-w-0 font-medium text-fg">{r.campaignName}</p>
                 <StatusBadge tone={st.tone} className="max-w-full">{st.label}</StatusBadge>
               </div>
-              <p className="text-sm text-fg-muted">{rowDates(r)}</p>
-              <p className="text-sm text-fg-muted">Submitted {rowSubmitted(r)}</p>
+              <p className="text-base text-fg-secondary">{rowDates(r)}</p>
+              <p className="text-base text-fg-secondary">{r.submittedAt ? `Submitted ${rowSubmitted(r)}` : "Not submitted"}</p>
               <RowActions row={r} onOpen={onOpen} onAmend={onAmend} onPrint={onPrint} />
             </li>
           );
@@ -140,13 +140,12 @@ export function RequestsView({
   today,
   onOpen,
   onAmend,
-  onAddArrangements,
 }: {
   rows: PortalRequestRow[];
   today: string;
   onOpen: (reference: string) => void;
   onAmend: () => void;
-  onAddArrangements: () => void;
+  onAddArrangements?: () => void;
 }) {
   const { active } = splitRequests(rows, today);
   if (active.length === 0) {
@@ -154,14 +153,10 @@ export function RequestsView({
       <EmptyState
         icon={<ClipboardList />}
         title="No requests yet"
-        description="Tell us when you will be closed or open different hours and we will take care of your phones."
-        actions={
-          <Button variant="primary" leadingIcon={<Plus />} onPress={onAddArrangements}>
-            Add arrangements
-          </Button>
-        }
+        description="Use Add arrangement to request a change to your holiday phone service."
       />
     );
   }
-  return <RequestList rows={active} label="My requests" onOpen={onOpen} onAmend={onAmend} />;
+  return <RequestList rows={active} label="Active requests" onOpen={onOpen} onAmend={onAmend} />;
 }
+

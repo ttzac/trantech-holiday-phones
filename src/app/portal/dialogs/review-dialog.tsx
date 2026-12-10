@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceCard, ChoiceCardGroup } from "@/components/ui/choice-card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { StepIndicator } from "@/components/ui/step-indicator";
+import { CallsEditor } from "@/components/shared/arrangement-editors/calls-editor";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { CALL_OPTIONS, CALL_OPTION_LABELS, draftNeedsGreeting, validateForSubmit, type CallOption, type Draft, type Period, type ValidationIssue } from "@/lib/portal/schema";
@@ -58,6 +58,9 @@ export function ReviewDialog({
   revisionNumber,
   idemRef,
   validationCtx,
+  stage,
+  setStage,
+  onAddDates,
   onClose,
   onEdit,
   onSubmitted,
@@ -70,9 +73,12 @@ export function ReviewDialog({
   /** Held by the parent so a retry after a dropped connection reuses the same key. */
   idemRef: MutableRefObject<string>;
   validationCtx: Parameters<typeof validateForSubmit>[1];
+  stage: "phones" | "send";
+  setStage: (stage: "phones" | "send") => void;
+  onAddDates: () => void;
   onClose: () => void;
   onEdit: (target: ReviewTarget) => void;
-  onSubmitted: (info: { revisionNumber: number; submittedAt: string; draft: Draft }) => void;
+  onSubmitted: (info: { revisionNumber: number; submittedAt: string; draft: Draft; responseStatus: string; implementationStatus: string }) => void;
 }) {
   const { draft, setDraft, draftRef, versionRef, conflict, cancelPendingSave, loadLatest, keepMine } = sync;
   const [submitting, setSubmitting] = useState(false);
@@ -82,7 +88,8 @@ export function ReviewDialog({
   const noteId = useId();
   const scopeLabelId = useId();
   const reduceMotion = useReducedMotion();
-  const [stage, setStage] = useState<"phones" | "send">("phones");
+  const [chooseDate, setChooseDate] = useState(false);
+  const submittingRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const stageHeading = useRef<HTMLHeadingElement>(null);
@@ -127,8 +134,9 @@ export function ReviewDialog({
   }
 
   async function submit() {
-    if (submitting) return;
-    if (issues.length) return;
+    if (submittingRef.current || issues.length) return;
+    submittingRef.current = true;
+    const sending = draftRef.current;
     cancelPendingSave();
     setSubmitting(true);
     setSubmitError(null);
@@ -136,33 +144,34 @@ export function ReviewDialog({
       const res = await fetch("/api/portal/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ draft: draftRef.current, idempotencyKey: idemRef.current }),
+        body: JSON.stringify({ draft: sending, idempotencyKey: idemRef.current }),
       });
       const body = await res.json().catch(() => ({}));
       if (res.ok && body.ok) {
         if (typeof body.draftVersion === "number") versionRef.current = body.draftVersion;
         idemRef.current = newId();
-        onSubmitted({ revisionNumber: body.revisionNumber, submittedAt: body.submittedAt, draft: draftRef.current });
+        onSubmitted({ revisionNumber: body.revisionNumber, submittedAt: body.submittedAt, draft: sending, responseStatus: body.responseStatus, implementationStatus: body.implementationStatus });
         return;
       }
       if (res.status === 422 && Array.isArray(body.issues)) {
         setServerIssues(body.issues);
-        setSubmitError("Some answers still need attention. Fix them and press Send again. Nothing was lost.");
+        setSubmitError("Some answers still need attention. Fix them and try submitting again. Nothing was lost.");
       } else if (body.reason === "unchanged") {
         setSubmitError("Nothing has changed since your last submission.");
       } else if (res.status === 401) {
         setSubmitError("Your session has ended. Open the link from your email again. Your answers are saved.");
       } else {
-        setSubmitError("We couldn't send your request. Nothing was lost. Check your connection and press Send again.");
+        setSubmitError("We couldn't send your request. Nothing was lost. Check your connection and try again.");
       }
     } catch {
       setSubmitError("We couldn't reach TranTech. Nothing was lost. Check your connection and press Send again.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
-  const sendLabel = submitting ? "Sending…" : hasSubmitted ? "Send changes to TranTech" : draft.operation === "normal" ? "Confirm: no changes needed" : "Send to TranTech";
+  const sendLabel = submitting ? "Submitting…" : draft.operation === "normal" ? "Confirm no changes needed" : "Submit request";
   const shownIssues = issues.length ? issues : serverIssues;
 
   return (
@@ -170,8 +179,8 @@ export function ReviewDialog({
       isOpen
       onOpenChange={(o) => !o && !submitting && setLeaving((v) => !v)}
       size="lg"
-      title={leaving ? "Leave without sending?" : "Review and send"}
-      description={hasSubmitted ? "Request " + reference + " has unsent changes." : "Your request hasn't been sent to TranTech."}
+      title={leaving ? "Leave without sending?" : phoneStep ? "What should happen to your calls?" : "Review your arrangements"}
+      description={leaving ? undefined : changing ? phoneStep ? "Step 2 of 3 · Choose how incoming calls are handled." : "Step 3 of 3 · Check your details before submitting." : "Confirm that your phone service should stay as usual."}
       footer={() => leaving ? (
         <>
           <Button variant="ghost" onPress={leave}>Leave for now</Button>
@@ -179,13 +188,13 @@ export function ReviewDialog({
         </>
       ) : (
         <>
-          <Button variant="ghost" isDisabled={submitting} onPress={() => stage === "send" && changing ? setStage("phones") : setLeaving(true)}>
-            {stage === "send" && changing ? "Back" : "Close"}
+          <Button variant="ghost" size="lg" isDisabled={submitting} onPress={() => phoneStep && draft.periods.length ? onEdit({ kind: "dates", periodId: draft.periods[draft.periods.length - 1].id }) : stage === "send" && changing ? setStage("phones") : setLeaving(true)}>
+            {changing ? "Back" : "Close"}
           </Button>
           {phoneStep ? (
-            <Button variant="primary" isDisabled={Boolean(conflict)} onPress={continueToSend}>Continue to review</Button>
+            <Button variant="primary" size="lg" isDisabled={Boolean(conflict)} onPress={continueToSend}>Continue to review</Button>
           ) : (
-            <Button variant="primary" isDisabled={submitting || Boolean(conflict) || issues.length > 0} onPress={submit} leadingIcon={submitting ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden /> : undefined}>
+            <Button variant="primary" size="lg" isDisabled={submitting || Boolean(conflict) || issues.length > 0} onPress={submit} leadingIcon={submitting ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden /> : undefined}>
               {sendLabel}
             </Button>
           )}
@@ -195,13 +204,12 @@ export function ReviewDialog({
       {leaving ? (
         <div className="flex flex-col gap-item py-item">
           <h2 ref={stageHeading} tabIndex={-1} className="text-xl font-semibold outline-none">TranTech is still waiting for your request</h2>
-          <p className="text-base text-fg-secondary">You can return from the calendar. Open Review and send and select {hasSubmitted ? "Send changes to TranTech" : draft.operation === "normal" ? "Confirm: no changes needed" : "Send to TranTech"} to finish.</p>
+          <p className="text-base text-fg-secondary">Return to your draft on the calendar to finish request {reference}.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-group">
-          {changing && <StepIndicator steps={[{ label: "Phone arrangements" }, { label: "Review and send" }]} current={phoneStep ? 0 : 1} />}
           <motion.div key={phoneStep ? "phones" : "send"} initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.2 }} className="flex flex-col gap-group">
-            <h2 ref={stageHeading} tabIndex={-1} className="text-xl font-semibold outline-none">{phoneStep ? "What should happen to incoming calls?" : "Check your request"}</h2>
+            <h2 ref={stageHeading} tabIndex={-1} className="sr-only">{phoneStep ? "Call handling" : hasSubmitted ? "Review changes to your request" : "Review before submitting"}</h2>
             {ctx.campaign.responseDeadline && <p className="text-sm text-fg-secondary">Please send it by {formatShortDate(ctx.campaign.responseDeadline)}.</p>}
             {conflict && (
               <Alert
@@ -224,7 +232,7 @@ export function ReviewDialog({
 
             {!changing && (
               <Alert tone="info" title={`You're telling us ${ctx.businessName} doesn't need any changes`}>
-                Press “Confirm: no changes needed” to let us know. Your phones stay exactly as they are. If something does need to change, go back and add your dates.
+                Choose “Confirm no changes needed” to let us know. Your phones stay exactly as they are. If something does need to change, go back and add your dates.
               </Alert>
             )}
 
@@ -255,10 +263,14 @@ export function ReviewDialog({
             {!phoneStep && <RequestSummary
               draft={{ ...draft, contactName: "", contactEmail: "", contactPhone: "", notes: "" }}
               ctx={ctx}
-              onEdit={(s) => s === 2 ? setStage("phones") : onEdit(s === 1 ? { kind: "dates" } : { kind: "greeting" })}
+              onEdit={(s) => s === 2 ? setStage("phones") : s === 1 && draft.periods.length > 1 ? setChooseDate(true) : onEdit(s === 1 ? { kind: "dates" } : { kind: "greeting" })}
               audioSrc={draft.greetingAudio ? portalAudioUrl(draft.greetingAudio.id) : undefined}
             />}
 
+            {chooseDate && !phoneStep && <section aria-label="Select dates to edit" className="flex flex-col items-start gap-2">
+              <h3 className="text-base font-semibold">Which dates would you like to change?</h3>
+              {draft.periods.map((p) => <Button key={p.id} variant="secondary" onPress={() => onEdit({ kind: "dates", periodId: p.id })}>{describePeriod(p, ctx.timezone)}</Button>)}
+            </section>}
             {phoneStep && (
               <>
                 <div ref={phoneGuide} tabIndex={-1} className="outline-none">
@@ -279,27 +291,12 @@ export function ReviewDialog({
                   )}
                 </div>
                 {(draft.periods.length === 0 || draft.periods.some((p) => !p.calls)) && (
-                  <div className="flex flex-col gap-item rounded-md border border-line p-group">
-                    <Select
-                      label="Default call handling"
-                      options={[{ value: "", label: "Choose what happens to calls" }, ...callOptions]}
-                      value={draft.callOption ?? ""}
-                      onChange={(v) => setDraft((d) => ({ ...d, callOption: v ? v as CallOption : null }))}
-                    />
-                    {draft.callOption && (
-                      <div className="flex flex-wrap items-center gap-item">
-                        {draft.callOption === "forward" && draft.forwardNumber && <p className="text-sm text-fg-secondary">Forward to {draft.forwardNumber}</p>}
-                        <Button className="self-start" size="sm" variant="secondary" onPress={() => onEdit({ kind: "calls" })}>
-                          {draft.callOption === "forward" ? "Set forwarding details" : draft.callOption === "custom" ? "Set call instructions" : "Edit call details"}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                  <CallsEditor draft={draft} setDraft={setDraft} issueFor={(path) => showGuide ? issues.find((issue) => issue.path === path)?.message ?? null : null} />
                 )}
                 {draft.periods.length > 0 && (
-                  <section className="flex flex-col gap-item">
-                    <h3 className="font-semibold">Call handling by period</h3>
-                    <p className="text-sm text-fg-secondary">Use the default or set a different arrangement for any period.</p>
+                  <details className="rounded-sm border border-line p-4" open={draft.periods.some((p) => Boolean(p.calls)) || undefined}>
+                    <summary className="cursor-pointer text-base font-medium">Different call handling for individual dates</summary>
+                    <div className="mt-3 flex flex-col gap-item">
                     {draft.periods.map((p, index) => (
                       <div key={p.id} id={scopeLabelId + "-period-" + index} tabIndex={-1} className="flex flex-col gap-item rounded-md border border-line p-4 focus:shadow-focus">
                         <div>
@@ -323,7 +320,8 @@ export function ReviewDialog({
                         )}
                       </div>
                     ))}
-                  </section>
+                    </div>
+                  </details>
                 )}
                 {draftNeedsGreeting(draft) && (
                   <div className="flex flex-wrap items-center justify-between gap-item">
@@ -366,6 +364,7 @@ export function ReviewDialog({
             )}
 
             {!phoneStep && <>
+            {changing && <Button variant="secondary" className="self-start" onPress={onAddDates}>Add more dates</Button>}
             <section className="flex flex-col gap-item">
               <div className="flex flex-col items-start gap-related">
                 <Button

@@ -24,6 +24,7 @@ import { cx } from "@/utils/cx";
  */
 
 export type ModalCtx = {
+  guided?: boolean;
   businessName: string;
   timezone: string;
   today: string;
@@ -42,14 +43,14 @@ function Footer({ onCancel, onRemove, primary, onPrimary, isDisabled }: { onCanc
   return (
     <div className="sticky bottom-0 z-10 -mx-5 -mb-4 mt-related flex flex-col-reverse gap-2 border-t border-line bg-subtle px-5 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-item">
       {onRemove && (
-        <Button variant="danger-soft" size="md" onPress={onRemove} className="max-sm:w-full sm:mr-auto">
+        <Button variant="danger-soft" size="lg" onPress={onRemove} className="max-sm:w-full sm:mr-auto">
           Remove
         </Button>
       )}
-      <Button variant="ghost" size="md" onPress={onCancel} className="max-sm:w-full">
+      <Button variant="ghost" size="lg" onPress={onCancel} className="max-sm:w-full">
         Cancel
       </Button>
-      <Button variant="primary" size="md" onPress={onPrimary} isDisabled={isDisabled} className="max-sm:w-full">
+      <Button variant="primary" size="lg" onPress={onPrimary} isDisabled={isDisabled} className="max-sm:w-full">
         {primary}
       </Button>
     </div>
@@ -196,11 +197,11 @@ function ClashPanel({ clashes, timezone, onEdit, onReplace }: { clashes: Period[
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         {one && (
-          <Button variant="secondary" size="md" onPress={() => onEdit(clashes[0])} className="max-sm:w-full">
+          <Button variant="secondary" size="lg" onPress={() => onEdit(clashes[0])} className="max-sm:w-full">
             Change the existing one
           </Button>
         )}
-        <Button variant="danger-soft" size="md" onPress={onReplace} className="max-sm:w-full">
+        <Button variant="danger-soft" size="lg" onPress={onReplace} className="max-sm:w-full">
           {one ? "Remove it and add these dates" : "Remove them and add these dates"}
         </Button>
       </div>
@@ -236,7 +237,7 @@ export function ShutdownModal({
   onReplace: (p: Period, alsoClosed: Period[], removeIds: string[]) => void;
 }) {
   return (
-    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} size="lg" title={initial ? "Change your shutdown" : "Add a shutdown"} description="Tap your first closed day, then your last.">
+    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} size="lg" title={ctx.guided ? "When will you be away?" : initial ? "Change your shutdown" : "Add a shutdown"} description={ctx.guided ? "Step 1 of 3 · Choose your first and last closed days." : "Tap your first closed day, then your last."}>
       {isOpen && <ShutdownBody key={initial?.id ?? "new"} initial={initial} suggested={suggested} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} onEditExisting={onEditExisting} onReplace={onReplace} />}
     </Modal>
   );
@@ -406,7 +407,7 @@ function ShutdownBody({
         className="self-center"
       />
 
-      <Footer onCancel={onClose} onRemove={onRemove} primary={initial ? "Save changes" : "Add shutdown"} onPrimary={save} isDisabled={clashes.length > 0} />
+      <Footer onCancel={onClose} onRemove={onRemove} primary={ctx.guided ? "Continue" : initial ? "Save changes" : "Add shutdown"} onPrimary={save} isDisabled={clashes.length > 0} />
     </div>
   );
 }
@@ -429,7 +430,7 @@ export function HolidaysModal({
   onSave: (periods: Period[]) => void;
 }) {
   return (
-    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} title="Which public holidays will you be closed for?" description={`These match ${ctx.businessName}'s location.`}>
+    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} size="lg" title="Which public holidays will you be closed for?" description={`${ctx.guided ? "Step 1 of 3 · " : ""}Holidays for ${ctx.businessName}’s location.`}>
       {isOpen && <HolidaysBody periods={periods} kept={kept} ctx={ctx} onSave={onSave} onClose={onClose} />}
     </Modal>
   );
@@ -505,7 +506,7 @@ function HolidaysBody({ periods, kept, ctx, onSave, onClose }: { periods: Period
           </ul>
         </>
       )}
-      {selectable.length === 0 ? <Footer onCancel={onClose} primary="Done" onPrimary={onClose} /> : <Footer onCancel={onClose} primary="Save holidays" onPrimary={save} />}
+      {selectable.length === 0 ? <Footer onCancel={onClose} primary="Done" onPrimary={onClose} /> : <Footer onCancel={onClose} primary={ctx.guided && count ? "Continue" : "Save holidays"} onPrimary={save} />}
     </div>
   );
 }
@@ -530,7 +531,7 @@ export function HolidayEditModal({
   const h = period ? ctx.holidays.find((x) => x.id === period.holidayId) : undefined;
   const name = h?.name ?? period?.label ?? "Public holiday";
   return (
-    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} title={name} description={period ? longDate(period.startDate) : undefined}>
+    <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} size="lg" title={name} description={period ? `${ctx.guided ? "Step 1 of 3 · " : ""}${longDate(period.startDate)}` : undefined}>
       {isOpen && period && <HolidayEditBody key={period.id} period={period} holiday={h} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} />}
     </Modal>
   );
@@ -572,7 +573,7 @@ function HolidayEditBody({
         />
       </ChoiceCardGroup>
       {mode === "from" && <Select label="Close from" className="max-w-xs" options={timeOptions(time)} value={time} onChange={setTime} description={`All times are ${ctx.tzLabel}.`} />}
-      <Footer onCancel={onClose} onRemove={onRemove} primary="Save changes" onPrimary={save} />
+      <Footer onCancel={onClose} onRemove={onRemove} primary={ctx.guided ? "Continue" : "Save changes"} onPrimary={save} />
     </div>
   );
 }
@@ -586,6 +587,7 @@ export function HoursModal({
   onClose,
   initial,
   defaultDay,
+  selectedRange,
   others,
   ctx,
   onSave,
@@ -597,6 +599,7 @@ export function HoursModal({
   onClose: () => void;
   initial: Period | null;
   defaultDay: string;
+  selectedRange?: IsoRange;
   others: Period[];
   ctx: ModalCtx;
   onSave: (p: Period) => void;
@@ -610,9 +613,9 @@ export function HoursModal({
       onOpenChange={(o) => !o && onClose()}
       size="lg"
       title={initial ? "Change your opening hours" : "Change opening hours"}
-      description="Choose the days your hours will be different."
+      description={ctx.guided ? "Step 1 of 3 · Choose the days your hours will be different." : "Choose the days your hours will be different."}
     >
-      {isOpen && <HoursBody key={initial?.id ?? "new"} initial={initial} defaultDay={defaultDay} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} onEditExisting={onEditExisting} onReplace={onReplace} />}
+      {isOpen && <HoursBody key={initial?.id ?? "new"} initial={initial} defaultDay={defaultDay} selectedRange={selectedRange} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} onEditExisting={onEditExisting} onReplace={onReplace} />}
     </Modal>
   );
 }
@@ -620,6 +623,7 @@ export function HoursModal({
 function HoursBody({
   initial,
   defaultDay,
+  selectedRange,
   others,
   ctx,
   onSave,
@@ -630,6 +634,7 @@ function HoursBody({
 }: {
   initial: Period | null;
   defaultDay: string;
+  selectedRange?: IsoRange;
   others: Period[];
   ctx: ModalCtx;
   onSave: (p: Period) => void;
@@ -638,7 +643,7 @@ function HoursBody({
   onEditExisting: (p: Period) => void;
   onReplace: (p: Period, removeIds: string[]) => void;
 }) {
-  const [range, setRange] = useState<IsoRange | null>(initial ? { start: initial.startDate, end: initial.endDate } : null);
+  const [range, setRange] = useState<IsoRange | null>(initial ? { start: initial.startDate, end: initial.endDate } : selectedRange ?? null);
   const usual = usualHours(range?.start ?? defaultDay, ctx.tradingHours) ?? {
     opens: "08:30",
     closes: "17:00",
@@ -737,7 +742,7 @@ function HoursBody({
       <Footer
         onCancel={onClose}
         onRemove={onRemove}
-        primary={initial ? "Save changes" : "Save hours"}
+        primary={ctx.guided ? "Continue" : initial ? "Save changes" : "Save hours"}
         isDisabled={clashes.length > 0}
         onPrimary={() => {
           setTried(true);
