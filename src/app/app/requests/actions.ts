@@ -11,6 +11,7 @@ import {
   assignRequest,
   cancelRequest,
   completeFollowUp,
+  markRequestSeen,
   reopenRequest,
   requestClarification,
   saveImplementationDetails,
@@ -20,6 +21,16 @@ import {
 } from "@/lib/staff/requests";
 
 export type ActionState = FormState;
+
+/** Called when a request is opened with something new from the client. Quiet: failures are ignored. */
+export async function markSeenAction(id: string): Promise<void> {
+  try {
+    await markRequestSeen(await assertStaff("view"), id);
+    revalidatePath("/app", "layout");
+  } catch (e) {
+    if (!(e instanceof PermissionError)) logError("requests.markSeen", e);
+  }
+}
 
 async function run(id: string, fn: () => Promise<unknown>, success?: string): Promise<ActionState> {
   try {

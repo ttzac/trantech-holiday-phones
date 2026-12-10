@@ -37,11 +37,11 @@ export async function listRequests(staff: Staff, opts: { view: RequestView; q?: 
     const q = opts.q?.trim();
     const rows = await tx<{
       id: string; reference: string; businessName: string; clientId: string; campaignName: string; campaignId: string; responseStatus: string; implementationStatus: string;
-      closureStartsAt: Date | null; closureEndsAt: Date | null; timezone: string; assignedName: string | null; updatedAt: Date; riskFlags: string[]; needsReverification: boolean; revisionCount: number; operation: string | null; lastSubmittedAt: Date | null;
+      closureStartsAt: Date | null; closureEndsAt: Date | null; timezone: string; assignedName: string | null; updatedAt: Date; riskFlags: string[]; needsReverification: boolean; revisionCount: number; operation: string | null; lastSubmittedAt: Date | null; unseen: boolean;
     }[]>`
       select r.id, r.reference, cl.business_name, cl.id as client_id, c.name as campaign_name, c.id as campaign_id, r.response_status, r.implementation_status,
              r.closure_starts_at, r.closure_ends_at, cl.timezone, sp.full_name as assigned_name, r.updated_at, r.risk_flags, r.needs_reverification, r.revision_count,
-             rv.payload->>'operation' as operation, r.last_submitted_at
+             rv.payload->>'operation' as operation, r.last_submitted_at, (r.revision_count > r.staff_seen_revision) as unseen
         from app.requests r
         join app.clients cl on cl.id = r.client_id
         join app.campaigns c on c.id = r.campaign_id
@@ -75,7 +75,7 @@ export async function getRequest(staff: Staff, id: string) {
       id: string; reference: string; responseStatus: string; implementationStatus: string; currentRevisionId: string | null; revisionCount: number;
       assignedTo: string | null; maxoReference: string | null; verificationNotes: string; outstandingActions: string; clarificationMessage: string | null; riskFlags: string[];
       needsReverification: boolean; closureStartsAt: Date | null; closureEndsAt: Date | null; verifiedAt: Date | null; completedAt: Date | null; firstSubmittedAt: Date | null; lastSubmittedAt: Date | null;
-      draftUpdatedAt: Date | null; createdAt: Date; participantId: string;
+      draftUpdatedAt: Date | null; createdAt: Date; participantId: string; staffSeenRevision: number;
       clientId: string; businessName: string; timezone: string; jurisdiction: string; clientMaxo: string | null; clientNotes: string;
       campaignId: string; campaignName: string; campaignStatus: string;
     }[]>`
@@ -220,6 +220,13 @@ export async function transitionRequest(staff: Staff, id: string, to: string, re
       });
     }
     await audit(tx, `request.${to === "completed" ? "completed" : to === "verified" ? "verified" : "status_changed"}`, { type: "request", id, clientId: r.clientId }, `${r.reference}: ${r.implementationStatus} → ${to}`, { from: r.implementationStatus, to, reason });
+  });
+}
+
+/** The team has opened this request, so what the client sent (or changed) no longer needs flagging. Changes nothing else. */
+export async function markRequestSeen(staff: Staff, id: string) {
+  return asStaff(staff, async (tx) => {
+    await tx`update app.requests set staff_seen_revision = revision_count where id = ${id} and staff_seen_revision < revision_count`;
   });
 }
 

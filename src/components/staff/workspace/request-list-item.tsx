@@ -22,6 +22,8 @@ export type InboxRow = {
   requiredBy?: string | null;
   requiredByState?: "overdue" | "soon" | null;
   assignedName: string | null;
+  /** Something from the client nobody on the team has opened yet. */
+  changed?: "new" | "amended" | null;
   flagged: boolean;
   flagLabel: string | null;
   implementationStatus: string;
@@ -34,6 +36,14 @@ function shortDate(iso: string | null, timeZone: string): string {
   const d = new Date(iso);
   const sameYear = new Intl.DateTimeFormat("en-AU", { timeZone, year: "numeric" }).format(d) === new Intl.DateTimeFormat("en-AU", { timeZone, year: "numeric" }).format(new Date());
   return new Intl.DateTimeFormat("en-AU", { timeZone, day: "numeric", month: "short", year: sameYear ? undefined : "numeric" }).format(d);
+}
+
+function ChangedChip({ kind }: { kind: "new" | "amended" }) {
+  return (
+    <span className={cx("inline-flex shrink-0 items-center rounded-full px-2 text-xs font-medium", kind === "amended" ? "bg-warning-soft text-warning-text" : "bg-accent-soft text-accent-text")}>
+      {kind === "amended" ? "Client changed this" : "New"}
+    </span>
+  );
 }
 
 export const RequestListItem = memo(function RequestListItem({
@@ -81,6 +91,7 @@ export const RequestListItem = memo(function RequestListItem({
         </span>
         <span className="flex items-center justify-between gap-3">
           <RequestStatus status={row.status} variant="dot" className="min-w-0" />
+          {row.changed && <ChangedChip kind={row.changed} />}
           {row.flagged && (
             <span className="inline-flex shrink-0 items-center gap-1 text-sm text-warning-text" title={row.flagLabel ?? undefined}>
               <TriangleAlert aria-hidden className="size-3.5" />
@@ -125,6 +136,7 @@ const TableRow = memo(function TableRow({ row, href, selected, tabbable, index, 
       >
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate font-medium text-fg">{row.businessName}</span>
+          {row.changed && <ChangedChip kind={row.changed} />}
           {row.flagged && (
             <span className="inline-flex shrink-0 text-warning-text" title={row.flagLabel ?? undefined}>
               <TriangleAlert aria-hidden className="size-3.5" />

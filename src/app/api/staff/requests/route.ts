@@ -36,6 +36,7 @@ export async function GET(req: NextRequest) {
         requiredBy: requiredByDate(r.closureStartsAt, leadDays, r.timezone),
         requiredByState: requiredByState(requiredByDate(r.closureStartsAt, leadDays, r.timezone), r.implementationStatus, r.closureEndsAt, r.timezone),
         assignedName: r.assignedName,
+        changed: r.unseen ? (r.revisionCount > 1 ? "amended" : "new") : null,
         flagged: r.needsReverification || r.riskFlags.length > 0,
         flagLabel: r.needsReverification ? "Amended after setup" : r.riskFlags.length > 0 ? "Call forwarding — verify" : null,
         implementationStatus: r.implementationStatus,

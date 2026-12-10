@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/staff/action-form";
 import { ActivityTimeline, type TimelineEvent } from "@/components/staff/workspace/activity-timeline";
 import { ClosureCalendar } from "@/components/staff/workspace/closure-calendar";
+import { ChangedNotice } from "@/components/staff/workspace/changed-notice";
 import { RevisionChanges } from "@/components/staff/workspace/revision-changes";
 import { diffRevisions } from "@/lib/staff/revision-diff";
 import { ClosureSummary } from "@/components/staff/closure-summary";
@@ -374,6 +375,14 @@ export default async function RequestPage({ params, searchParams }: PageProps<"/
 
   const banners = (
     <>
+      <ChangedNotice
+        key={r.id}
+        requestId={r.id}
+        unseen={r.revisionCount > r.staffSeenRevision}
+        amended={r.revisionCount > 1}
+        revisionNumber={r.revisionCount}
+        change={{ id: r.id, implementationStatus: r.implementationStatus, responseStatus: r.responseStatus, assignedName: assignee }}
+      />
       {r.needsReverification && (
         <Alert tone="warning" title="The client changed this request after it was set up">
           Revision {current?.revisionNumber} replaces what was configured. Check the new details, update Maxo, and verify again before completing.

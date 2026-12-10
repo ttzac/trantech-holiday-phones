@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyOverlapFix, findOverlap, overlapFixes, overlappingIds, trimPeriod } from "@/lib/portal/overlap";
+import { applyOverlapFix, findOverlap, overlapFixes, overlappingIds, overlappingWith, trimPeriod } from "@/lib/portal/overlap";
 import { emptyDraft, validateForSubmit, type Period } from "@/lib/portal/schema";
 
 const tz = "Australia/Brisbane";
@@ -69,5 +69,19 @@ describe("overlapFixes", () => {
   it("only combines reduced hours when the daily hours match", () => {
     expect(overlapFixes(reduced("a", "2030-12-24", "2030-12-28"), reduced("b", "2030-12-27", "2030-12-30"), tz, newId)[0].id).toBe("merge");
     expect(overlapFixes(reduced("a", "2030-12-24", "2030-12-28"), reduced("b", "2030-12-27", "2030-12-30", "10:00"), tz, newId).map((f) => f.id)).not.toContain("merge");
+  });
+});
+
+describe("overlappingWith", () => {
+  const shutdown = closed("s", "2026-12-24", "00:00", "2027-01-03", "00:00");
+  it("returns only the records the new dates share time with", () => {
+    const other = closed("o", "2027-02-01", "00:00", "2027-02-02", "00:00");
+    expect(overlappingWith(reduced("h", "2026-12-29", "2026-12-29"), [shutdown, other], tz).map((p) => p.id)).toEqual(["s"]);
+  });
+  it("treats back-to-back ranges as not overlapping", () => {
+    expect(overlappingWith(closed("n", "2027-01-03", "00:00", "2027-01-05", "00:00"), [shutdown], tz)).toEqual([]);
+  });
+  it("returns nothing while the new dates are incomplete", () => {
+    expect(overlappingWith(closed("x", "", "", "", ""), [shutdown], tz)).toEqual([]);
   });
 });

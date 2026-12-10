@@ -187,14 +187,17 @@ test("client completes the request on a phone, with a refresh in the middle", as
   dialog = page.getByRole("dialog", { name: "Change opening hours" });
   await dialog.getByRole("button", { name: new RegExp(` 29 December ${year}`) }).tap();
   await dialog.getByRole("button", { name: new RegExp(` 29 December ${year}`) }).tap();
-  await dialog.getByRole("button", { name: "Save hours" }).click();
-  const overlap = page.getByRole("dialog", { name: "Two of your dates overlap" });
-  await expect(overlap).toBeVisible();
-  await overlap.getByRole("button", { name: "Fix it", exact: true }).click();
-  await expect(overlap).toBeHidden();
-  // After the fix the confirmation appears; "No, send to TranTech" goes straight to the review.
-  await page.getByRole("dialog", { name: "Saved" }).getByRole("button", { name: "No, send to TranTech" }).click();
+  // Dates that overlap an existing record can't be saved: change that record, or remove it and add the new one.
+  await expect(dialog.getByRole("alert").getByText(/overlap something you've already added/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save hours" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Remove it and add these dates" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Change the existing one" }).click();
+  dialog = page.getByRole("dialog", { name: "Change your shutdown" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
 
+  await page.getByRole("button", { name: "Review and send" }).first().click();
   // One review dialog, not steps. What's missing is listed, and each item opens the right editor.
   review = page.getByRole("dialog", { name: "Review and send" });
   await expect(review).toBeVisible();
@@ -249,9 +252,12 @@ test("staff review, configure, verify and complete the request", async ({ page }
   await expect(page.getByRole("heading", { level: 2, name: "Harbourside Dental (example)" })).toBeVisible();
   await expect(item).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("region", { name: "Closure summary" })).toBeVisible();
+  // Something new from the client is flagged until someone opens it; opening it clears the flag for everyone.
+  await expect(page.getByText("New request from the client")).toBeVisible();
 
   // Selection and filters survive a refresh and the back button.
   await page.reload();
+  await expect(page.getByText("New request from the client")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Harbourside Dental \(example\)/ }).first()).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { level: 2, name: "Harbourside Dental (example)" })).toBeVisible();
 

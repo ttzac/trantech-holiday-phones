@@ -21,6 +21,16 @@ export function periodRange(p: Period, timezone: string): Range | null {
   return { startsAt: zonedToUtc(p.startDate, "00:00", timezone), endsAt: zonedToUtc(p.endDate, "24:00", timezone) };
 }
 
+/** The periods in `others` that share any time with `p`. */
+export function overlappingWith(p: Period, others: Period[], timezone: string): Period[] {
+  const r = periodRange(p, timezone);
+  if (!r) return [];
+  return others.filter((o) => {
+    const x = periodRange(o, timezone);
+    return x !== null && r.startsAt < x.endsAt && x.startsAt < r.endsAt;
+  });
+}
+
 /** The first pair of periods that overlap, earlier-starting first. */
 export function findOverlap(periods: Period[], timezone: string): { a: Period; b: Period } | null {
   const ranged = periods.map((p) => ({ p, r: periodRange(p, timezone) })).filter((x): x is { p: Period; r: Range } => x.r !== null);

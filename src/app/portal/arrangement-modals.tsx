@@ -11,8 +11,8 @@ import { RangePicker, type IsoRange } from "@/components/ui/range-picker";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { daysFromShutdown, holidayState, nextNormalDay, shutdownDaysError, shutdownFromDays, timeOptions, usualHours, type ShutdownDays } from "@/lib/portal/arrangements";
-import { findOverlap, periodRange } from "@/lib/portal/overlap";
-import { holidayPeriod, type HolidayOption, type TradingDay } from "@/lib/portal/presets";
+import { overlappingWith, periodName, periodRange } from "@/lib/portal/overlap";
+import { describePeriod, holidayPeriod, type HolidayOption, type TradingDay } from "@/lib/portal/presets";
 import type { Period } from "@/lib/portal/schema";
 import { addDays, daysBetween, formatDate, formatShortDate, formatTime } from "@/lib/time";
 import { cx } from "@/utils/cx";
@@ -175,6 +175,39 @@ function ShutdownBoxes({
   );
 }
 
+/**
+ * Dates can't overlap something already added. The only ways forward are to change that record
+ * instead, or to remove it and add the new dates in its place. Nothing is changed until a button is pressed.
+ */
+function ClashPanel({ clashes, timezone, onEdit, onReplace }: { clashes: Period[]; timezone: string; onEdit: (p: Period) => void; onReplace: () => void }) {
+  const one = clashes.length === 1;
+  return (
+    <div role="alert" className="flex flex-col gap-item rounded-md bg-warning-soft p-3 ring-1 ring-inset ring-warning-border sm:p-4">
+      <div>
+        <p className="text-base font-medium text-warning-text">These dates overlap {one ? "something you've already added" : "things you've already added"}</p>
+        <ul className="mt-related flex flex-col gap-related">
+          {clashes.map((c) => (
+            <li key={c.id} className="text-sm text-fg">
+              <span className="font-medium">{periodName(c)}</span>: {describePeriod(c, timezone)}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-related text-sm text-fg-secondary">You can change {one ? "that one" : "them"} instead, or remove {one ? "it" : "them"} and add these dates.</p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {one && (
+          <Button variant="secondary" size="md" onPress={() => onEdit(clashes[0])} className="max-sm:w-full">
+            Change the existing one
+          </Button>
+        )}
+        <Button variant="danger-soft" size="md" onPress={onReplace} className="max-sm:w-full">
+          {one ? "Remove it and add these dates" : "Remove them and add these dates"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 const holidayMarks = (holidays: HolidayOption[]) => Object.fromEntries(holidays.map((h) => [h.holidayDate, h.regionalNote ? `${h.name} (${h.regionalNote})` : h.name]));
 
 // ── Shutdown ─────────────────────────────────────────────────────────────────
@@ -188,6 +221,8 @@ export function ShutdownModal({
   ctx,
   onSave,
   onRemove,
+  onEditExisting,
+  onReplace,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -197,10 +232,12 @@ export function ShutdownModal({
   ctx: ModalCtx;
   onSave: (p: Period, alsoClosed: Period[]) => void;
   onRemove?: () => void;
+  onEditExisting: (p: Period) => void;
+  onReplace: (p: Period, alsoClosed: Period[], removeIds: string[]) => void;
 }) {
   return (
     <Modal isOpen={isOpen} onOpenChange={(o) => !o && onClose()} size="lg" title={initial ? "Change your shutdown" : "Add a shutdown"} description="Tap your first closed day, then your last.">
-      {isOpen && <ShutdownBody key={initial?.id ?? "new"} initial={initial} suggested={suggested} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} />}
+      {isOpen && <ShutdownBody key={initial?.id ?? "new"} initial={initial} suggested={suggested} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} onEditExisting={onEditExisting} onReplace={onReplace} />}
     </Modal>
   );
 }
@@ -213,6 +250,8 @@ function ShutdownBody({
   onSave,
   onRemove,
   onClose,
+  onEditExisting,
+  onReplace,
 }: {
   initial: Period | null;
   suggested: ShutdownDays | null;
@@ -221,6 +260,8 @@ function ShutdownBody({
   onSave: (p: Period, alsoClosed: Period[]) => void;
   onRemove?: () => void;
   onClose: () => void;
+  onEditExisting: (p: Period) => void;
+  onReplace: (p: Period, alsoClosed: Period[], removeIds: string[]) => void;
 }) {
   const start = initial ? daysFromShutdown(initial) : suggested;
   const [range, setRange] = useState<IsoRange | null>(start ? { start: start.first, end: start.last } : null);
@@ -265,7 +306,14 @@ function ShutdownBody({
       : null;
 
   const covered = period ? ctx.holidays.filter((h) => holidayState(h, [period], ctx.timezone).status === "covered") : [];
-  const clash = period ? findOverlap([...others.filter((o) => !(o.holidayId && covered.some((h) => h.id === o.holidayId))), period], ctx.timezone) : null;
+  // A public holiday these dates already include is simply absorbed; anything else that overlaps blocks the save.
+  const clashes = period
+    ? overlappingWith(
+        period,
+        others.filter((o) => !(o.holidayId && covered.some((h) => h.id === o.holidayId))),
+        ctx.timezone,
+      )
+    : [];
   const back =
     period && days
       ? days.resumeAt
@@ -289,9 +337,10 @@ function ShutdownBody({
         )
       : [];
 
+  const alsoClosed = () => (keepDropped ? dropped.map((h) => holidayPeriod(h, newId)) : []);
   function save() {
     setTried(true);
-    if (period) onSave(period, keepDropped ? dropped.map((h) => holidayPeriod(h, newId)) : []);
+    if (period && clashes.length === 0) onSave(period, alsoClosed());
   }
 
   return (
@@ -328,7 +377,6 @@ function ShutdownBody({
                   : null}
             </p>
             {covered.length > 0 && <p className="text-sm text-fg-secondary">Includes {listNames(covered.map((h) => h.name))}.</p>}
-            {clash && <p className="text-sm font-medium text-warning-text">This overlaps something already in your schedule. We&apos;ll help you sort it out after you save.</p>}
             {dropped.length > 0 && (
               <Checkbox isSelected={keepDropped} onChange={setKeepDropped} className="mt-related items-start rounded-md bg-warning-soft p-3 [&>span:first-child]:mt-0.5">
                 <span className="text-sm text-fg">
@@ -341,6 +389,8 @@ function ShutdownBody({
           (tried || (range && error)) && error && <p className="text-sm font-medium text-error-text">{error}</p>
         )}
       </div>
+
+      {period && clashes.length > 0 && <ClashPanel clashes={clashes} timezone={ctx.timezone} onEdit={onEditExisting} onReplace={() => onReplace(period, alsoClosed(), clashes.map((c) => c.id))} />}
 
       <RangePicker
         aria-label="Closed days"
@@ -356,7 +406,7 @@ function ShutdownBody({
         className="self-center"
       />
 
-      <Footer onCancel={onClose} onRemove={onRemove} primary={initial ? "Save changes" : "Add shutdown"} onPrimary={save} />
+      <Footer onCancel={onClose} onRemove={onRemove} primary={initial ? "Save changes" : "Add shutdown"} onPrimary={save} isDisabled={clashes.length > 0} />
     </div>
   );
 }
@@ -539,6 +589,8 @@ export function HoursModal({
   ctx,
   onSave,
   onRemove,
+  onEditExisting,
+  onReplace,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -548,6 +600,8 @@ export function HoursModal({
   ctx: ModalCtx;
   onSave: (p: Period) => void;
   onRemove?: () => void;
+  onEditExisting: (p: Period) => void;
+  onReplace: (p: Period, removeIds: string[]) => void;
 }) {
   return (
     <Modal
@@ -557,7 +611,7 @@ export function HoursModal({
       title={initial ? "Change your opening hours" : "Change opening hours"}
       description="Choose the days your hours will be different."
     >
-      {isOpen && <HoursBody key={initial?.id ?? "new"} initial={initial} defaultDay={defaultDay} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} />}
+      {isOpen && <HoursBody key={initial?.id ?? "new"} initial={initial} defaultDay={defaultDay} others={others} ctx={ctx} onSave={onSave} onRemove={onRemove} onClose={onClose} onEditExisting={onEditExisting} onReplace={onReplace} />}
     </Modal>
   );
 }
@@ -570,6 +624,8 @@ function HoursBody({
   onSave,
   onRemove,
   onClose,
+  onEditExisting,
+  onReplace,
 }: {
   initial: Period | null;
   defaultDay: string;
@@ -578,6 +634,8 @@ function HoursBody({
   onSave: (p: Period) => void;
   onRemove?: () => void;
   onClose: () => void;
+  onEditExisting: (p: Period) => void;
+  onReplace: (p: Period, removeIds: string[]) => void;
 }) {
   const [range, setRange] = useState<IsoRange | null>(initial ? { start: initial.startDate, end: initial.endDate } : null);
   const usual = usualHours(range?.start ?? defaultDay, ctx.tradingHours) ?? {
@@ -618,7 +676,7 @@ function HoursBody({
         }
       : null;
   const valid = period ? periodRange(period, ctx.timezone) !== null : false;
-  const clash = period && valid ? findOverlap([...others, period], ctx.timezone) : null;
+  const clashes = period && valid ? overlappingWith(period, others, ctx.timezone) : [];
   const [anchor, setAnchor] = useState<string | null>(null);
   const onAnchor = useCallback((a: string | null) => setAnchor(a), []);
 
@@ -638,12 +696,12 @@ function HoursBody({
               {range!.start === range!.end ? longDate(range!.start) : `${longDate(range!.start)} through ${longDate(range!.end)}`}: open {formatTime(open)} to {formatTime(close)}. Callers outside
               those hours hear your holiday greeting.
             </p>
-            {clash && <p className="text-sm font-medium text-warning-text">This overlaps something already in your schedule. We&apos;ll help you sort it out after you save.</p>}
           </>
         ) : (
           (tried || (range && error)) && error && <p className="text-sm font-medium text-error-text">{error}</p>
         )}
       </div>
+      {period && valid && clashes.length > 0 && <ClashPanel clashes={clashes} timezone={ctx.timezone} onEdit={onEditExisting} onReplace={() => onReplace(period, clashes.map((c) => c.id))} />}
       <RangePicker
         aria-label="Days with different hours"
         value={range}
@@ -679,9 +737,10 @@ function HoursBody({
         onCancel={onClose}
         onRemove={onRemove}
         primary={initial ? "Save changes" : "Save hours"}
+        isDisabled={clashes.length > 0}
         onPrimary={() => {
           setTried(true);
-          if (period && valid) onSave(period);
+          if (period && valid && clashes.length === 0) onSave(period);
         }}
       />
     </div>

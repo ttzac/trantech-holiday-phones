@@ -99,6 +99,12 @@ export function OurHoursWorkspace({ plan, revisions: initialRevisions, tzLabel }
     setOpen(null);
     if (findOverlap(r.periods, timezone)) setOverlapOpen(true);
   }
+  /** The new dates overlapped existing records: remove those and add the new one in their place. */
+  function replaceExisting(p: Period, removeIds: string[], alsoClosed: Period[] = []) {
+    const removed = periods.filter((x) => removeIds.includes(x.id));
+    const nextKept = kept.filter((k) => !removed.some((x) => x.holidayId && x.holidayId === k.holidayId));
+    commit([...upsertArrangement(periods.filter((x) => !removeIds.includes(x.id)), p, timezone), ...alsoClosed], nextKept);
+  }
   function remove(p: Period) {
     const snapshot = { periods, kept };
     commit(
@@ -326,6 +332,8 @@ export function OurHoursWorkspace({ plan, revisions: initialRevisions, tzLabel }
         ctx={modalCtx}
         onSave={(p, alsoClosed) => commit([...upsertArrangement(periods, p, timezone), ...alsoClosed])}
         onRemove={open?.kind === "shutdown" && open.period ? () => remove(open.period!) : undefined}
+        onEditExisting={(p) => edit(p.id)}
+        onReplace={(p, alsoClosed, ids) => replaceExisting(p, ids, alsoClosed)}
       />
       <HoursModal
         isOpen={open?.kind === "hours"}
@@ -336,6 +344,8 @@ export function OurHoursWorkspace({ plan, revisions: initialRevisions, tzLabel }
         ctx={modalCtx}
         onSave={(p) => commit(upsertArrangement(periods, p, timezone))}
         onRemove={open?.kind === "hours" && open.period ? () => remove(open.period!) : undefined}
+        onEditExisting={(p) => edit(p.id)}
+        onReplace={(p, ids) => replaceExisting(p, ids)}
       />
       <HolidaysModal isOpen={open?.kind === "holidays"} onClose={() => setOpen(null)} periods={periods} kept={kept} ctx={modalCtx} onSave={(next) => commit(next)} />
       <HolidayEditModal
