@@ -143,6 +143,13 @@ test("client completes the request on a phone, with a refresh in the middle", as
   const saved = page.waitForResponse((r) => r.url().includes("/api/portal/draft") && r.ok());
   await dialog.getByRole("button", { name: "Add shutdown" }).click();
   await expect(dialog).toBeHidden();
+  // A simple confirmation lists what's planned and asks whether to add more or send.
+  const confirmation = page.getByRole("dialog", { name: "Saved" });
+  await expect(confirmation.getByText("Just saved")).toBeVisible();
+  await expect(confirmation.getByText("Do you need to add anything else?")).toBeVisible();
+  await expect(confirmation.getByRole("button", { name: "Add another date or time" })).toBeVisible();
+  await confirmation.getByRole("button", { name: "Back to calendar" }).click();
+  await expect(confirmation).toBeHidden();
   await expect(page.getByRole("button", { name: /Holiday shutdown.*draft/i }).first()).toBeVisible();
   await saved;
 
@@ -157,7 +164,7 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(sheet.getByRole("button", { name: "Clear selection" })).toHaveCount(1);
   await sheet.getByRole("button", { name: "Edit", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Change your shutdown" });
-  await expect(dialog.getByText("Tue 4 Jan", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Closed from Thursday 23 December through Tuesday 4 January, inclusive.")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 
@@ -170,6 +177,7 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(dialog.getByText("Closed from Wednesday 22 December through Tuesday 4 January, inclusive.")).toBeVisible();
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Closed all day · 14 days").first()).toBeVisible();
+  await page.getByRole("dialog", { name: "Saved" }).getByRole("button", { name: "Back to calendar" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("dialog", { name: "Details" }).getByRole("button", { name: "Clear selection" }).click(); // the selection reopens as a sheet on a phone
 
@@ -184,9 +192,10 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await expect(overlap).toBeVisible();
   await overlap.getByRole("button", { name: "Fix it", exact: true }).click();
   await expect(overlap).toBeHidden();
+  // After the fix the confirmation appears; "No, send to TranTech" goes straight to the review.
+  await page.getByRole("dialog", { name: "Saved" }).getByRole("button", { name: "No, send to TranTech" }).click();
 
   // One review dialog, not steps. What's missing is listed, and each item opens the right editor.
-  await page.getByRole("button", { name: "Review and send" }).first().click();
   review = page.getByRole("dialog", { name: "Review and send" });
   await expect(review).toBeVisible();
   await expect(review.getByRole("button", { name: "Send to TranTech" })).toBeDisabled();

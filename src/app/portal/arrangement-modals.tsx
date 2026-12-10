@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceCard, ChoiceCardGroup } from "@/components/ui/choice-card";
+import { DatePicker } from "@/components/ui/date-picker";
 import { LinkButton } from "@/components/ui/link-button";
 import { Modal } from "@/components/ui/modal";
 import { RangePicker, type IsoRange } from "@/components/ui/range-picker";
@@ -94,45 +95,47 @@ function ShutdownBoxes({
   anchor,
   closeAt,
   resumeAt,
+  onFirst,
+  onLast,
+  lastError,
   onCloseAt,
   onResumeAt,
   tzLabel,
+  today,
+  marks,
 }: {
   first: string | null;
   last: string | null;
   anchor: string | null;
   closeAt: string;
   resumeAt: string;
+  onFirst: (iso: string) => void;
+  onLast: (iso: string) => void;
+  lastError: string | null;
   onCloseAt: (v: string) => void;
   onResumeAt: (v: string) => void;
   tzLabel: string;
+  today: string;
+  marks: Record<string, string>;
 }) {
   const shownFirst = anchor ?? first;
   const shownLast = anchor ? null : last;
   // 1 = waiting for the first day, 2 = waiting for the last day, 0 = both chosen.
   const waiting = anchor ? 2 : first ? 0 : 1;
-  const date = (value: string | null, prompt: string, active: boolean) =>
-    value ? (
-      <p className="text-lg font-semibold text-fg">
-        <span className="sm:hidden">{formatShortDate(value)}</span>
-        <span className="max-sm:hidden">{longDate(value)}</span>
-      </p>
-    ) : (
-      <p className={cx("text-lg font-semibold", active ? "text-accent-text" : "text-fg-muted")}>{prompt}</p>
-    );
-  const box = (n: 1 | 2, title: string, value: string | null, prompt: string, time: ReactNode) => (
+  const box = (n: 1 | 2, title: string, hint: string, picker: ReactNode, time: ReactNode) => (
     <div
       className={cx(
         "flex min-w-0 flex-1 flex-col gap-item rounded-lg p-3 ring-1 ring-inset transition-colors duration-150 motion-reduce:transition-none sm:p-4",
-        waiting === n ? "bg-accent-soft ring-2 ring-accent" : value ? "bg-surface ring-line" : "bg-subtle ring-line-subtle",
+        waiting === n ? "bg-accent-soft ring-2 ring-accent" : "bg-surface ring-line",
       )}
     >
       <div>
         <p className="text-sm font-medium text-fg-secondary">
           {n}. {title}
         </p>
-        {date(value, prompt, waiting === n)}
+        {waiting === n && <p className="text-sm font-medium text-accent-text">{hint}</p>}
       </div>
+      {picker}
       {time}
     </div>
   );
@@ -141,8 +144,8 @@ function ShutdownBoxes({
       {box(
         1,
         "Closing",
-        shownFirst,
-        "Tap a day below",
+        "Pick a date here or tap a day below",
+        <DatePicker aria-label="First closed day" value={shownFirst ?? ""} onChange={onFirst} min={today} marks={marks} />,
         <Select
           label="Phones close"
           size="sm"
@@ -156,16 +159,16 @@ function ShutdownBoxes({
       {box(
         2,
         "Reopening",
-        shownLast,
-        anchor ? "Now tap your last closed day" : "Tap a day below",
+        anchor ? "Now tap your last closed day" : "Pick a date here or tap a day below",
+        <DatePicker aria-label="Last closed day" value={shownLast ?? ""} onChange={onLast} min={first ?? today} marks={marks} errorMessage={lastError ?? undefined} />,
         <Select
           label="Phones go back to normal"
           size="sm"
           isDisabled={!shownLast}
-          options={[{ value: ALL_DAY, label: "The next morning" }, ...timeOptions(resumeAt || undefined).map((o) => ({ value: o.value, label: `At ${o.label}` }))]}
+          options={[{ value: ALL_DAY, label: "Start of business day" }, ...timeOptions(resumeAt || undefined).map((o) => ({ value: o.value, label: `At ${o.label}` }))]}
           value={resumeAt}
           onChange={onResumeAt}
-          description="Your last closed day is included."
+          description="The day after your last closed day."
         />,
       )}
     </div>
@@ -229,6 +232,20 @@ function ShutdownBody({
   const [keepDropped, setKeepDropped] = useState(true);
   const marks = useMemo(() => holidayMarks(ctx.holidays), [ctx.holidays]);
 
+  const [lastError, setLastError] = useState<string | null>(null);
+  // Typing or choosing a date in a box keeps the other box sensible: a new first day after the last day moves the last day with it.
+  function pickFirst(iso: string) {
+    if (!iso) return;
+    setLastError(null);
+    setRange((r) => ({ start: iso, end: r && r.end >= iso ? r.end : iso }));
+  }
+  function pickLast(iso: string) {
+    if (!iso) return;
+    if (range && iso < range.start) return setLastError("Choose a day on or after your first closed day.");
+    setLastError(null);
+    setRange({ start: range?.start ?? iso, end: iso });
+  }
+
   const days: ShutdownDays | null = range
     ? {
         first: range.start,
@@ -279,7 +296,21 @@ function ShutdownBody({
 
   return (
     <div className="flex flex-col gap-group">
-      <ShutdownBoxes first={range?.start ?? null} last={range?.end ?? null} anchor={anchor} closeAt={closeAt} resumeAt={resumeAt} onCloseAt={setCloseAt} onResumeAt={setResumeAt} tzLabel={ctx.tzLabel} />
+      <ShutdownBoxes
+        first={range?.start ?? null}
+        last={range?.end ?? null}
+        anchor={anchor}
+        closeAt={closeAt}
+        resumeAt={resumeAt}
+        onFirst={pickFirst}
+        onLast={pickLast}
+        lastError={lastError}
+        onCloseAt={setCloseAt}
+        onResumeAt={setResumeAt}
+        tzLabel={ctx.tzLabel}
+        today={ctx.today}
+        marks={marks}
+      />
 
       <div className="flex min-h-12 flex-col gap-related" aria-live="polite">
         {anchor ? null : period && days ? (
@@ -314,7 +345,10 @@ function ShutdownBody({
       <RangePicker
         aria-label="Closed days"
         value={range}
-        onChange={setRange}
+        onChange={(r) => {
+          setLastError(null);
+          setRange(r);
+        }}
         onAnchorChange={onAnchor}
         minValue={ctx.today}
         marks={marks}

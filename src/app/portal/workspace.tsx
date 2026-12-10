@@ -17,7 +17,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Menu, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { useGreetingTemplateSync } from "@/components/shared/arrangement-editors/greeting-editor";
 import { BottomSheet } from "@/components/portal/workspace/bottom-sheet";
-import { arrangementTitle, deriveOperation, describeArrangement, reconcileHolidays, upsertArrangement, type ShutdownDays } from "@/lib/portal/arrangements";
+import { SavedDialog } from "./saved-dialog";
+import { arrangementTitle, deriveOperation, reconcileHolidays, upsertArrangement, type ShutdownDays } from "@/lib/portal/arrangements";
 import { arrangementStatuses, monthOf } from "@/lib/portal/calendar-model";
 import { findOverlap } from "@/lib/portal/overlap";
 import { holidayPeriod } from "@/lib/portal/presets";
@@ -113,6 +114,7 @@ export function PortalWorkspace({
   const [overlapOpen, setOverlapOpen] = useState(false);
   const [details, setDetails] = useState<{ reference: string; print: boolean } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [confirm, setConfirm] = useState<{ justId: string | null } | null>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktopNow, () => true);
 
   function setView(v: PortalView) {
@@ -164,10 +166,9 @@ export function PortalWorkspace({
   function reveal(p: Period) {
     if (p.startDate) setMonth(monthOf(p.startDate));
   }
-  /** Tell the client plainly that it worked, and what happens next. */
-  function saved(p: Period, wasNew: boolean) {
-    const when = describeArrangement(p).when;
-    setToast({ text: `${wasNew ? "Added" : "Saved"}: ${arrangementTitle(p, ctx.holidays)}, ${when}. Nothing is sent until you choose Review and send.` });
+  /** Show the confirmation: everything planned so far, then "add more or send". */
+  function saved(p: Period | null) {
+    setConfirm({ justId: p?.id ?? null });
   }
   function remove(p: Period) {
     const snapshot = { periods, kept };
@@ -406,10 +407,9 @@ export function PortalWorkspace({
         others={others(open?.kind === "shutdown" ? open.period?.id : undefined)}
         ctx={modalCtx}
         onSave={(p, alsoClosed) => {
-          const wasNew = !periods.some((x) => x.id === p.id);
           commit([...upsertArrangement(periods, p, ctx.timezone), ...alsoClosed]);
           reveal(p);
-          saved(p, wasNew);
+          saved(p);
         }}
         onRemove={open?.kind === "shutdown" && open.period ? () => remove(open.period!) : undefined}
       />
@@ -421,16 +421,15 @@ export function PortalWorkspace({
         others={others(open?.kind === "hours" ? open.period?.id : undefined)}
         ctx={modalCtx}
         onSave={(p) => {
-          const wasNew = !periods.some((x) => x.id === p.id);
           commit(upsertArrangement(periods, p, ctx.timezone));
           reveal(p);
-          saved(p, wasNew);
+          saved(p);
         }}
         onRemove={open?.kind === "hours" && open.period ? () => remove(open.period!) : undefined}
       />
       <HolidaysModal isOpen={open?.kind === "holidays"} onClose={() => setOpen(null)} periods={periods} kept={kept} ctx={modalCtx} onSave={(next) => {
           commit(next);
-          setToast({ text: "Public holidays saved. Nothing is sent until you choose Review and send." });
+          saved(null);
         }} />
       <HolidayEditModal
         isOpen={open?.kind === "holiday"}
@@ -438,12 +437,26 @@ export function PortalWorkspace({
         period={open?.kind === "holiday" ? open.period : null}
         ctx={modalCtx}
         onSave={(p) => {
-          const wasNew = !periods.some((x) => x.id === p.id);
           commit(upsertArrangement(periods, p, ctx.timezone));
           reveal(p);
-          saved(p, wasNew);
+          saved(p);
         }}
         onRemove={() => (open?.kind === "holiday" && !open.isNew ? remove(open.period) : setOpen(null))}
+      />
+      <SavedDialog
+        isOpen={confirm !== null && !overlapOpen && !open && !dialog}
+        justId={confirm?.justId ?? null}
+        periods={periods}
+        holidays={ctx.holidays}
+        onClose={() => setConfirm(null)}
+        onAddMore={() => {
+          setConfirm(null);
+          setOpen({ kind: "add" });
+        }}
+        onSend={() => {
+          setConfirm(null);
+          startReview();
+        }}
       />
       {dialog === "review" && (
         <ReviewDialog sync={sync} ctx={ctx} reference={initial.reference} hasSubmitted={Boolean(submitted)} idemRef={idem} validationCtx={validationCtx} onClose={() => setDialog(null)} onEdit={editFromReview} onSubmitted={onSubmitted} />
