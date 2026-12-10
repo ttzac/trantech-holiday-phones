@@ -161,7 +161,7 @@ export async function loadCalendar(staff: Staff, f: CalendarFilters): Promise<Ca
 
 export type OverviewExtras = {
   failedEmails: number;
-  campaigns: { id: string; name: string; total: number; responded: number; done: number; responseDeadline: string | null; overdue: boolean }[];
+  campaigns: { id: string; name: string; total: number; started: number; responded: number; configured: number; done: number; responseDeadline: string | null; overdue: boolean }[];
   restore: { id: string; requestId: string; title: string; dueAt: Date; businessName: string }[];
 };
 
@@ -173,7 +173,9 @@ export async function loadOverviewExtras(staff: Staff, today: string): Promise<O
       tx<OverviewExtras["campaigns"]>`
         select c.id, c.name, c.response_deadline,
                count(p.id) filter (where not p.is_excluded)::int as total,
+               count(*) filter (where r.response_status in ('in_progress', 'submitted', 'amendment_requested', 'amended'))::int as started,
                count(r.current_revision_id)::int as responded,
+               count(*) filter (where r.implementation_status in ('configured', 'verified', 'completed'))::int as configured,
                count(*) filter (where r.implementation_status in ('completed', 'no_change_required', 'verified'))::int as done,
                coalesce(c.response_deadline < ${today}::date, false) as overdue
           from app.campaigns c left join app.campaign_participants p on p.campaign_id = c.id left join app.requests r on r.participant_id = p.id
