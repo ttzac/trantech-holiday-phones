@@ -350,3 +350,24 @@ test("only admins can delete a campaign, and only before clients respond", async
   await expect(page.getByText("Campaign deleted")).toBeVisible();
   await expect(page.getByRole("heading", { name })).toHaveCount(0);
 });
+
+test("staff add a public holiday and see it straight away", async ({ page }) => {
+  await signInAs(page, "Alex Admin");
+  await page.goto(`/app/holidays?year=${year}&state=QLD`);
+  await page.getByRole("button", { name: "Add a holiday" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a holiday" });
+  await dialog.getByLabel("Name").fill("E2E Show Day");
+  await fillDate(page, "Date", `${year}-08-12`);
+  await dialog.getByRole("button", { name: "Add holiday" }).click();
+  // It jumps to the new holiday and says clients will see it.
+  await expect(page.getByText("Clients in QLD will now see it in their portal.")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "E2E Show Day" })).toBeVisible();
+
+  // Adding the same one again is refused, not silently ignored.
+  await page.getByRole("button", { name: "Add a holiday" }).click();
+  const again = page.getByRole("dialog", { name: "Add a holiday" });
+  await again.getByLabel("Name").fill("E2E Show Day");
+  await fillDate(page, "Date", `${year}-08-12`);
+  await again.getByRole("button", { name: "Add holiday" }).click();
+  await expect(again.getByText(/already on the list/).first()).toBeVisible();
+});

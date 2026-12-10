@@ -35,7 +35,7 @@ Settings → Holiday heads-up emails (off by default). Once an active campaign's
 |---|---|
 | Client says the link doesn't work | Campaign page → their row: status Revoked/Expired? Use ⋯ → "Issue new link and email it". If email isn't configured, "Copy link" and send it yourself. |
 | "This link is no longer active" | The link was rotated or revoked; a newer email exists. |
-| Client can't see their dates/holidays | Client record → state, region and timezone. Holiday calendar → that state/year has data? |
+| Client can't see their dates/holidays | Client record → state, region and timezone. Public holidays → that state/year has data? |
 | Emails not arriving | Settings → Email: status and last error. Resend dashboard for bounces. DNS (SPF/DKIM/DMARC). |
 | Reminders not going out | Campaign status Active (not Paused)? Reply-by date passed? Reminders only go 9–5 on weekdays in the client's timezone and only after the first email was actually sent. |
 | Technician can't mark configured/verified | Every checklist item must be Done or N/A; after a client amendment the checklist is fresh. |

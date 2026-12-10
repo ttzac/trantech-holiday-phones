@@ -1,14 +1,19 @@
 import { PageHeader } from "@/components/ui/page-header";
-import { Bone, DetailSkeleton, Loading, TabsSkeleton } from "@/components/staff/skeletons";
+import { Bone, Loading, PanelSkeleton } from "@/components/staff/skeletons";
 
 export default function HolidaysLoading() {
   return (
-    <Loading header={<PageHeader title="Holiday calendar" description="Public holidays from official sources. Add regional or company dates, and hide any that don't apply." />}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <Bone className="mb-4 h-5 w-28" />
-        <TabsSkeleton widths={[28, 28, 28, 28, 28, 28, 28, 28]} />
+    <Loading header={<PageHeader title="Public holidays" description="What clients see in their portal." />}>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <Bone className="h-5 w-28" />
+        <Bone className="h-11 w-96 max-w-full" />
       </div>
-      <DetailSkeleton main={[12]} aside={[6]} className="xl:grid-cols-[minmax(0,1fr)_360px]" />
+      <div className="mb-8 grid gap-3 sm:grid-cols-3">
+        <Bone className="h-24" />
+        <Bone className="h-24" />
+        <Bone className="h-24" />
+      </div>
+      <PanelSkeleton />
     </Loading>
   );
 }
