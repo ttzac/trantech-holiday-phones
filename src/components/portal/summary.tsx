@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowRight, CalendarDays, MessageSquareQuote, PhoneIncoming, UserRound } from "lucide-react";
+import { ArrowRight, CalendarDays, CalendarX2, Clock, MessageSquareQuote, PhoneIncoming, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/link-button";
 import { periodDays } from "@/lib/portal/presets";
@@ -87,6 +87,47 @@ function Moment({ caption, date, time }: { caption: string; date: string; time: 
   );
 }
 
+const momentLabel = (date: string, time: string) => `${formatShortDate(date)}${time && time !== "00:00" ? `, ${formatTime(time)}` : ""}`;
+
+/** One closure or hours change on a single glanceable row: what, when, and for how long. */
+function PeriodRow({ period: p, timezone }: { period: Period; timezone: string }) {
+  const reduced = p.kind === "reduced_hours";
+  const set = p.startDate && p.endDate;
+  const allDay = p.startTime === "00:00" && p.endTime === "00:00" && p.endDate > p.startDate;
+  const last = allDay ? addDays(p.endDate, -1) : p.endDate;
+  const days = reduced ? daysBetween(p.startDate, p.endDate) + 1 : periodDays(p, timezone);
+  const when = !set
+    ? "Dates not set yet"
+    : reduced
+      ? p.startDate === p.endDate ? formatShortDate(p.startDate) : `${formatShortDate(p.startDate)} – ${formatShortDate(p.endDate)}`
+      : allDay
+        ? p.startDate === last ? formatShortDate(p.startDate) : `${formatShortDate(p.startDate)} – ${formatShortDate(last)}`
+        : `${momentLabel(p.startDate, p.startTime)} – ${momentLabel(p.endDate, p.endTime)}`;
+  const kind = reduced ? (p.dailyOpen && p.dailyClose ? `Open ${formatTime(p.dailyOpen)} – ${formatTime(p.dailyClose)}` : "Different hours") : "Closed";
+  const length = days !== null && days >= 1 ? `${days} ${days === 1 ? "day" : "days"}` : null;
+  return (
+    <li className="flex items-center gap-3 rounded-md bg-subtle px-3 py-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-surface text-fg-secondary shadow-button [&_svg]:size-[18px]" aria-hidden>
+        {reduced ? <Clock /> : <CalendarX2 />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-base font-medium text-fg">{when}</p>
+        <p className="text-sm text-fg-muted">
+          {p.label ? `${p.label} · ` : ""}
+          {kind}
+          {length ? ` · ${length}` : ""}
+        </p>
+        {p.calls && (
+          <p className="text-sm text-fg-muted">
+            Calls: {CALL_OPTION_LABELS[p.calls.option]}
+            {p.calls.option === "forward" && p.calls.forwardNumber ? ` (${p.calls.forwardNumber})` : ""}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function Period({ period: p, timezone }: { period: Period; timezone: string }) {
   const reduced = p.kind === "reduced_hours";
   const days = reduced ? null : periodDays(p, timezone);
@@ -149,7 +190,7 @@ function Period({ period: p, timezone }: { period: Period; timezone: string }) {
 }
 
 /** The exact arrangement a client is asking for. Used on review, confirmation and status screens. */
-export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft; ctx: Ctx; onEdit?: (step: 1 | 2 | 3 | 4) => void; audioSrc?: string }) {
+export function RequestSummary({ draft, ctx, onEdit, audioSrc, compact }: { draft: Draft; ctx: Ctx; onEdit?: (step: 1 | 2 | 3 | 4) => void; audioSrc?: string; compact?: boolean }) {
   const edit = (s: 1 | 2 | 3 | 4) => (onEdit ? () => onEdit(s) : undefined);
   const changing = draft.operation && draft.operation !== "normal";
   const scopeNames =
@@ -162,18 +203,31 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
   const forward = draft.callOption === "forward" ? checkForwardingNumber(draft.forwardNumber) : null;
 
   return (
-    <div className="@container flex flex-col gap-section">
+    <div className={`@container flex flex-col ${compact ? "gap-group" : "gap-section"}`}>
       <Section title="Dates" icon={<CalendarDays />} onEdit={edit(1)}>
-        <div className="flex flex-col gap-related">
-          <p className="text-base font-medium">{datesAnswer(draft)}</p>
-          {changing && <p className="text-sm text-fg-muted">Times are {timezoneLabel(ctx.timezone)} time</p>}
-        </div>
-        {changing && draft.periods.length > 0 && (
-          <ul className="flex flex-col gap-group">
-            {draft.periods.map((p) => (
-              <Period key={p.id} period={p} timezone={ctx.timezone} />
-            ))}
-          </ul>
+        {compact && changing && draft.periods.length > 0 ? (
+          <>
+            <ul className="flex flex-col gap-2">
+              {draft.periods.map((p) => (
+                <PeriodRow key={p.id} period={p} timezone={ctx.timezone} />
+              ))}
+            </ul>
+            <p className="-mt-2 text-sm text-fg-muted">Times are {timezoneLabel(ctx.timezone)} time</p>
+          </>
+        ) : (
+          <>
+            <div className="flex flex-col gap-related">
+              <p className="text-base font-medium">{datesAnswer(draft)}</p>
+              {changing && <p className="text-sm text-fg-muted">Times are {timezoneLabel(ctx.timezone)} time</p>}
+            </div>
+            {changing && draft.periods.length > 0 && (
+              <ul className="flex flex-col gap-group">
+                {draft.periods.map((p) => (
+                  <Period key={p.id} period={p} timezone={ctx.timezone} />
+                ))}
+              </ul>
+            )}
+          </>
         )}
         {changing && draft.customHours.trim() && <Typed label="Other hours">{draft.customHours}</Typed>}
         {scopeNames.length > 0 && (
@@ -190,7 +244,7 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc }: { draft: Draft;
       </Section>
 
       {changing && (draft.periods.length === 0 || draft.periods.some((p) => !p.calls)) && (
-        <Section title="Default incoming calls" icon={<PhoneIncoming />} onEdit={edit(2)}>
+        <Section title={compact ? "Incoming calls" : "Default incoming calls"} icon={<PhoneIncoming />} onEdit={edit(2)}>
           <p className="text-base font-medium">{draft.callOption ? CALL_OPTION_LABELS[draft.callOption] : "Not answered yet"}</p>
           {forward?.ok && (
             <Field label="Forward to">

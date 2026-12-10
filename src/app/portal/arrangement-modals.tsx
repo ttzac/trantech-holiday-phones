@@ -41,7 +41,7 @@ const longDate = (d: string) => formatDate(d, { year: false });
 /** Pinned to the bottom of the dialog. On phones the buttons stack full width, primary on top. */
 function Footer({ onCancel, onRemove, primary, onPrimary, isDisabled }: { onCancel: () => void; onRemove?: () => void; primary: string; onPrimary: () => void; isDisabled?: boolean }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-5 -mb-4 mt-related flex flex-col-reverse gap-2 border-t border-line bg-subtle px-5 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-item">
+    <div className="sticky -bottom-4 z-10 -mx-5 -mb-4 mt-related flex flex-col-reverse gap-2 border-t border-line bg-subtle px-5 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-item">
       {onRemove && (
         <Button variant="danger-soft" size="lg" onPress={onRemove} className="max-sm:w-full sm:mr-auto">
           Remove

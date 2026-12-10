@@ -198,13 +198,16 @@ test("client completes the request on a phone, with a refresh in the middle", as
   await page.getByRole("button", { name: "Review draft" }).click();
   await phones.getByRole("button", { name: "Continue to review" }).click();
   await expect(phones.getByText("One thing to check before continuing")).toBeVisible();
+  await page.screenshot({ path: "test-results/shot-step2a.png" });
   await phones.getByRole("radiogroup").getByText("Play a holiday greeting, then take a voicemail", { exact: true }).click();
-  await phones.getByRole("button", { name: "Review greeting" }).click();
+  await phones.getByRole("button", { name: /(Set up|Review) greeting/ }).click();
   const greeting = page.getByRole("dialog", { name: "Greeting" });
   await expect(greeting.getByLabel("Greeting", { exact: true })).toHaveValue(/reopen on Wednesday 5 January at 8:30 am/);
   await greeting.getByRole("button", { name: "Cancel" }).click();
+  await page.screenshot({ path: "test-results/shot-step2b.png" });
   await phones.getByRole("button", { name: "Continue to review" }).click();
   review = page.getByRole("dialog", { name: "Review your arrangements" });
+  await page.screenshot({ path: "test-results/shot-step3.png" });
   // No name/email fields: contact details come from the contact who verified the invitation.
   await expect(review.getByLabel("Your name")).toHaveCount(0);
   await expect(review.getByLabel("Email for confirmation")).toHaveCount(0);

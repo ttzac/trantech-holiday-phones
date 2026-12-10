@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, CircleAlert, Layers, ListChecks, LoaderCircle } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, Plus, Layers, ListChecks, LoaderCircle, MessageSquareQuote } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { RequestSummary } from "@/components/portal/summary";
@@ -92,6 +92,7 @@ export function ReviewDialog({
   const submittingRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [perDateOpen, setPerDateOpen] = useState(() => draft.periods.some((p) => Boolean(p.calls)));
   const stageHeading = useRef<HTMLHeadingElement>(null);
   const phoneGuide = useRef<HTMLDivElement>(null);
 
@@ -118,6 +119,7 @@ export function ReviewDialog({
   const scopeIssue = issues.find((i) => i.path === "scope")?.message ?? null;
   const phoneIssue = issues.find((i) => i.step === 2 || i.step === 3 || i.path === "scope");
   const phoneStep = changing && stage === "phones";
+  const greetingReady = !issues.some((i) => i.step === 3);
 
   function continueToSend() {
     if (phoneIssue) {
@@ -210,7 +212,7 @@ export function ReviewDialog({
         <div className="flex flex-col gap-group">
           <motion.div key={phoneStep ? "phones" : "send"} initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0 : 0.2 }} className="flex flex-col gap-group">
             <h2 ref={stageHeading} tabIndex={-1} className="sr-only">{phoneStep ? "Call handling" : hasSubmitted ? "Review changes to your request" : "Review before submitting"}</h2>
-            {ctx.campaign.responseDeadline && <p className="text-sm text-fg-secondary">Please send it by {formatShortDate(ctx.campaign.responseDeadline)}.</p>}
+            {!phoneStep && changing && <p className="text-base text-fg-secondary">Check these details, then submit.{ctx.campaign.responseDeadline ? ` Please send by ${formatShortDate(ctx.campaign.responseDeadline)}.` : ""}</p>}
             {conflict && (
               <Alert
                 tone="warning"
@@ -261,6 +263,7 @@ export function ReviewDialog({
             )}
 
             {!phoneStep && <RequestSummary
+              compact
               draft={{ ...draft, contactName: "", contactEmail: "", contactPhone: "", notes: "" }}
               ctx={ctx}
               onEdit={(s) => s === 2 ? setStage("phones") : s === 1 && draft.periods.length > 1 ? setChooseDate(true) : onEdit(s === 1 ? { kind: "dates" } : { kind: "greeting" })}
@@ -291,45 +294,63 @@ export function ReviewDialog({
                   )}
                 </div>
                 {(draft.periods.length === 0 || draft.periods.some((p) => !p.calls)) && (
-                  <CallsEditor draft={draft} setDraft={setDraft} issueFor={(path) => showGuide ? issues.find((issue) => issue.path === path)?.message ?? null : null} />
+                  <CallsEditor compact draft={draft} setDraft={setDraft} issueFor={(path) => showGuide ? issues.find((issue) => issue.path === path)?.message ?? null : null} />
                 )}
-                {draft.periods.length > 0 && (
-                  <details className="rounded-sm border border-line p-4" open={draft.periods.some((p) => Boolean(p.calls)) || undefined}>
-                    <summary className="cursor-pointer text-base font-medium">Different call handling for individual dates</summary>
-                    <div className="mt-3 flex flex-col gap-item">
-                    {draft.periods.map((p, index) => (
-                      <div key={p.id} id={scopeLabelId + "-period-" + index} tabIndex={-1} className="flex flex-col gap-item rounded-md border border-line p-4 focus:shadow-focus">
-                        <div>
-                          {p.label && <p className="font-medium">{p.label}</p>}
-                          <p className="text-sm text-fg-secondary">{describePeriod(p, ctx.timezone)}</p>
-                        </div>
-                        <Select
-                          aria-label={"Call handling for " + (p.label || describePeriod(p, ctx.timezone))}
-                          value={p.calls?.option ?? "default"}
-                          options={[
-                            { value: "default", label: draft.callOption ? "Default: " + CALL_OPTION_LABELS[draft.callOption] : "Use default" },
-                            ...callOptions,
-                          ]}
-                          onChange={(v) => setPeriodCalls(p.id, v === "default" ? undefined : { option: v as CallOption, forwardNumber: v === "forward" ? p.calls?.forwardNumber ?? "" : "", instructions: v === "custom" ? p.calls?.instructions ?? "" : "" })}
-                        />
-                        {p.calls?.option === "forward" && (
-                          <Input label="Forward calls to" inputMode="tel" maxLength={40} description="An Australian mobile or landline. We'll verify the number with you." value={p.calls.forwardNumber} onChange={(forwardNumber) => p.calls && setPeriodCalls(p.id, { ...p.calls, forwardNumber })} />
-                        )}
-                        {p.calls?.option === "custom" && (
-                          <Textarea label="What should happen to calls?" maxLength={1500} value={p.calls.instructions} onChange={(instructions) => p.calls && setPeriodCalls(p.id, { ...p.calls, instructions })} />
-                        )}
+                {(draft.periods.length > 1 || draft.periods.some((p) => Boolean(p.calls))) && (
+                  <section className="flex flex-col gap-item">
+                    <button
+                      type="button"
+                      aria-expanded={perDateOpen}
+                      onClick={() => setPerDateOpen((o) => !o)}
+                      className="inline-flex cursor-pointer items-center gap-1 self-start rounded-xs text-sm font-medium text-accent-text outline-none hover:underline focus-visible:shadow-focus"
+                    >
+                      <ChevronDown className={cx("size-4 transition-transform duration-200 motion-reduce:transition-none", perDateOpen && "rotate-180")} aria-hidden />
+                      Handle one date differently
+                    </button>
+                    {perDateOpen && (
+                      <div className="flex flex-col gap-2">
+                        {draft.periods.map((p, index) => (
+                          <div key={p.id} id={scopeLabelId + "-period-" + index} tabIndex={-1} className="flex flex-col gap-item rounded-md bg-subtle p-3 focus:shadow-focus sm:flex-row sm:items-center sm:justify-between">
+                            <p className="min-w-0 text-sm font-medium text-fg">
+                              {p.label ? `${p.label}: ` : ""}
+                              {describePeriod(p, ctx.timezone)}
+                            </p>
+                            <Select
+                              aria-label={"Call handling for " + (p.label || describePeriod(p, ctx.timezone))}
+                              className="sm:w-72"
+                              value={p.calls?.option ?? "default"}
+                              options={[
+                                { value: "default", label: draft.callOption ? "Same as above" : "Use default" },
+                                ...callOptions,
+                              ]}
+                              onChange={(v) => setPeriodCalls(p.id, v === "default" ? undefined : { option: v as CallOption, forwardNumber: v === "forward" ? p.calls?.forwardNumber ?? "" : "", instructions: v === "custom" ? p.calls?.instructions ?? "" : "" })}
+                            />
+                            {p.calls?.option === "forward" && (
+                              <Input label="Forward calls to" inputMode="tel" maxLength={40} value={p.calls.forwardNumber} onChange={(forwardNumber) => p.calls && setPeriodCalls(p.id, { ...p.calls, forwardNumber })} />
+                            )}
+                            {p.calls?.option === "custom" && (
+                              <Textarea label="What should happen to calls?" maxLength={1500} value={p.calls.instructions} onChange={(instructions) => p.calls && setPeriodCalls(p.id, { ...p.calls, instructions })} />
+                            )}
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                    </div>
-                  </details>
+                    )}
+                  </section>
                 )}
                 {draftNeedsGreeting(draft) && (
-                  <div className="flex flex-wrap items-center justify-between gap-item">
-                    <div>
-                      <h3 className="font-semibold">Caller greeting</h3>
-                      <p className="text-sm text-fg-secondary">Shared by periods that use a greeting.</p>
+                  <div className="flex items-center justify-between gap-item rounded-md bg-subtle px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-surface text-fg-secondary shadow-button [&_svg]:size-[18px]" aria-hidden>
+                        <MessageSquareQuote />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-base font-medium text-fg">Caller greeting</h3>
+                        <p className={cx("flex items-center gap-1 text-sm", greetingReady ? "text-success-text" : "text-fg-muted")}>
+                          {greetingReady ? <><Check className="size-3.5" aria-hidden /> Ready</> : "Next: set it up"}
+                        </p>
+                      </div>
                     </div>
-                    <Button size="sm" variant="secondary" onPress={() => onEdit({ kind: "greeting" })}>Review greeting</Button>
+                    <Button size="sm" variant={greetingReady ? "secondary" : "primary"} onPress={() => onEdit({ kind: "greeting" })}>{greetingReady ? "Review greeting" : "Set up greeting"}</Button>
                   </div>
                 )}
               </>
@@ -364,31 +385,32 @@ export function ReviewDialog({
             )}
 
             {!phoneStep && <>
-            {changing && <Button variant="secondary" className="self-start" onPress={onAddDates}>Add more dates</Button>}
-            <section className="flex flex-col gap-item">
-              <div className="flex flex-col items-start gap-related">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-expanded={noteOpen}
-                  aria-controls={noteId}
-                  leadingIcon={<ChevronDown aria-hidden className={cx("transition-transform duration-200 motion-reduce:transition-none", noteOpen && "rotate-180")} />}
-                  onPress={() => setNoteOpen((o) => !o)}
-                >
-                  {draft.notes.trim() ? "Note for our team" : "Add a note for our team"}
-                  <span className="font-normal text-fg-muted">&nbsp;(optional)</span>
-                </Button>
-                <p className="text-sm text-fg-secondary">{ctx.confirmEmail ? `We'll send confirmation to ${ctx.confirmEmail}, the address you verified.` : "We'll confirm with you once it's set up."}</p>
-              </div>
+            <div className="flex flex-col items-start gap-related">
+              {changing && (
+                <button type="button" onClick={onAddDates} className="inline-flex cursor-pointer items-center gap-1 rounded-xs text-sm font-medium text-accent-text outline-none hover:underline focus-visible:shadow-focus">
+                  <Plus className="size-4" aria-hidden /> Add more dates
+                </button>
+              )}
+              <button
+                type="button"
+                aria-expanded={noteOpen}
+                aria-controls={noteId}
+                onClick={() => setNoteOpen((o) => !o)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xs text-sm font-medium text-accent-text outline-none hover:underline focus-visible:shadow-focus"
+              >
+                <ChevronDown className={cx("size-4 transition-transform duration-200 motion-reduce:transition-none", noteOpen && "rotate-180")} aria-hidden />
+                {draft.notes.trim() ? "Note for our team" : "Add a note for our team (optional)"}
+              </button>
               {noteOpen && (
-                <div id={noteId}>
+                <div id={noteId} className="w-full">
                   <Textarea className="max-w-[70ch]" aria-label="Note for our team" autoFocus={!draft.notes} value={draft.notes} onChange={(v) => setDraft((d) => ({ ...d, notes: v }))} />
                 </div>
               )}
-            </section>
+            </div>
 
-            <p className="max-w-[70ch] text-base text-fg-secondary">
-              {changing ? "Sending this doesn't change your phones straight away. A TranTech technician will review your request, set it up and let you know once it's done." : "We'll note your answer and leave your phones as they are."}
+            <p className="max-w-[70ch] text-sm text-fg-muted">
+              {changing ? "Your phones won't change straight away. A technician will set it up and email you" : "Your phones stay as they are. We'll email you"}
+              {ctx.confirmEmail ? ` at ${ctx.confirmEmail}` : ""} when it&apos;s done.
             </p>
 
             {submitError && <Alert tone="error" title={submitError} />}
