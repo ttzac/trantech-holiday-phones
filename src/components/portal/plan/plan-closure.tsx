@@ -16,7 +16,7 @@ import { duration, easeOut, listItem, reveal, spring, stepTransition, stepVarian
 import { arrangementTitle, describeArrangement, timeOptions, timeLabel } from "@/lib/portal/arrangements";
 import type { HolidayOption } from "@/lib/portal/presets";
 import { MAX_PERIODS, validateForSubmit, type CallOption, type Draft, type Period } from "@/lib/portal/schema";
-import { formatDate } from "@/lib/time";
+import { addDays, formatDate } from "@/lib/time";
 import {
   CALL_CHOICES,
   callProblems,
@@ -67,6 +67,8 @@ const CALLS_TITLE: Record<string, string> = Object.fromEntries(CALL_CHOICES.map(
 
 const newId = () => crypto.randomUUID();
 const newKey = () => crypto.randomUUID();
+/** "Thu 17 Dec 2026": short enough to sit side by side, with the year so nothing is ambiguous. */
+const shortDay = (d: string) => new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(`${d}T12:00:00Z`)).replace(",", "");
 const plainRange = (first: string, last: string) => (first === last ? formatDate(first, { weekday: false }) : `${formatDate(first, { weekday: false })} to ${formatDate(last, { weekday: false })}`);
 
 type SaveLineState = "saved" | "saving" | "failed";
@@ -580,9 +582,9 @@ function ReviewStep({
       {notice ? <p className="mt-2 text-base text-fg-secondary">{notice}</p> : !demo && <SavedLine state={saveLine} onRetry={onRetry} />}
       <ol aria-label="Your closures" className="mt-5 divide-y divide-line-subtle rounded-lg border border-line">
         <AnimatePresence initial={false}>
-          {closures.map((p) => (
+          {closures.map((p, i) => (
             <motion.li key={p.id} {...listItem} className="overflow-hidden">
-              <ClosureSummary p={p} draft={draft} demo={demo} removing={removing === p.id} onChange={() => onChange(p)} onAskRemove={() => onAskRemove(p.id)} onCancelRemove={() => onAskRemove(null)} onRemove={() => onRemove(p.id)} />
+              <ClosureSummary p={p} index={i} total={closures.length} draft={draft} demo={demo} removing={removing === p.id} onChange={() => onChange(p)} onAskRemove={() => onAskRemove(p.id)} onCancelRemove={() => onAskRemove(null)} onRemove={() => onRemove(p.id)} />
             </motion.li>
           ))}
         </AnimatePresence>
@@ -626,6 +628,8 @@ function ReviewStep({
 
 function ClosureSummary({
   p,
+  index,
+  total,
   draft,
   demo,
   removing,
@@ -635,6 +639,8 @@ function ClosureSummary({
   onRemove,
 }: {
   p: Period;
+  index: number;
+  total: number;
   draft: Draft;
   demo: boolean;
   removing: boolean;
@@ -658,18 +664,13 @@ function ClosureSummary({
           ? "TranTech will write it and check it with you."
           : draft.greetingText;
   const label = plainRange(days.first, days.last);
+  const single = days.first === days.last;
   return (
-    <div className="px-4 py-4 sm:px-5">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <p className="text-lg font-semibold text-fg">{facts.range}</p>
-          <p className="text-fg-secondary">
-            {facts.length} {facts.length === 1 ? "day" : "days"} closed. Phones go back to normal on {facts.back}
-            {days.reopenAt ? ` at ${timeLabel(days.reopenAt)}` : ""}.{days.closeAt ? ` Closing at ${timeLabel(days.closeAt)} on the first day.` : ""}
-          </p>
-        </div>
+    <div className="px-4 py-5 sm:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium text-fg-secondary">{total > 1 ? `Closure ${index + 1}` : "Your closure"}</p>
         {!removing && (
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="-my-1 -mr-2 flex shrink-0 items-center gap-1">
             <Button variant="ghost" size="sm" isDisabled={demo} onPress={onChange}>
               Change<span className="sr-only"> closure {label}</span>
             </Button>
@@ -679,9 +680,35 @@ function ClosureSummary({
           </div>
         )}
       </div>
-      <p className="mt-3 text-base font-medium text-fg">{CALLS_TITLE[option] ?? option}</p>
-      {option === "forward" && <p className="text-fg-secondary">Calls go to {forward}.</p>}
-      {greeting && <p className="mt-1 line-clamp-3 whitespace-pre-line text-fg-secondary">{greeting}</p>}
+      <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2">
+        <div>
+          <p className="text-xs font-medium text-fg-secondary">{single ? "Closed on" : "Closed from"}</p>
+          <p className="text-lg font-semibold tabular-nums text-fg">{shortDay(days.first)}</p>
+          {days.closeAt && <p className="text-sm text-fg-secondary">From {timeLabel(days.closeAt)}</p>}
+        </div>
+        {!single && (
+          <>
+            <ArrowRight aria-hidden className="mb-2 size-4 shrink-0 text-fg-secondary" />
+            <div>
+              <p className="text-xs font-medium text-fg-secondary">Last closed day</p>
+              <p className="text-lg font-semibold tabular-nums text-fg">{shortDay(days.last)}</p>
+            </div>
+          </>
+        )}
+        <p className="mb-1 ml-auto rounded-full bg-subtle px-3 py-1 text-sm font-medium tabular-nums text-fg">
+          {facts.length} {facts.length === 1 ? "day" : "days"} closed
+        </p>
+      </div>
+      <p className="mt-2 text-sm text-fg-secondary">
+        Phones go back to normal on {shortDay(addDays(days.last, 1))}
+        {days.reopenAt ? ` at ${timeLabel(days.reopenAt)}` : ""}.
+      </p>
+      <div className="mt-4 rounded-lg bg-subtle px-4 py-3">
+        <p className="text-xs font-medium text-fg-secondary">While you&apos;re closed</p>
+        <p className="mt-0.5 text-base font-medium text-fg">{CALLS_TITLE[option] ?? option}</p>
+        {option === "forward" && <p className="text-fg-secondary">Calls go to {forward}.</p>}
+        {greeting && <p className="mt-1 line-clamp-3 whitespace-pre-line text-fg-secondary">{greeting}</p>}
+      </div>
       <AnimatePresence initial={false}>
         {removing && (
           <motion.div {...reveal} className="overflow-hidden">

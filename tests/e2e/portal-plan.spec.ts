@@ -164,7 +164,7 @@ test("plan several closures one at a time: add, refuse an overlap, change, remov
   // Cancelling an extra closure keeps the saved ones, with a plain reassurance.
   await page.getByRole("button", { name: /Yes, plan another closure/ }).click();
   await page.getByRole("button", { name: "Cancel this additional closure" }).click();
-  await expect(page.getByText("Your other arrangements are still saved.")).toBeVisible();
+  await expect(page.getByText("Your other arrangements are still saved.").first()).toBeVisible();
   await expect(closures(page)).toHaveCount(1);
 
   // Refreshing keeps what was saved. (Saves are debounced and a real refresh warns while one is pending, so wait for it.)
