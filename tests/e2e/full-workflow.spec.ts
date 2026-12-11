@@ -95,7 +95,7 @@ test("admin creates and launches a campaign", async ({ page, context }) => {
   expect(inviteLink).toMatch(/\/r#k=[A-Za-z0-9_-]{43}$/);
 });
 
-test("client verifies their link and sees a read-only portal, then the request is submitted through the API", async ({ browser }) => {
+test("client verifies their link, plans a closure and sends it", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
 
@@ -117,32 +117,36 @@ test("client verifies their link and sees a read-only portal, then the request i
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/portal\?intent=normal$/);
 
-  // Foundation phase: the portal is an overview. Nothing on it creates or changes an arrangement.
+  // The portal is an overview with one obvious action. A date on the calendar opens nothing.
   await expect(page.getByRole("heading", { name: "Holiday phone arrangements" })).toBeVisible();
-  await expect(page.getByText("Changing holiday phone arrangements is temporarily unavailable")).toBeVisible();
   await expect(page.getByRole("grid")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add arrangement" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Review draft" })).toHaveCount(0);
-  await page.getByRole("gridcell").first().click();
-  await expect(page.getByRole("dialog")).toHaveCount(0); // a date opens nothing
+  await page.getByRole("gridcell").first().click({ force: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The first-visit hint points at the one primary action, and doesn't block it.
+  await expect(page.getByRole("group", { name: /Hint: Let's plan your holiday/ })).toBeVisible();
 
-  // The submission API is unchanged, so the staff workflow below still has a real request to work on.
-  const outcome = await page.evaluate(async (y) => {
-    const post = async (url: string, body: unknown) => {
-      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      return { status: r.status, json: await r.json() };
-    };
-    const draft = {
-      operation: "closed",
-      periods: [{ id: "e2e-shutdown", kind: "closed", label: "Holiday shutdown", startDate: `${y}-12-24`, startTime: "17:00", endDate: `${y + 1}-01-02`, endTime: "08:30", calls: { option: "greeting_voicemail" } }],
-      callOption: "greeting_voicemail",
-      greetingMode: "template",
-      greetingText: "Thank you for calling. We are closed for the holidays and will reopen on Monday 3 January.",
-    };
-    const submitted = await post("/api/portal/submit", { draft, idempotencyKey: crypto.randomUUID() });
-    return { submitted: submitted.status, body: submitted.json };
-  }, year);
-  expect(outcome.submitted, JSON.stringify(outcome)).toBe(200);
+  // Plan a closure: dates (started from the campaign's typical days), calls, confirm.
+  await page.getByRole("button", { name: "Plan a closure" }).click();
+  await expect(page.getByRole("heading", { name: "When are you closed?" })).toBeVisible();
+  await expect(page.getByText(/Closed .* \(\d+ days\)\./)).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "What happens to your calls?" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /A holiday message, then voicemail/ })).toBeChecked();
+  await expect(page.getByLabel("Your greeting")).toHaveValue(/.{10,}/);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Confirm your arrangements" })).toBeVisible();
+
+  // A failed send keeps everything; a double press still creates one request.
+  const send = page.getByRole("button", { name: "Send to TranTech" });
+  await page.route("**/api/portal/submit", (route) => route.abort(), { times: 1 });
+  await send.click();
+  await expect(page.getByText(/couldn.t reach TranTech/)).toBeVisible();
+  await send.dblclick();
+  await expect(page.getByRole("heading", { name: "Sent to TranTech" })).toBeVisible();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("grid")).toBeVisible();
+  await ctx.storageState({ path: "test-results/client-state.json" });
 
   // Existing requests stay visible, with their real status and reference.
   await page.reload();

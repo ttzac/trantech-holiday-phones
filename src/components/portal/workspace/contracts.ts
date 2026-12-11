@@ -4,7 +4,7 @@ import type { ArrangementStatus } from "@/lib/portal/request-types";
 import type { Draft } from "@/lib/portal/schema";
 
 /** Views of the signed-in portal. The URL mirrors it as ?view= (calendar is the default). */
-export type PortalView = "calendar" | "requests" | "history" | "help";
+export type PortalView = "calendar" | "plan" | "requests" | "history" | "help";
 
 /** What the customer has picked on the calendar. Dates are "YYYY-MM-DD" in the client's timezone; ranges are inclusive and start <= end. */
 export type CalendarSelection =

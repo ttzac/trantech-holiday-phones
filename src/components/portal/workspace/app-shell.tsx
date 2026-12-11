@@ -7,7 +7,7 @@ import { Tab, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
 import { cx } from "@/utils/cx";
 import type { AppShellProps, PortalView } from "./contracts";
 
-type Destination = { view: Exclude<PortalView, "history">; label: string; shortLabel?: string; icon: LucideIcon };
+type Destination = { view: Exclude<PortalView, "history" | "plan">; label: string; shortLabel?: string; icon: LucideIcon };
 
 const destinations: Destination[] = [
   { view: "calendar", label: "Calendar", icon: CalendarDays },
@@ -16,7 +16,7 @@ const destinations: Destination[] = [
 ];
 
 export function AppShell({ businessName, view, onViewChange, title, subtitle, actions, children }: AppShellProps) {
-  const current = view === "history" ? "requests" : view;
+  const current = view === "history" ? "requests" : view === "plan" ? "calendar" : view;
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface text-fg lg:flex-row print:block">

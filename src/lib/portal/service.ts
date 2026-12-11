@@ -642,3 +642,40 @@ export async function saveOnboarding(s: SessionRow, input: { version: number; st
        set tour_version = excluded.tour_version, status = excluded.status, step = excluded.step,
            last_completed_step = excluded.last_completed_step, updated_at = now()`;
 }
+
+// ───────────────────────────────────────────────────────────── guidance (hints) preference
+
+/** The verified contact for this session, as the stable "who" for per-person settings. */
+async function sessionContactId(s: SessionRow): Promise<string | null> {
+  const [row] = await sql()<{ id: string }[]>`
+    select c2.id
+      from app.campaign_participants p
+      join app.client_contacts c2 on
+           (p.recipient_contact_id is not null and c2.id = p.recipient_contact_id)
+        or (p.recipient_contact_id is null and c2.client_id = p.client_id and c2.receives_invitations)
+     where p.id = ${s.participantId} and p.client_id = ${s.clientId} and c2.email is not null
+     order by c2.is_primary desc, c2.created_at
+     limit 1`;
+  return row?.id ?? null;
+}
+
+/** Whether automatic hints are on for this person. The default, with no saved choice, is on. */
+export async function loadGuidancePreference(s: SessionRow): Promise<{ hintsEnabled: boolean }> {
+  const contactId = await sessionContactId(s);
+  if (!contactId) return { hintsEnabled: true };
+  const [row] = await sql()<{ hintsEnabled: boolean }[]>`
+    select hints_enabled from app.portal_guidance_preferences where contact_id = ${contactId} and client_id = ${s.clientId}`;
+  return { hintsEnabled: row?.hintsEnabled ?? true };
+}
+
+/** Saves this person's hint choice. It touches only that row: never a request, draft or tour state. */
+export async function saveGuidancePreference(s: SessionRow, hintsEnabled: boolean): Promise<{ ok: boolean }> {
+  const contactId = await sessionContactId(s);
+  if (!contactId) return { ok: false };
+  await sql()`
+    insert into app.portal_guidance_preferences (contact_id, client_id, hints_enabled)
+    values (${contactId}, ${s.clientId}, ${hintsEnabled})
+    on conflict (contact_id) do update set hints_enabled = excluded.hints_enabled, updated_at = now()
+    where app.portal_guidance_preferences.client_id = excluded.client_id`;
+  return { ok: true };
+}

@@ -22,7 +22,7 @@ Clients of TranTech Computers tell TranTech how their phones should behave over 
 src/
   app/
     r/                     invitation landing (token in URL fragment → session)
-    portal/                customer portal: read-only overview (overview.tsx). Arrangement creation is retired until the new journey is approved; mount it only via components/portal/arrangement-entry.tsx
+    portal/                customer portal: overview.tsx hosts the single "Plan a closure" wizard (components/portal/plan), the calendar and requests, with the guidance layer (components/portal/guidance, docs/portal-guidance.md)
     staff/                 sign-in, MFA, password reset (+ actions.ts)
     auth/confirm/          Supabase invite/recovery email landing
     app/                   staff workspace (every page calls requireStaff)

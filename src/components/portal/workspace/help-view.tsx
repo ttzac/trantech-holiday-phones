@@ -1,10 +1,12 @@
 "use client";
 
 import { LinkButton } from "@/components/ui/link-button";
+import { HelpAndSupportGuideControls } from "@/components/portal/guidance/help-guide-controls";
 
 export function HelpView({ support, businessName }: { support: { supportEmail: string; supportPhone: string; companyName: string }; businessName: string }) {
   return (
     <div className="max-w-xl space-y-8">
+      <HelpAndSupportGuideControls />
       <section aria-labelledby="help-contact">
         <h2 id="help-contact" className="text-lg font-medium">
           Contact {support.companyName}
@@ -36,7 +38,7 @@ export function HelpView({ support, businessName }: { support: { supportEmail: s
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-base text-fg-secondary">
           <li>The calendar shows your arrangements and public holidays.</li>
           <li>Requests lists what you have sent to TranTech and where each one is up to.</li>
-          <li>Setting up or changing arrangements is temporarily unavailable. Contact us above if you need a change now.</li>
+          <li>Choose Plan a closure to tell us when you are closed and what should happen to your calls. Nothing reaches us until you press Send.</li>
         </ul>
       </section>
     </div>

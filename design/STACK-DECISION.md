@@ -39,3 +39,21 @@ Motion states, timing and reduced-motion policy: unchanged.
 Token and component paths: `src/app/layout.tsx` (font load), `src/styles/theme.css` (`--font-sans`, `--text-*` sizes with line-height and letter-spacing), `src/styles/typography.css` (`text-title`, `text-label` sentence case, `text-metric` 36), `src/components/ui/page-header.tsx`, `card.tsx`, `stat.tsx`; `/app` overview redesigned as grouped sections (`src/app/app/(overview)`).
 Test commands/results: see the commit that introduced this record.
 Rollback method/checkpoint: revert that commit; the previous font was Geist via `next/font/google`.
+
+
+---
+
+## Phase 2 addendum: premium customer experience and interactive guidance (2026-12-11)
+
+**Approval reference:** the user's Phase 2 brief ("02 - Premium Customer Experience and Interactive Guidance") names the stack directly: retain the existing framework and design system; `motion`, `driver.js`, `lucide`, Playwright; floating-ui/Radix only if needed. Treated as approval for exactly this scope.
+
+| Role | Choice | Version / licence | Notes |
+|---|---|---|---|
+| Foundation | Vantu UI + React Aria (unchanged) | existing | no second component system |
+| Motion | `motion` (unchanged), tokens in `src/lib/motion.ts` | existing, MIT | micro 140 / selection 180 / content 240 / spotlight 320 / success 450 ms; `MotionConfig reducedMotion="user"` |
+| Tour spotlight | **`driver.js` 1.14.0** (new) | MIT, no dependencies, `npm audit --omit=dev`: 0 vulnerabilities | lazy-loaded with `next/dynamic` only when a tour starts; styled by `guidance/tour.css` using project tokens |
+| Icons | `lucide-react` (unchanged) | existing | |
+| Verification | Playwright (unchanged) | existing | `tests/e2e/portal-plan.spec.ts` |
+| Not added | floating-ui, Radix | n/a | React Aria `Popover` covers hint positioning |
+
+Rollback: revert the Phase 2 commit; `npm uninstall driver.js`. The migration `20261211120000_portal_guidance_preferences.sql` adds one table and can stay unused.

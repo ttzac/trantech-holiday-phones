@@ -10,7 +10,7 @@ The legacy arrangement workflow is archived (`archive/legacy-holiday-workflow-v1
 - Sign-in, verification and permissions are unchanged.
 
 ## Integration point for Phase 2
-`src/components/portal/arrangement-entry.tsx` is the one place the new workflow should be mounted. Rules for it: one entry point, one flow, no second route into configuration from the calendar or a holiday. Reuse the unchanged backend: `POST /api/portal/draft`, `POST /api/portal/submit`, `lib/portal/*`.
+The new workflow is `src/components/portal/plan/plan-closure.tsx`, opened only from the single "Plan a closure" button in `src/app/portal/overview.tsx` (see `docs/portal-guidance.md`). Rules: one entry point, one flow, no second route into configuration.
 
 ## Constraints that still hold
 - Opening a page never changes request status (the overview has no draft state at all).

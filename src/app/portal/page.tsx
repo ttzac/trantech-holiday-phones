@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { PortalShell } from "@/components/portal/shell";
 import { PORTAL_SESSION_COOKIE } from "@/lib/http";
-import { loadPortal, resolveSession } from "@/lib/portal/service";
+import { loadGuidancePreference, loadPortal, resolveSession } from "@/lib/portal/service";
 import { sql } from "@/lib/db";
 import { loadRequestRows } from "@/lib/portal/requests";
 import { timezoneLabel } from "@/lib/time";
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Your holiday phone arrangements" };
 
 export default async function PortalPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const { view: rawView } = await searchParams;
-  const initialView = rawView === "requests" || rawView === "history" || rawView === "help" ? rawView : "calendar";
+  const initialView = rawView === "requests" || rawView === "history" || rawView === "help" || rawView === "plan" ? rawView : "calendar";
   const session = await resolveSession((await cookies()).get(PORTAL_SESSION_COOKIE)?.value);
   if (!session) {
     const [support] = await sql()<{ companyName: string; supportEmail: string; supportPhone: string }[]>`
@@ -26,7 +26,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
       </PortalShell>
     );
   }
-  const [ctx, rows] = await Promise.all([loadPortal(session), loadRequestRows(session)]);
+  const [ctx, rows, guidance] = await Promise.all([loadPortal(session), loadRequestRows(session), loadGuidancePreference(session)]);
   return (
     <PortalOverview
       initialView={initialView}
@@ -34,6 +34,9 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
       support={ctx.support}
       now={ctx.now}
       draft={ctx.draft}
+      draftVersion={ctx.request.draftVersion}
+      reference={ctx.request.reference}
+      hintsEnabled={guidance.hintsEnabled}
       submitted={ctx.submitted ? { revisionNumber: ctx.submitted.revisionNumber, submittedAt: ctx.submitted.submittedAt.toISOString(), draft: ctx.submitted.draft } : null}
       responseStatus={ctx.request.responseStatus}
       implementationStatus={ctx.request.implementationStatus}
@@ -43,8 +46,11 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
         timezone: ctx.client.timezone,
         tzLabel: timezoneLabel(ctx.client.timezone),
         today: ctx.today,
-        periodStart: ctx.campaign.periodStart,
+        campaign: { name: ctx.campaign.name, periodStart: ctx.campaign.periodStart, periodEnd: ctx.campaign.periodEnd, responseDeadline: ctx.campaign.responseDeadline, holidayPhrase: ctx.campaign.holidayPhrase, defaultTemplateId: ctx.campaign.defaultTemplateId ?? ctx.client.preferredTemplateId },
         holidays: ctx.holidays,
+        tradingHours: ctx.tradingHours,
+        templates: ctx.templates,
+        previousGreeting: ctx.previousGreeting,
         locations: ctx.locations,
         phoneSystems: ctx.phoneSystems,
       }}

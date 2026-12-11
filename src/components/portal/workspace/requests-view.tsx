@@ -150,13 +150,11 @@ export function RequestsView({
   const { active } = splitRequests(rows, today);
   if (active.length === 0) {
     return (
-      <EmptyState
-        icon={<ClipboardList />}
-        title="No requests yet"
-        description="Requests you send to TranTech will appear here."
-      />
+      <div data-tour="request-status">
+        <EmptyState icon={<ClipboardList />} title="No requests yet" description="Requests you send to TranTech will appear here." />
+      </div>
     );
   }
-  return <RequestList rows={active} label="Active requests" onOpen={onOpen} onAmend={onAmend} />;
+  return <div data-tour="request-status"><RequestList rows={active} label="Active requests" onOpen={onOpen} onAmend={onAmend} /></div>;
 }
 
