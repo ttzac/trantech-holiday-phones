@@ -1,6 +1,7 @@
 import { addDays, daysBetween, formatDate } from "@/lib/time";
 import { arrangementErrors, deriveOperation } from "@/lib/portal/arrangements";
 import { findOverlap } from "@/lib/portal/overlap";
+import { checkForwardingNumber } from "@/lib/phone";
 import type { HolidayOption } from "@/lib/portal/presets";
 import { needsGreeting, type CallOption, type Draft, type Period } from "@/lib/portal/schema";
 
@@ -26,9 +27,14 @@ export const DEFAULT_CALL_OPTION: CallOption = "greeting_voicemail";
  */
 export type ClosureDays = { first: string; last: string; closeAt: string | null; reopenAt: string | null };
 
-/** The closure this journey edits: the first full closure on the draft. */
-export function closureOf(draft: Draft): Period | null {
-  return draft.periods.find((p) => p.kind === "closed") ?? null;
+/** Every full closure on the request, earliest first. Other kinds of arrangement are never touched by this journey. */
+export function closuresOf(draft: Draft): Period[] {
+  return draft.periods.filter((p) => p.kind === "closed").sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : a.startTime < b.startTime ? -1 : 1));
+}
+
+/** The earliest closure: the one the request-level call and greeting fields mirror, for readers that predate several closures. */
+export function primaryClosure(draft: Draft): Period | null {
+  return closuresOf(draft)[0] ?? null;
 }
 
 export function periodFromDays(d: ClosureDays, base: Pick<Period, "id" | "label" | "holidayId">): Period {
@@ -46,55 +52,121 @@ export function suggestedDays(campaign: { periodStart: string; periodEnd: string
   return { first: campaign.periodStart < today ? today : campaign.periodStart, last: campaign.periodEnd, closeAt: null, reopenAt: null };
 }
 
-export function daysOf(draft: Draft, campaign: { periodStart: string; periodEnd: string }, today: string): ClosureDays | null {
-  const c = closureOf(draft);
-  return c ? daysFromPeriod(c) : suggestedDays(campaign, today);
+/**
+ * The closure being created or changed. It lives only in the wizard until the customer finishes step two, so an
+ * unfinished closure can never be saved or sent; `before` is what a cancelled change goes back to (nothing is written
+ * until it is committed, so cancelling never needs an undo).
+ */
+export type Working = {
+  id: string;
+  mode: "create" | "edit";
+  label: string;
+  holidayId: string | null;
+  days: ClosureDays | null;
+  option: CallOption;
+  forwardNumber: string;
+  /** Its own greeting. `null` = this closure still uses the request-level greeting (saved before closures had their own). */
+  greeting: { text: string; edited: boolean } | null;
+};
+
+/** A new closure: the campaign's usual days for the first, empty dates for any other, and nothing carried over from another closure. */
+export function newWorking(draft: Draft, campaign: { periodStart: string; periodEnd: string }, today: string, newId: () => string): Working {
+  const first = closuresOf(draft).length === 0;
+  return { id: newId(), mode: "create", label: "Holiday closure", holidayId: null, days: first ? suggestedDays(campaign, today) : null, option: DEFAULT_CALL_OPTION, forwardNumber: "", greeting: { text: "", edited: false } };
 }
 
-/** Why the chosen days can't be used yet (null when fine). Includes clashes with other arrangements on the request. */
-export function daysProblem(days: ClosureDays | null, draft: Draft, ctx: { timezone: string; today: string }): string | null {
-  if (!days || !days.first || !days.last) return "Choose the first and last day you're closed.";
+/**
+ * An existing closure opened for changes, exactly as saved. Pass the wording we would suggest for it today so an
+ * untouched greeting keeps following the dates (and a hand-edited one is never replaced).
+ */
+export function workingFrom(draft: Draft, p: Period, suggested: string | null = null): Working {
+  const own = p.calls?.greetingText;
+  const legacyText = draft.greetingMode === "audio" || draft.greetingMode === "assist" ? null : { text: draft.greetingText, edited: draft.greetingEdited || draft.greetingMode === "custom" };
+  return {
+    id: p.id,
+    mode: "edit",
+    label: p.label || "Holiday closure",
+    holidayId: p.holidayId,
+    days: daysFromPeriod(p),
+    option: p.calls?.option ?? draft.callOption ?? DEFAULT_CALL_OPTION,
+    forwardNumber: p.calls?.forwardNumber ?? (p.calls ? "" : draft.forwardNumber),
+    greeting: own !== undefined ? { text: own, edited: suggested === null || own.trim() !== suggested.trim() } : legacyText,
+  };
+}
+
+const plainRange = (first: string, last: string) => (first === last ? formatDate(first, { weekday: false }) : `${formatDate(first, { weekday: false })} to ${formatDate(last, { weekday: false })}`);
+
+/** Why the chosen days can't be used yet (null when fine). Names the arrangement they clash with, by its real dates. */
+export function workingProblem(w: Pick<Working, "id" | "days">, draft: Draft, ctx: { timezone: string; today: string }): string | null {
+  const days = w.days;
+  if (!days || !days.first || !days.last) return "Choose the first and last day your business will be closed.";
+  if (days.last < days.first) return "Your last day closed must be on or after your first day closed.";
   if (days.last < ctx.today) return "These dates have already passed.";
-  if (daysBetween(days.first, days.last) > 61) return "That's longer than 62 days. Plan the rest as a second closure.";
-  const existing = closureOf(draft);
-  const period = periodFromDays(days, { id: existing?.id ?? "new", label: "Holiday closure", holidayId: null });
+  if (daysBetween(days.first, days.last) > 61) return "That's longer than 62 days. Plan the rest as another closure.";
+  const period = periodFromDays(days, { id: w.id, label: "Holiday closure", holidayId: null });
   const first = Object.values(arrangementErrors(period, ctx)).find(Boolean);
   if (first) return first;
-  const others = draft.periods.filter((p) => p.id !== period.id);
-  if (findOverlap([...others, period], ctx.timezone)) return "These dates overlap something already on your request. Choose different days.";
+  const others = draft.periods.filter((p) => p.id !== w.id);
+  const hit = findOverlap([...others, period], ctx.timezone);
+  if (hit) {
+    const other = hit.a.id === w.id ? hit.b : hit.a;
+    const when = other.kind === "closed" ? plainRange(daysFromPeriod(other).first, daysFromPeriod(other).last) : plainRange(other.startDate, other.endDate);
+    return `You've already planned ${other.kind === "closed" ? "a closure" : "different opening hours"} for ${when}. Please choose dates that don't overlap.`;
+  }
   return null;
 }
 
-/** Puts the chosen closure on the draft, replacing the one this journey edits and keeping every other arrangement. */
-export function withClosure(draft: Draft, days: ClosureDays, newId: () => string): Draft {
-  const existing = closureOf(draft);
-  const built = periodFromDays(days, { id: existing?.id ?? newId(), label: existing?.label || "Holiday closure", holidayId: existing?.holidayId ?? null });
-  const period: Period = existing ? { ...built, calls: existing.calls } : built;
-  const periods = existing ? draft.periods.map((p) => (p.id === existing.id ? period : p)) : [...draft.periods, period];
-  return { ...draft, periods, operation: deriveOperation(periods, draft.customHours) };
+/** Forwarding needs a number; a message needs wording. Messages in plain words, keyed by the field they belong beside. */
+export function callProblems(w: Working): { forwardNumber?: string; greeting?: string } {
+  const out: { forwardNumber?: string; greeting?: string } = {};
+  if (w.option === "forward" && !checkForwardingNumber(w.forwardNumber).ok) {
+    const check = checkForwardingNumber(w.forwardNumber);
+    out.forwardNumber = w.forwardNumber.trim() && !check.ok ? check.error : "Enter the phone number you want calls sent to.";
+  }
+  if (wantsGreetingFor(w.option) && w.greeting && w.greeting.text.trim().length < 10) out.greeting = "Add the greeting callers will hear.";
+  return out;
 }
 
-/** What callers will experience: the closure's own choice if it has one, else the request's. */
-export function callChoiceOf(draft: Draft): CallOption {
-  return closureOf(draft)?.calls?.option ?? draft.callOption ?? DEFAULT_CALL_OPTION;
-}
-
-export function forwardNumberOf(draft: Draft): string {
-  return closureOf(draft)?.calls?.forwardNumber ?? draft.forwardNumber ?? "";
-}
-
-/** Writes the choice to the request and the closure so both always agree. */
-export function withCalls(draft: Draft, option: CallOption, forwardNumber: string): Draft {
-  const closure = closureOf(draft);
-  const number = option === "forward" ? forwardNumber : "";
-  const periods = closure ? draft.periods.map((p) => (p.id === closure.id ? { ...p, calls: { option, forwardNumber: number, instructions: "" } } : p)) : draft.periods;
-  return { ...draft, periods, callOption: option, forwardNumber: number };
-}
-
-/** Forwarding needs a number, not wording; the other message options need a greeting. */
-export function wantsGreeting(draft: Draft): boolean {
-  const option = callChoiceOf(draft);
+/** Forwarding needs a number, not wording; the other message options need a greeting the customer can see and edit. */
+export function wantsGreetingFor(option: CallOption): boolean {
   return needsGreeting(option) && option !== "forward";
+}
+
+/** Whether a greeting is stored with the closure. Forwarding closures keep the standard wording too, so technicians always have it. */
+function storesGreeting(option: CallOption): boolean {
+  return needsGreeting(option);
+}
+
+/** Copies the earliest closure's call handling and greeting to the request-level fields that older readers use. Deterministic, and never changes another closure. */
+export function mirrorPrimary(draft: Draft): Draft {
+  const p = primaryClosure(draft);
+  if (!p?.calls) return draft;
+  const next: Draft = { ...draft, callOption: p.calls.option, forwardNumber: p.calls.option === "forward" ? p.calls.forwardNumber : "", callInstructions: p.calls.instructions };
+  if (p.calls.greetingText !== undefined) {
+    next.greetingText = p.calls.greetingText;
+    next.greetingMode = "custom";
+    next.greetingEdited = true;
+    next.greetingAudio = null;
+  }
+  return next;
+}
+
+/** Writes a finished closure to the draft: replaces the closure with the same id, or adds it. Every other arrangement stays as it was. */
+export function commitWorking(draft: Draft, w: Working): Draft {
+  if (!w.days) return draft;
+  const existing = draft.periods.find((p) => p.id === w.id);
+  const built = periodFromDays(w.days, { id: w.id, label: existing?.label || w.label, holidayId: existing?.holidayId ?? w.holidayId });
+  const calls: NonNullable<Period["calls"]> = { option: w.option, forwardNumber: w.option === "forward" ? w.forwardNumber : "", instructions: existing?.calls?.instructions ?? "" };
+  if (storesGreeting(w.option) && w.greeting) calls.greetingText = w.greeting.text;
+  const period: Period = { ...built, calls };
+  const periods = existing ? draft.periods.map((p) => (p.id === w.id ? period : p)) : [...draft.periods, period];
+  return mirrorPrimary({ ...draft, periods, operation: deriveOperation(periods, draft.customHours) });
+}
+
+/** Takes one closure off the draft. Nothing else changes. */
+export function removeClosure(draft: Draft, id: string): Draft {
+  const periods = draft.periods.filter((p) => p.id !== id);
+  return mirrorPrimary({ ...draft, periods, operation: deriveOperation(periods, draft.customHours) });
 }
 
 /** Plain-English facts about a closure, for the live summary and the review. */

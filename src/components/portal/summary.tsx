@@ -3,7 +3,7 @@ import { ArrowRight, CalendarDays, CalendarX2, Clock, MessageSquareQuote, PhoneI
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/link-button";
 import { periodDays } from "@/lib/portal/presets";
-import { CALL_OPTION_LABELS, draftNeedsGreeting, type Draft, type Period } from "@/lib/portal/schema";
+import { CALL_OPTION_LABELS, draftNeedsRequestGreeting, type Draft, type Period } from "@/lib/portal/schema";
 import { checkForwardingNumber } from "@/lib/phone";
 import { formatDuration } from "@/lib/portal/audio";
 import { addDays, daysBetween, formatDate, formatShortDate, formatTime, timezoneLabel } from "@/lib/time";
@@ -123,6 +123,7 @@ function PeriodRow({ period: p, timezone }: { period: Period; timezone: string }
             {p.calls.option === "forward" && p.calls.forwardNumber ? ` (${p.calls.forwardNumber})` : ""}
           </p>
         )}
+        {p.calls?.greetingText?.trim() && <p className="line-clamp-2 whitespace-pre-line text-sm text-fg-muted">Greeting: {p.calls.greetingText}</p>}
       </div>
     </li>
   );
@@ -183,6 +184,7 @@ function Period({ period: p, timezone }: { period: Period; timezone: string }) {
           <p>{CALL_OPTION_LABELS[p.calls.option]}</p>
           {p.calls.option === "forward" && <p>Forward to {p.calls.forwardNumber}</p>}
           {p.calls.instructions.trim() && <p className="whitespace-pre-wrap">{p.calls.instructions}</p>}
+          {p.calls.greetingText?.trim() && <blockquote className="mt-related whitespace-pre-line border-l-2 border-accent pl-item text-base text-fg">“{p.calls.greetingText}”</blockquote>}
         </Field>
       )}
     </li>
@@ -262,7 +264,7 @@ export function RequestSummary({ draft, ctx, onEdit, audioSrc, compact }: { draf
         </Section>
       )}
 
-      {changing && draftNeedsGreeting(draft) && (
+      {changing && draftNeedsRequestGreeting(draft) && (
         <Section title="What callers will hear" icon={<MessageSquareQuote />} onEdit={edit(3)}>
           {draft.greetingMode === "assist" ? (
             <p className="text-fg-secondary">TranTech will write the greeting for you and include it in our confirmation.</p>

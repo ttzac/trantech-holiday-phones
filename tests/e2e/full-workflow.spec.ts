@@ -129,19 +129,20 @@ test("client verifies their link, plans a closure and sends it", async ({ browse
   // Plan a closure: dates (started from the campaign's typical days), calls, confirm.
   await page.getByRole("button", { name: "Plan a closure" }).click();
   await expect(page.getByRole("heading", { name: "When are you closed?" })).toBeVisible();
-  await expect(page.getByText(/Closed .* \(\d+ days\)\./)).toBeVisible();
+  await expect(page.getByText(/\d+ days? closed\./)).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "What happens to your calls?" })).toBeVisible();
   await expect(page.getByRole("radio", { name: /A holiday message, then voicemail/ })).toBeChecked();
   await expect(page.getByLabel("Your greeting")).toHaveValue(/.{10,}/);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue to review" }).click();
   await expect(page.getByRole("heading", { name: "Confirm your arrangements" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Do you need to plan another closure?" })).toBeVisible();
 
   // A failed send keeps everything; a double press still creates one request.
-  const send = page.getByRole("button", { name: "Send to TranTech" });
+  const send = page.getByRole("button", { name: /No, send to TranTech/ });
   await page.route("**/api/portal/submit", (route) => route.abort(), { times: 1 });
   await send.click();
-  await expect(page.getByText(/couldn.t reach TranTech/)).toBeVisible();
+  await expect(page.getByText(/couldn.t send your request/)).toBeVisible();
   await send.dblclick();
   await expect(page.getByRole("heading", { name: "Sent to TranTech" })).toBeVisible();
   await page.getByRole("button", { name: "Done", exact: true }).click();

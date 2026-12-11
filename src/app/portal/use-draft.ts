@@ -61,6 +61,8 @@ export function usePortalDraft(initialDraft: Draft, initialVersion: number, endp
     setSaveState: setSaveStateRaw,
     conflict,
     cancelPendingSave: () => engine.cancelPendingSave(),
+    /** Tries a failed or offline save again now. */
+    retrySave: () => engine.retryNow(),
     loadLatest: () => engine.loadLatest(),
     keepMine: () => engine.keepMine(),
   };

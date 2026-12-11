@@ -5,6 +5,9 @@ import { daysBetween, isValidDate, isValidTime, zonedToUtc } from "../time";
 
 /** Shared by the client portal (browser) and the server. The server always re-validates. */
 
+/** The most arrangements one request can hold (a server limit). */
+export const MAX_PERIODS = 12;
+
 export const OPERATIONS = ["normal", "closed", "reduced", "custom"] as const;
 export const CALL_OPTIONS = [
   "greeting_voicemail",
@@ -51,6 +54,12 @@ export const periodSchema = z.object({
     option: z.enum(CALL_OPTIONS),
     forwardNumber: shortText(40).default(""),
     instructions: shortText(1500).default(""),
+    /**
+     * What callers hear during THIS period. Optional and additive: payloads saved before it existed have none,
+     * and for them the request-level greeting (draft.greetingText / greetingAudio) still applies. An explicit
+     * empty string means "written here, left blank" and is not the same as missing.
+     */
+    greetingText: shortText(1200).optional(),
   }).optional(),
 });
 export type Period = z.infer<typeof periodSchema>;
@@ -67,7 +76,7 @@ export type GreetingAudio = z.infer<typeof greetingAudioSchema>;
 
 export const draftSchema = z.object({
   operation: z.enum(OPERATIONS).nullable().default(null),
-  periods: z.array(periodSchema).max(12).default([]),
+  periods: z.array(periodSchema).max(MAX_PERIODS).default([]),
   /**
    * Public holidays the client chose that sit inside a longer closure right now. They aren't in
    * `periods` (that would overlap), but come back if the closure is shortened or removed, so a
@@ -103,8 +112,24 @@ export function callOptionsForDraft(draft: Draft): (CallOption | undefined)[] {
   return draft.periods.length ? draft.periods.map((p) => p.calls?.option ?? fallback) : [fallback];
 }
 
+/**
+ * The greeting wording a period will use: its own if it has one, otherwise the request-level text.
+ * `own` tells callers which, so a request-level greeting never silently overwrites an explicit one.
+ */
+export function greetingForPeriod(draft: Draft, p: Period): { text: string; own: boolean } {
+  if (p.calls?.greetingText !== undefined) return { text: p.calls.greetingText, own: true };
+  return { text: draft.greetingText, own: false };
+}
+
 export function draftNeedsGreeting(draft: Draft): boolean {
   return draft.operation !== "normal" && callOptionsForDraft(draft).some(needsGreeting);
+}
+
+/** Whether any period still relies on the request-level greeting (it has none of its own). */
+export function draftNeedsRequestGreeting(draft: Draft): boolean {
+  if (draft.operation === "normal") return false;
+  if (draft.periods.length === 0) return needsGreeting(draft.callOption ?? undefined);
+  return draft.periods.some((p) => needsGreeting(p.calls?.option ?? draft.callOption ?? undefined) && p.calls?.greetingText === undefined);
 }
 
 export type ValidationIssue = { path: string; message: string; step: 1 | 2 | 3 | 4 };
@@ -193,9 +218,16 @@ export function validateForSubmit(
     if (usesDefault && draft.callOption === "custom" && draft.callInstructions.trim().length < 5) {
       add(2, "callInstructions", "Tell us what should happen to calls.");
     }
-    if (draftNeedsGreeting(draft) && draft.greetingMode === "audio") {
+    // Greeting: each period that plays a message needs wording. A period with its own text is checked on its own;
+    // periods without one (saved before per-period greetings) fall back to the request-level greeting.
+    const own = draft.periods.filter((p) => p.calls && needsGreeting(p.calls.option) && p.calls.greetingText !== undefined);
+    own.forEach((p) => {
+      if ((p.calls?.greetingText ?? "").trim().length < 10) add(3, "periods." + draft.periods.indexOf(p) + ".calls.greetingText", (p.label || p.startDate) + ": add the greeting callers will hear.");
+    });
+    const inherits = draftNeedsRequestGreeting(draft);
+    if (inherits && draft.greetingMode === "audio") {
       if (!draft.greetingAudio) add(3, "greetingAudio", "Record or upload your greeting, or choose another way to give it to us.");
-    } else if (draftNeedsGreeting(draft) && draft.greetingMode !== "assist") {
+    } else if (inherits && draft.greetingMode !== "assist") {
       if (draft.greetingText.trim().length < 10) add(3, "greetingText", "Add the greeting callers will hear, or ask us to write it.");
     }
   }

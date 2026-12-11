@@ -6,7 +6,7 @@ import { Panel } from "@/components/ui/panel";
 import { checkForwardingNumber } from "@/lib/phone";
 import { formatDuration } from "@/lib/portal/audio";
 import { describePeriod } from "@/lib/portal/presets";
-import { CALL_OPTION_LABELS, draftNeedsGreeting, type Draft } from "@/lib/portal/schema";
+import { CALL_OPTION_LABELS, draftNeedsRequestGreeting, needsGreeting, type Draft } from "@/lib/portal/schema";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -27,7 +27,7 @@ export function CallHandlingSummary({ draft, greetingText, scopeLabel, timezone,
   const usesDefault = draft.periods.length === 0 || draft.periods.some((p) => !p.calls);
   const option = usesDefault ? draft.callOption : null;
   const forward = option === "forward" ? checkForwardingNumber(draft.forwardNumber) : null;
-  const greeting = draftNeedsGreeting(draft);
+  const greeting = draftNeedsRequestGreeting(draft);
   const audio = draft.greetingMode === "audio" ? draft.greetingAudio : null;
 
   return (
@@ -38,8 +38,14 @@ export function CallHandlingSummary({ draft, greetingText, scopeLabel, timezone,
           <Row key={p.id} label={p.label || describePeriod(p, timezone)}>
             {p.label && <p className="text-sm text-fg-secondary">{describePeriod(p, timezone)}</p>}
             <p>{CALL_OPTION_LABELS[p.calls.option]}</p>
-            {p.calls.option === "forward" && <p>Forward to {p.calls.forwardNumber}. Verify on a known contact number before enabling.</p>}
+            {p.calls.option === "forward" && <ForwardLine number={p.calls.forwardNumber} />}
             {p.calls.instructions.trim() && <p className="whitespace-pre-line">{p.calls.instructions}</p>}
+            {p.calls.greetingText !== undefined && needsGreeting(p.calls.option) && p.calls.greetingText.trim() && (
+              <div className="mt-2 flex flex-col items-start gap-2">
+                <p className="whitespace-pre-line rounded-sm bg-subtle px-3 py-2">{p.calls.greetingText}</p>
+                <CopyButton size="2xs" text={p.calls.greetingText} label="Copy greeting" />
+              </div>
+            )}
           </Row>
         ))}
         <Row label="Applies to">{scopeLabel}</Row>
@@ -79,6 +85,16 @@ export function CallHandlingSummary({ draft, greetingText, scopeLabel, timezone,
         {draft.notes.trim() && <Row label="Client notes"><span className="whitespace-pre-line">{draft.notes.trim()}</span></Row>}
       </dl>
     </Panel>
+  );
+}
+
+function ForwardLine({ number }: { number: string }) {
+  const f = checkForwardingNumber(number);
+  return (
+    <p className="flex flex-wrap items-center gap-2">
+      <span>Forward to {f.ok ? f.display : number}. Verify on a known contact number before enabling.</span>
+      {f.ok && <CopyButton size="2xs" text={f.e164} label="Copy number" />}
+    </p>
   );
 }
 

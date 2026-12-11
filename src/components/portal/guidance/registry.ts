@@ -11,6 +11,7 @@ export type TourId =
   | "wizard-call-handling"
   | "wizard-greeting"
   | "wizard-review"
+  | "wizard-another"
   | "request-status"
   | "help-and-support";
 
@@ -31,6 +32,7 @@ export const CHAPTERS: Chapter[] = [
   { id: "calls", target: "wizard-call-handling", title: "Choose what happens to your calls", description: "Tell us what your callers should experience while you're away.", stage: { view: "plan", demoStep: 2 }, side: "top" },
   { id: "greeting", target: "wizard-greeting", title: "Make your greeting personal", description: "Review or customise the message your callers will hear.", stage: { view: "plan", demoStep: 2 }, side: "top" },
   { id: "review", target: "wizard-review", title: "Check your arrangements", description: "Review everything before sending your request to TranTech.", stage: { view: "plan", demoStep: 3 }, side: "top" },
+  { id: "another", target: "wizard-another", title: "Need another closure?", description: "Answer Yes to plan another holiday in the same simple steps. Your other arrangements stay saved, and everything is sent together.", stage: { view: "plan", demoStep: 3 }, side: "top" },
   { id: "requests", target: "request-status", title: "Track your request", description: "See whether TranTech has received, confirmed or completed your request.", stage: { view: "requests" }, side: "top" },
   { id: "help", target: "help-and-support", title: "We're here to help", description: "Replay this guide or contact TranTech whenever you need assistance.", stage: { view: "help" }, side: "top" },
 ];
@@ -42,7 +44,7 @@ export const HINTS: Hint[] = [
   { id: "start", target: "plan-closure-button", title: "Let's plan your holiday", description: "Start here to tell us when your business will be closed.", side: "bottom", when: (s) => s.view === "calendar" && !s.demo },
   { id: "dates", target: "wizard-date-selection", title: "Choose when you're closed", description: "Tap your first and last day. We've started with your usual holiday dates.", side: "top", when: (s) => s.view === "plan" && s.planStep === 1 && !s.demo },
   { id: "calls", target: "wizard-call-handling", title: "Choose what callers experience", description: "Pick the option that suits you. You can change it any time before sending.", side: "top", when: (s) => s.view === "plan" && s.planStep === 2 && !s.demo },
-  { id: "review", target: "wizard-review", title: "Check, then send", description: "Nothing reaches TranTech until you press Send.", side: "top", when: (s) => s.view === "plan" && s.planStep === 3 && !s.demo },
+  { id: "another", target: "wizard-another", title: "Need another closure?", description: "You can plan another holiday now. We'll keep your existing arrangements and guide you through the same steps again.", side: "top", when: (s) => s.view === "plan" && s.planStep === 3 && !s.demo },
   { id: "requests", target: "request-status", title: "Track your request", description: "Each request shows whether TranTech has received, set up and checked it.", side: "top", when: (s) => (s.view === "requests" || s.view === "history") && !s.demo },
 ];
 

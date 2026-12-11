@@ -1,6 +1,6 @@
 import { checkForwardingNumber } from "../phone";
 import { describePeriod } from "../portal/presets";
-import { CALL_OPTION_LABELS, type Draft } from "../portal/schema";
+import { CALL_OPTION_LABELS, draftNeedsRequestGreeting, needsGreeting, type Draft } from "../portal/schema";
 import { timezoneLabel } from "../time";
 
 export type BriefInput = {
@@ -41,16 +41,20 @@ export function buildBrief(r: BriefInput): string {
         lines.push("    Forward to: " + (f.ok ? f.e164 : p.calls.forwardNumber) + " (verify with client on a known number before enabling)");
       }
       if (p.calls.instructions.trim()) lines.push("    Instructions: " + p.calls.instructions.trim());
+      if (p.calls.greetingText !== undefined && needsGreeting(p.calls.option) && p.calls.greetingText.trim()) lines.push("    Greeting for this period:\n    \"" + p.calls.greetingText.trim().replace(/\n/g, "\n    ") + "\"");
     }
   }
   if (d.customHours.trim()) lines.push(`Hours notes: ${d.customHours.trim()}`);
-  lines.push(`Default call handling: ${d.callOption ? CALL_OPTION_LABELS[d.callOption] : "Not specified"}`);
-  if (d.callOption === "forward") {
+  const usesDefault = d.periods.length === 0 || d.periods.some((p) => !p.calls);
+  if (usesDefault) lines.push(`Default call handling: ${d.callOption ? CALL_OPTION_LABELS[d.callOption] : "Not specified"}`);
+  if (usesDefault && d.callOption === "forward") {
     const f = checkForwardingNumber(d.forwardNumber);
     lines.push(`Forward to: ${f.ok ? `${f.e164} (${f.kind})` : d.forwardNumber} — VERIFY WITH CLIENT ON A KNOWN NUMBER BEFORE ENABLING`);
   }
-  if (d.callInstructions.trim()) lines.push(`Instructions: ${d.callInstructions.trim()}`);
-  if (d.greetingMode === "assist") lines.push("Greeting: client asked TranTech to write it.");
+  if (usesDefault && d.callInstructions.trim()) lines.push(`Instructions: ${d.callInstructions.trim()}`);
+  if (!draftNeedsRequestGreeting(d)) {
+    // Every period that needs a greeting has its own, listed above.
+  } else if (d.greetingMode === "assist") lines.push("Greeting: client asked TranTech to write it.");
   else if (d.greetingMode === "audio" && d.greetingAudio) lines.push("Greeting: client supplied an audio recording. Play or download it from the request page.");
   else if (r.greetingText) lines.push(`Greeting:\n"${r.greetingText}"`);
   if (d.notes.trim()) lines.push(`Client notes: ${d.notes.trim()}`);

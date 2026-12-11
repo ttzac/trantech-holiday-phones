@@ -7,7 +7,7 @@ import { GuidanceProvider, useGuidance } from "@/components/portal/guidance/guid
 import type { Stage } from "@/components/portal/guidance/registry";
 import { MonthCalendar } from "@/components/portal/calendar/month-calendar";
 import { PlanClosure, type PlanCtx, type PlanStore, type Step, type SubmitInfo } from "@/components/portal/plan/plan-closure";
-import { closureOf, suggestedDays } from "@/components/portal/plan/plan-logic";
+import { primaryClosure, suggestedDays } from "@/components/portal/plan/plan-logic";
 import { AppShell } from "@/components/portal/workspace/app-shell";
 import type { PortalView } from "@/components/portal/workspace/contracts";
 import { HelpView } from "@/components/portal/workspace/help-view";
@@ -85,10 +85,10 @@ function useDemoStore(ctx: PortalCtx): PlanStore {
       greetingMode: "custom",
       greetingEdited: true,
       greetingText: `Thank you for calling ${ctx.businessName}. We're closed for the holidays and will be back soon. Please leave a message and we'll call you back.`,
-      periods: [{ id: "demo", kind: "closed", label: "Holiday closure", holidayId: null, startDate: first, startTime: "00:00", endDate: addDays(last, 1), endTime: "00:00", dailyOpen: "", dailyClose: "", calls: { option: "greeting_voicemail", forwardNumber: "", instructions: "" } }],
+      periods: [{ id: "demo", kind: "closed", label: "Holiday closure", holidayId: null, startDate: first, startTime: "00:00", endDate: addDays(last, 1), endTime: "00:00", dailyOpen: "", dailyClose: "", calls: { option: "greeting_voicemail", forwardNumber: "", instructions: "", greetingText: `Thank you for calling ${ctx.businessName}. We're closed for the holidays and will be back soon. Please leave a message and we'll call you back.` } }],
     };
   });
-  return useMemo<PlanStore>(() => ({ draft, setDraft, setDraftSilent: setDraft, beginSubmit: () => draft, finishSubmit: () => {} }), [draft]);
+  return useMemo<PlanStore>(() => ({ draft, setDraft, saveState: "saved", retrySave: () => {}, beginSubmit: () => draft, finishSubmit: () => {} }), [draft]);
 }
 
 function Portal({ ctx, rows, support, initialView, now, draft: initialDraft, draftVersion, submitted: initialSubmitted, reference, responseStatus: initialResponse, implementationStatus: initialImpl, clarification }: Props) {
@@ -132,7 +132,8 @@ function Portal({ ctx, rows, support, initialView, now, draft: initialDraft, dra
     () => ({
       draft: sync.draft,
       setDraft: sync.setDraft,
-      setDraftSilent: sync.setDraftSilent,
+      saveState: sync.saveState,
+      retrySave: sync.retrySave,
       beginSubmit: () => {
         sync.cancelPendingSave();
         return sync.draftRef.current;
@@ -171,12 +172,12 @@ function Portal({ ctx, rows, support, initialView, now, draft: initialDraft, dra
     setSubmitted(info);
     setImplementationStatus(info.implementationStatus);
     setResponseStatus(info.responseStatus);
-    const c = closureOf(info.draft);
+    const c = primaryClosure(info.draft);
     if (c) setMonth(monthOf(c.startDate));
   }
 
   const titles: Record<PortalView, string> = { calendar: "Holiday phone arrangements", plan: "Plan a closure", requests: "Requests", history: "Requests", help: "Help and support" };
-  const hasClosure = Boolean(closureOf(draft));
+  const hasClosure = Boolean(primaryClosure(draft));
   const actions = shownView !== "plan" && shownView !== "help" && (
     <Button data-tour="plan-closure-button" variant="primary" size="lg" leadingIcon={<Plus aria-hidden />} onPress={() => setView("plan")}>
       {hasClosure ? "Change your closure" : "Plan a closure"}

@@ -15,6 +15,7 @@ function Arrangement({ p, strike }: { p: Period; strike?: boolean }) {
       <p className="text-sm text-fg-secondary">{p.calls ? CALL_OPTION_LABELS[p.calls.option] : "Use default call handling"}</p>
       {p.calls?.option === "forward" && <p className="text-sm text-fg-secondary">{p.calls.forwardNumber}</p>}
       {p.calls?.instructions.trim() && <p className="whitespace-pre-line text-sm text-fg-secondary">{p.calls.instructions}</p>}
+      {p.calls?.greetingText?.trim() && <p className="line-clamp-3 whitespace-pre-line text-sm text-fg-secondary">Greeting: {p.calls.greetingText}</p>}
     </div>
   );
 }

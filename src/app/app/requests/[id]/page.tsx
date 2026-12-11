@@ -151,7 +151,7 @@ export default async function RequestPage({ params, searchParams }: PageProps<"/
             </ButtonLink>
           </div>
         )}
-        {(current?.greetingText || forward?.ok) && (
+        {draft.periods.length <= 1 && (current?.greetingText || forward?.ok) && (
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {current?.greetingText && <CopyButton text={current.greetingText} label="Copy greeting only" />}
             {forward?.ok && <CopyButton text={forward.e164} label={`Copy ${forward.e164}`} />}

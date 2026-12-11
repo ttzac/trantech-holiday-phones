@@ -44,6 +44,16 @@ export function useGreetingTemplate(draft: Draft, ctx: GreetingCtx) {
   return { vars, templatesForOption, activeTemplate, renderedTemplate };
 }
 
+/** The suggested wording for a draft, with no React: the same template and variables the editor uses. */
+export function renderedGreeting(draft: Draft, ctx: GreetingCtx): string {
+  const vars = greetingVarsFromDraft(draft, { businessName: ctx.businessName, holidayName: ctx.holidayName, tradingHours: ctx.tradingHours, holidays: ctx.holidays });
+  const options = [...new Set(callOptionsForDraft(draft).filter(needsGreeting))];
+  const match = options.length === 1 ? options[0] : undefined;
+  const templates = ctx.templates.filter((t) => t.callOption === match || t.callOption === "any");
+  const active = templates.find((t) => t.id === draft.templateId) ?? templates.find((t) => t.id === ctx.defaultTemplateId) ?? templates.find((t) => t.isDefault) ?? templates[0] ?? null;
+  return active ? renderTemplate(active.body, vars) : "";
+}
+
 /**
  * Keeps the rendered template in draft.greetingText / templateId while the mode is "template" and the text has not been edited.
  * `setDraftSilent` should not itself trigger an autosave: the text is derived, and is saved with the user's next change.
