@@ -163,6 +163,8 @@ export type RenderInput = {
   link?: string | null;
   /** The last day the personal link works, already formatted in the client's timezone. */
   linkExpires?: string | null;
+  /** Reminder and heads-up emails only: include the "open as normal" button. Off unless an administrator turns it on. */
+  offerOpenAsNormal?: boolean;
 };
 
 /** The "you can come back and change this" note that goes on every client email with a personal link. */
@@ -196,6 +198,8 @@ export function renderEmail(input: RenderInput): EmailContent | null {
       // Both answers open the same personal link. The portal reads the choice from the end of the link, which stays in the URL fragment and never reaches our servers.
       const answer = (a: "normal" | "change") => `${input.link}&a=${a}`;
       const deadline = p.deadline ? ` Please let us know by <strong>${esc(p.deadline)}</strong>.` : "";
+      // Reminders only offer the "open as normal" shortcut when an administrator has switched it on.
+      const offerNormal = input.kind === "invitation" || input.offerOpenAsNormal === true;
       l = {
         ...common,
         preheader: `Quick question: do ${p.businessName}'s phones need to change for ${p.campaignName}? Tap one button to answer.`,
@@ -206,11 +210,13 @@ export function renderEmail(input: RenderInput): EmailContent | null {
           p.introMessage
             ? esc(p.introMessage)
             : `We're getting ready for ${esc(p.campaignName)} and want to make sure the phones for <strong>${esc(p.businessName)}</strong> do what you need. We'd just like to know if anything needs to change, for example if you'll be closed or have different hours.`,
-          `Please tap <strong>one</strong> of the buttons below. Either way, it lets us know.${deadline}`,
+          offerNormal
+            ? `Please tap <strong>one</strong> of the buttons below. Either way, it lets us know.${deadline}`
+            : `If you need to make a change, tap the button below.${deadline}`,
         ],
         choices: [
-          { label: "No changes: we're open as normal", href: answer("normal"), hint: "One tap to confirm. Your phones stay exactly as they are.", style: "solid" },
-          { label: "Yes, I need to make a change", href: answer("change"), hint: "Tell us your dates and how calls should be handled. About a minute.", style: "outline" },
+          ...(offerNormal ? [{ label: "No changes: we're open as normal", href: answer("normal"), hint: "One tap to confirm. Your phones stay exactly as they are.", style: "solid" as const }] : []),
+          { label: "Yes, I need to make a change", href: answer("change"), hint: "Tell us your dates and how calls should be handled. About a minute.", style: offerNormal ? "outline" as const : "solid" as const },
         ],
         callout: comeBackCallout(input, { lead: "Not sure yet, or plans change later? That's fine." }),
         footnote: `This link is personal to ${esc(p.businessName)}, so please don't forward it. There's no password: to keep it secure, we'll email you a short code to confirm it's you (on a new device, or when it's been a while). TranTech never changes your phone system without a request from you.`,
@@ -249,7 +255,7 @@ export function renderEmail(input: RenderInput): EmailContent | null {
         ],
         choices: [
           { label: "Set my dates", href: answer("change"), hint: "Tell us your closed dates and how calls should be handled.", style: "solid" },
-          { label: "No changes: we're open as normal", href: answer("normal"), hint: "One tap to confirm. Your phones stay exactly as they are.", style: "outline" },
+          ...(input.offerOpenAsNormal === true ? [{ label: "No changes: we're open as normal", href: answer("normal"), hint: "One tap to confirm. Your phones stay exactly as they are.", style: "outline" as const }] : []),
         ],
         callout: comeBackCallout(input, { lead: "Not sure of your dates yet? That's fine." }),
         footnote: `This link is personal to ${esc(p.businessName)}, so please don't forward it. TranTech never changes your phone system without a request from you.`,

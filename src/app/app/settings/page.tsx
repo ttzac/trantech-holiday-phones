@@ -43,6 +43,7 @@ const schema = z.object({
   ticketActivationLeadDays: z.coerce.number().int().min(0).max(90),
   ticketRestoreLeadDays: z.coerce.number().int().min(1).max(90),
   clientNoticeEnabled: z.boolean(),
+  reminderOpenAsNormal: z.boolean(),
   clientNoticeLeadDays: z.coerce.number().int().min(1).max(180),
 }).refine((d) => !d.supportTicketsEnabled || d.supportTicketEmail, { path: ["supportTicketEmail"], message: "Enter the support mailbox to send tickets to." });
 
@@ -53,6 +54,7 @@ async function saveSettings(_: State, form: FormData): Promise<State> {
     dailySummaryEnabled: form.get("dailySummaryEnabled") === "on",
     supportTicketsEnabled: form.get("supportTicketsEnabled") === "on",
     clientNoticeEnabled: form.get("clientNoticeEnabled") === "on",
+    reminderOpenAsNormal: form.get("reminderOpenAsNormal") === "on",
   });
   if (!p.success) return zodFail(p.error);
   try {
@@ -67,7 +69,7 @@ async function saveSettings(_: State, form: FormData): Promise<State> {
           email_reply_to = ${d.emailReplyTo}, staff_notification_email = ${d.staffNotificationEmail}, daily_summary_enabled = ${d.dailySummaryEnabled},
           audit_retention_months = ${d.auditRetentionMonths}, support_tickets_enabled = ${d.supportTicketsEnabled}, support_ticket_email = ${d.supportTicketEmail},
           ticket_on_submission = ${d.ticketActivationLeadDays === 0}, ticket_activation_lead_hours = ${Math.max(1, d.ticketActivationLeadDays) * 24}, ticket_restore_lead_hours = ${d.ticketRestoreLeadDays * 24},
-          client_notice_enabled = ${d.clientNoticeEnabled}, client_notice_lead_days = ${d.clientNoticeLeadDays},
+          client_notice_enabled = ${d.clientNoticeEnabled}, client_notice_lead_days = ${d.clientNoticeLeadDays}, reminder_open_as_normal = ${d.reminderOpenAsNormal},
           updated_by = ${staff.id}
         where id = 1`;
       await audit(tx, "settings.updated", { type: "settings" }, "Updated application settings");
@@ -137,6 +139,9 @@ export default async function SettingsPage() {
               {num("invitationExpiryDays", "Link lifetime (days)")}
               {num("reminderIntervalDays", "Days between reminders")}
               {num("maxReminders", "Maximum reminders")}
+              <Switch name="reminderOpenAsNormal" value="on" defaultSelected={Boolean(s.reminderOpenAsNormal)} className="sm:col-span-2">
+                Include an “open as normal” button in reminder and heads-up emails
+              </Switch>
               {num("configurationLeadDays", "Configure at least (days before closure)", "Technicians are reminded about unconfigured requests inside this window.")}
               {num("auditRetentionMonths", "Keep audit log (months)")}
               <Switch name="dailySummaryEnabled" value="on" defaultSelected={Boolean(s.dailySummaryEnabled)} className="sm:col-span-2">
